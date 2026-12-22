@@ -1,0 +1,73 @@
+import Foundation
+import Observation
+import PixelKit
+
+/// What the user can change. Every property writes straight through to `UserDefaults`.
+@Observable
+final class Preferences {
+    enum ThumbnailTime: Int, CaseIterable {
+        case hidden = -1, forever = 0, short = 5, medium = 10, long = 30
+
+        var seconds: TimeInterval? { rawValue > 0 ? TimeInterval(rawValue) : nil }
+    }
+
+    enum Corner: String, CaseIterable {
+        case left, right
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults
+
+    var thumbnailTime: ThumbnailTime { didSet { defaults.set(thumbnailTime.rawValue, forKey: Key.thumbnailTime) } }
+    var thumbnailCorner: Corner { didSet { defaults.set(thumbnailCorner.rawValue, forKey: Key.thumbnailCorner) } }
+    var copiesAutomatically: Bool { didSet { defaults.set(copiesAutomatically, forKey: Key.copiesAutomatically) } }
+    var exportFolder: URL { didSet { defaults.set(exportFolder.path(percentEncoded: false), forKey: Key.exportFolder) } }
+    /// Zero keeps captures until the space limit is reached.
+    var historyDays: Int { didSet { defaults.set(historyDays, forKey: Key.historyDays) } }
+    var historyGigabytes: Int { didSet { defaults.set(historyGigabytes, forKey: Key.historyGigabytes) } }
+    var shortcuts: [GlobalAction: Shortcut] { didSet { saveShortcuts() } }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        defaults.register(defaults: [
+            Key.thumbnailTime: ThumbnailTime.medium.rawValue,
+            Key.copiesAutomatically: true,
+            Key.historyDays: 30,
+            Key.historyGigabytes: 5,
+        ])
+        thumbnailTime = ThumbnailTime(rawValue: defaults.integer(forKey: Key.thumbnailTime)) ?? .medium
+        thumbnailCorner = defaults.string(forKey: Key.thumbnailCorner).flatMap(Corner.init) ?? .left
+        copiesAutomatically = defaults.bool(forKey: Key.copiesAutomatically)
+        exportFolder = defaults.string(forKey: Key.exportFolder).map { URL(filePath: $0, directoryHint: .isDirectory) }
+            ?? URL.picturesDirectory.appending(path: "PixelShot", directoryHint: .isDirectory)
+        historyDays = defaults.integer(forKey: Key.historyDays)
+        historyGigabytes = defaults.integer(forKey: Key.historyGigabytes)
+        let saved = defaults.data(forKey: Key.shortcuts)
+            .flatMap { try? JSONDecoder().decode([String: Shortcut?].self, from: $0) } ?? [:]
+        shortcuts = GlobalAction.allCases.reduce(into: [:]) { result, action in
+            // A stored null means the user removed the shortcut; a missing key means it was never changed.
+            result[action] = saved[action.rawValue] ?? action.defaultShortcut
+        }
+    }
+
+    var retention: RetentionPolicy {
+        RetentionPolicy(
+            maxAge: historyDays > 0 ? TimeInterval(historyDays) * 86_400 : nil,
+            maxBytes: historyGigabytes * 1_000_000_000
+        )
+    }
+
+    private func saveShortcuts() {
+        let all = GlobalAction.allCases.reduce(into: [String: Shortcut?]()) { $0[$1.rawValue] = .some(shortcuts[$1]) }
+        defaults.set(try? JSONEncoder().encode(all), forKey: Key.shortcuts)
+    }
+
+    private enum Key {
+        static let thumbnailTime = "thumbnailTime"
+        static let thumbnailCorner = "thumbnailCorner"
+        static let copiesAutomatically = "copiesAutomatically"
+        static let exportFolder = "exportFolder"
+        static let historyDays = "historyDays"
+        static let historyGigabytes = "historyGigabytes"
+        static let shortcuts = "shortcuts"
+    }
+}

@@ -1,0 +1,175 @@
+import AppKit
+import CoreMedia
+import PixelKit
+import ScreenCaptureKit
+import VideoToolbox
+
+final class ScreenCapturer: ScreenCapturing {
+    var isAuthorized: Bool { CGPreflightScreenCaptureAccess() }
+
+    func requestAccess() { CGRequestScreenCaptureAccess() }
+
+    func freeze(excluding excluded: [CGWindowID]) async throws -> [FrozenDisplay] {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let hidden = content.windows.filter { excluded.contains($0.windowID) }
+        let windows = Self.visibleWindows(excluding: excluded)
+        // All displays start together, so they show the same moment.
+        let captures = content.displays.compactMap { display -> Task<FrozenDisplay, Error>? in
+            guard let screen = NSScreen.screens.first(where: { $0.displayID == display.displayID }) else { return nil }
+            return Task {
+                let filter = SCContentFilter(display: display, excludingWindows: hidden)
+                let scale = CGFloat(filter.pointPixelScale)
+                let configuration = Self.configuration(size: filter.contentRect.size, scale: scale)
+                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+                return FrozenDisplay(
+                    id: display.displayID, frame: screen.frame, scale: scale, image: image,
+                    windows: windows.compactMap { $0.frozen(on: display.frame, scale: scale) }
+                )
+            }
+        }
+        var displays: [FrozenDisplay] = []
+        for capture in captures { try await displays.append(capture.value) }
+        return displays
+    }
+
+    func captureWindow(_ id: CGWindowID, scale: CGFloat) async throws -> CGImage {
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        guard let window = content.windows.first(where: { $0.windowID == id }) else { throw CaptureError.windowUnavailable }
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let configuration = Self.configuration(size: filter.contentRect.size, scale: CGFloat(filter.pointPixelScale))
+        configuration.ignoreShadowsSingleWindow = true
+        configuration.backgroundColor = .clear
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+    }
+
+    /// Reads the wallpaper as drawn, which also works for dynamic and video wallpapers, and falls back
+    /// to the file macOS reports when that window can't be found.
+    func wallpaper(for display: CGDirectDisplayID) async -> CGImage? {
+        if let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+           let target = content.displays.first(where: { $0.displayID == display }),
+           let window = content.windows.first(where: {
+               $0.windowLayer < Int(CGWindowLevelForKey(.desktopIconWindow))
+                   && $0.title?.hasPrefix("Wallpaper") == true && $0.frame.contains(target.frame)
+           }) {
+            let filter = SCContentFilter(display: target, including: [window])
+            let configuration = Self.configuration(size: filter.contentRect.size, scale: CGFloat(filter.pointPixelScale))
+            if let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) {
+                return image
+            }
+        }
+        guard let screen = NSScreen.screens.first(where: { $0.displayID == display }),
+              let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
+        return try? ImageFile.read(url)
+    }
+
+    func frames(
+        of region: PixelRect, on displayID: CGDirectDisplayID, scale: CGFloat, excluding excluded: [CGWindowID]
+    ) -> AsyncThrowingStream<CGImage, Error> {
+        AsyncThrowingStream(bufferingPolicy: .bufferingNewest(4)) { continuation in
+            let output = FrameOutput(continuation)
+            let task = Task {
+                do {
+                    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                    guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+                        throw CaptureError.displayUnavailable
+                    }
+                    let hidden = content.windows.filter { excluded.contains($0.windowID) }
+                    let configuration = SCStreamConfiguration()
+                    configuration.sourceRect = CGRect(
+                        x: CGFloat(region.x) / scale, y: CGFloat(region.y) / scale,
+                        width: CGFloat(region.width) / scale, height: CGFloat(region.height) / scale
+                    )
+                    configuration.width = region.width
+                    configuration.height = region.height
+                    configuration.showsCursor = false
+                    configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+                    let filter = SCContentFilter(display: display, excludingWindows: hidden)
+                    let stream = SCStream(filter: filter, configuration: configuration, delegate: output)
+                    try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
+                    try await stream.startCapture()
+                    // Holds the stream until the consumer stops listening.
+                    while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+                    try? await stream.stopCapture()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private static func configuration(size: CGSize, scale: CGFloat) -> SCStreamConfiguration {
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int((size.width * scale).rounded())
+        configuration.height = Int((size.height * scale).rounded())
+        configuration.showsCursor = false
+        configuration.captureResolution = .best
+        return configuration
+    }
+
+    private struct VisibleWindow {
+        let id: CGWindowID
+        let bounds: CGRect
+        let title: String?
+        let appName: String?
+        let bundleIdentifier: String?
+
+        func frozen(on display: CGRect, scale: CGFloat) -> FrozenWindow? {
+            guard bounds.intersects(display) else { return nil }
+            let local = CGRect(
+                x: (bounds.minX - display.minX) * scale, y: (bounds.minY - display.minY) * scale,
+                width: bounds.width * scale, height: bounds.height * scale
+            ).integral
+            return FrozenWindow(
+                id: id,
+                frame: PixelRect(x: Int(local.minX), y: Int(local.minY), width: Int(local.width), height: Int(local.height)),
+                title: title, appName: appName, bundleIdentifier: bundleIdentifier
+            )
+        }
+    }
+
+    /// Ordinary windows from front to back. `CGWindowList` guarantees that order.
+    private static func visibleWindows(excluding excluded: [CGWindowID]) -> [VisibleWindow] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        return (list as? [[CFString: Any]] ?? []).compactMap { info in
+            guard info[kCGWindowLayer] as? Int == 0, (info[kCGWindowAlpha] as? Double ?? 1) > 0,
+                  let id = info[kCGWindowNumber] as? CGWindowID, !excluded.contains(id),
+                  let dictionary = info[kCGWindowBounds] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: dictionary), bounds.width > 40, bounds.height > 40
+            else { return nil }
+            let app = (info[kCGWindowOwnerPID] as? pid_t).flatMap(NSRunningApplication.init(processIdentifier:))
+            return VisibleWindow(
+                id: id, bounds: bounds, title: info[kCGWindowName] as? String,
+                appName: app?.localizedName ?? info[kCGWindowOwnerName] as? String,
+                bundleIdentifier: app?.bundleIdentifier
+            )
+        }
+    }
+}
+
+private nonisolated final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate {
+    let queue = DispatchQueue(label: "PixelShot.scroll-frames")
+    private let continuation: AsyncThrowingStream<CGImage, Error>.Continuation
+
+    init(_ continuation: AsyncThrowingStream<CGImage, Error>.Continuation) {
+        self.continuation = continuation
+    }
+
+    func stream(_: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of _: SCStreamOutputType) {
+        // Frames without new content arrive too, and carry no image.
+        guard let pixels = buffer.imageBuffer else { return }
+        var image: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(pixels, options: nil, imageOut: &image)
+        if let image { continuation.yield(image) }
+    }
+
+    func stream(_: SCStream, didStopWithError error: Error) {
+        continuation.finish(throwing: error)
+    }
+}
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID {
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+    }
+}

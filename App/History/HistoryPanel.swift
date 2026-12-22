@@ -1,0 +1,74 @@
+import AppKit
+import PixelKit
+import SwiftUI
+
+/// The strip with past captures along the bottom of the screen.
+final class HistoryController {
+    private let library: ShotLibrary
+    private let actions: HistoryActions
+    private var panel: HistoryPanel?
+
+    init(library: ShotLibrary, actions: HistoryActions) {
+        self.library = library
+        self.actions = actions
+    }
+
+    var isOpen: Bool { panel != nil }
+
+    func toggle() { isOpen ? close() : open() }
+
+    func close() {
+        panel?.orderOut(nil)
+        panel = nil
+    }
+
+    private func open() {
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else { return }
+        let area = screen.visibleFrame
+        let frame = CGRect(x: area.minX + 12, y: area.minY + 12, width: area.width - 24, height: 284)
+        let panel = HistoryPanel(frame: frame)
+        panel.onClose = { [weak self] in self?.close() }
+        var actions = actions
+        let edit = actions.edit
+        actions.edit = { [weak self] in
+            self?.close()
+            edit($0)
+        }
+        panel.contentView = NSHostingView(rootView: HistoryView(library: library, actions: actions))
+        self.panel = panel
+        panel.makeKeyAndOrderFront(nil)
+    }
+}
+
+struct HistoryActions {
+    var edit: (UUID) -> Void
+    var copy: (UUID) -> Void
+    var save: (UUID) -> Void
+    var pin: (UUID) -> Void
+    var dragFile: (UUID) -> URL?
+}
+
+private final class HistoryPanel: NSPanel {
+    var onClose: (() -> Void)?
+
+    init(frame: CGRect) {
+        super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        level = .popUpMenu
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+    }
+
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_: Any?) { onClose?() }
+
+    /// Clicking anywhere else puts the history away, like a menu.
+    override func resignKey() {
+        super.resignKey()
+        onClose?()
+    }
+}

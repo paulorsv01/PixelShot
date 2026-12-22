@@ -1,0 +1,194 @@
+import AppKit
+import Carbon.HIToolbox
+import PixelKit
+import SwiftUI
+
+/// Shows one frozen display and turns events into calls on the model.
+final class StageView: NSView {
+    private let display: FrozenDisplay
+    private let model: StageModel
+    private let dim = CAShapeLayer()
+    private let border = CAShapeLayer()
+    private let overlay: StageOverlayView
+    private let bar: NSHostingView<StageBar>
+
+    init(display: FrozenDisplay, model: StageModel) {
+        self.display = display
+        self.model = model
+        overlay = StageOverlayView(display: display, model: model)
+        bar = NSHostingView(rootView: StageBar(model: model, displayID: display.id))
+        super.init(frame: CGRect(origin: .zero, size: display.frame.size))
+        wantsLayer = true
+
+        let picture = CALayer()
+        picture.contents = display.image
+        picture.frame = bounds
+        picture.contentsGravity = .resize
+        picture.magnificationFilter = .nearest
+        dim.fillColor = NSColor.black.withAlphaComponent(0.4).cgColor
+        dim.fillRule = .evenOdd
+        border.fillColor = nil
+        for shape in [dim, border] { shape.frame = bounds }
+        for sublayer in [picture, dim, border] { layer?.addSublayer(sublayer) }
+
+        overlay.frame = bounds
+        overlay.autoresizingMask = [.width, .height]
+        addSubview(overlay)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.centerXAnchor.constraint(equalTo: centerXAnchor),
+            bar.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -28),
+        ])
+        refresh()
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("Not used from a nib") }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
+
+    /// Redraws and subscribes to the next change of anything it read.
+    private func refresh() {
+        withObservationTracking {
+            updateShapes()
+            overlay.needsDisplay = true
+            overlay.trackChanges()
+        } onChange: { [weak self] in
+            // Fires before the new value is stored, so the redraw has to wait for the next turn.
+            Task { @MainActor in self?.refresh() }
+        }
+    }
+
+    private func updateShapes() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let isActive = model.activeID == display.id
+        let highlight = isActive ? model.highlight.map(pointRect) : nil
+        dim.isHidden = model.mode == .measure
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        if let highlight { path.addRect(highlight) }
+        dim.path = path
+        border.path = highlight.map { CGPath(rect: $0, transform: nil) }
+        border.strokeColor = model.drag == nil ? LayerColor.yellow.cgColor : NSColor.white.cgColor
+        border.lineWidth = model.drag == nil ? 3 : 1
+        border.isHidden = model.mode == .measure && model.drag == nil
+        bar.isHidden = !isActive || model.drag != nil
+    }
+
+    private func pointRect(_ rect: PixelRect) -> CGRect {
+        rect.cgRect.applying(CGAffineTransform(scaleX: 1 / display.scale, y: 1 / display.scale))
+    }
+
+    // MARK: - Events
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self
+        ))
+    }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+
+    private func location(_ event: NSEvent) -> CGPoint {
+        let point = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: point.x * display.scale, y: point.y * display.scale)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        window?.makeKey()
+        model.pointerMoved(to: location(event), on: display.id)
+    }
+
+    override func mouseExited(with _: NSEvent) { model.pointerExited(display.id) }
+    override func mouseMoved(with event: NSEvent) { model.pointerMoved(to: location(event), on: display.id) }
+
+    override func mouseDown(with event: NSEvent) {
+        model.pointerDown(at: location(event), on: display.id, modifiers: event.modifierFlags)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        model.pointerDragged(to: location(event), modifiers: event.modifierFlags)
+    }
+
+    override func mouseUp(with event: NSEvent) { model.pointerUp(modifiers: event.modifierFlags) }
+
+    // Control-click arrives as a right click, and Control is how a private capture is asked for.
+    override func rightMouseDown(with event: NSEvent) { mouseDown(with: event) }
+    override func rightMouseDragged(with event: NSEvent) { mouseDragged(with: event) }
+    override func rightMouseUp(with event: NSEvent) { mouseUp(with: event) }
+
+    override func keyDown(with event: NSEvent) {
+        let step = event.modifierFlags.contains(.shift) ? 10 : 1
+        switch Int(event.keyCode) {
+        case kVK_Escape: model.press(.escape)
+        case kVK_Return, kVK_ANSI_KeypadEnter: model.press(.confirm, modifiers: event.modifierFlags)
+        case kVK_Delete, kVK_ForwardDelete: model.press(.delete)
+        case kVK_LeftArrow: model.press(.arrow(dx: -step, dy: 0))
+        case kVK_RightArrow: model.press(.arrow(dx: step, dy: 0))
+        case kVK_UpArrow: model.press(.arrow(dx: 0, dy: -step))
+        case kVK_DownArrow: model.press(.arrow(dx: 0, dy: step))
+        case kVK_Space: if !event.isARepeat { model.setMovesSelection(true) }
+        default:
+            guard event.modifierFlags.isDisjoint(with: [.command, .option]),
+                  let character = event.charactersIgnoringModifiers?.lowercased().first else { return }
+            model.press(.character(character), modifiers: event.modifierFlags)
+        }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if Int(event.keyCode) == kVK_Space { model.setMovesSelection(false) }
+    }
+}
+
+/// Measurements and guides, drawn by the same renderer that exports them.
+private final class StageOverlayView: NSView {
+    private let display: FrozenDisplay
+    private let model: StageModel
+
+    init(display: FrozenDisplay, model: StageModel) {
+        self.display = display
+        self.model = model
+        super.init(frame: .zero)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("Not used from a nib") }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_: NSPoint) -> NSView? { nil }
+
+    func trackChanges() { _ = visibleLayers }
+
+    private var visibleLayers: (layers: [Layer], ruler: Ruler) {
+        var layers = model.layers[display.id] ?? []
+        if model.activeID == display.id {
+            if let span = model.liveSpan { layers += Self.cross(span) }
+            if model.mode == .measure, let rect = model.drag?.rect { layers.append(Layer(content: .bounds(rect))) }
+        }
+        return (layers, model.ruler)
+    }
+
+    private static func cross(_ span: EdgeSpan) -> [Layer] {
+        let x = CGFloat(span.origin.x)
+        let y = CGFloat(span.origin.y)
+        return [
+            Layer(content: .distance(from: CGPoint(x: CGFloat(span.rect.x), y: y), to: CGPoint(x: CGFloat(span.rect.maxX), y: y))),
+            Layer(content: .distance(from: CGPoint(x: x, y: CGFloat(span.rect.y)), to: CGPoint(x: x, y: CGFloat(span.rect.maxY)))),
+        ]
+    }
+
+    override func draw(_: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let (layers, ruler) = visibleLayers
+        context.scaleBy(x: 1 / display.scale, y: 1 / display.scale)
+        ShotRenderer(scale: display.scale).drawLayers(layers, ruler: ruler, canvas: display.bounds.cgRect, in: context)
+    }
+}

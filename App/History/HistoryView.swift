@@ -1,0 +1,301 @@
+import PixelKit
+import SwiftUI
+
+struct HistoryView: View {
+    enum Filter: CaseIterable {
+        case all, measurements, scrolling, favorites
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .all: "All"
+            case .measurements: "Measurements"
+            case .scrolling: "Scrolling"
+            case .favorites: "Favorites"
+            }
+        }
+
+        func includes(_ record: ShotRecord) -> Bool {
+            switch self {
+            case .all: true
+            case .measurements: record.document.hasMeasurements
+            case .scrolling: record.kind == .scroll
+            case .favorites: record.isFavorite
+            }
+        }
+    }
+
+    let library: ShotLibrary
+    let actions: HistoryActions
+    @State private var filter = Filter.all
+    @State private var query = ""
+    @State private var selectedID: UUID?
+    @State private var isPreviewing = false
+    @State private var renaming: ShotRecord?
+    @State private var newName = ""
+    @FocusState private var isStripFocused: Bool
+
+    private var visible: [ShotRecord] { library.records.filter { filter.includes($0) && $0.matches(query) } }
+    private var selected: ShotRecord? { visible.first { $0.id == selectedID } ?? visible.first }
+
+    var body: some View {
+        VStack(spacing: Space.m) {
+            header
+            if visible.isEmpty { empty } else { strip }
+            shortcuts
+        }
+        .padding(.vertical, Space.l)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.panel))
+        .focusEffectDisabled()
+        .background {
+            // In the search field ⌘C belongs to the text.
+            Button("Copy") { if let selected { actions.copy(selected.id) } }
+                .keyboardShortcut("c")
+                .disabled(!isStripFocused)
+                .hidden()
+        }
+        .onAppear { isStripFocused = true }
+        .onChange(of: visible.map(\.id)) { _, ids in
+            if let selectedID, !ids.contains(selectedID) { self.selectedID = nil }
+        }
+        .alert("Rename screenshot", isPresented: .init(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Rename") { if let renaming { perform { try await library.rename(renaming.id, to: newName) } } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: Space.xs) {
+            ForEach(Filter.allCases, id: \.self) { option in
+                Button { filter = option } label: { Text(option.title) }
+                    .buttonStyle(PillButtonStyle(isProminent: option == filter))
+                    .accessibilityAddTraits(option == filter ? .isSelected : [])
+            }
+            Spacer()
+            SearchField(text: $query, prompt: String(localized: "Search app or name")) { isStripFocused = true }
+                .frame(width: 240)
+        }
+        .padding(.horizontal, Space.l)
+    }
+
+    private var strip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: Space.l) {
+                    ForEach(visible) { record in
+                        HistoryCard(
+                            record: record, library: library, isSelected: record.id == selected?.id
+                        )
+                        .id(record.id)
+                        .onTapGesture(count: 2) { actions.edit(record.id) }
+                        .simultaneousGesture(TapGesture().onEnded {
+                            selectedID = record.id
+                            isStripFocused = true
+                        })
+                        .onDrag { actions.dragFile(record.id).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
+                        .contextMenu { menu(record) }
+                        .popover(isPresented: previewBinding(record), arrowEdge: .top) {
+                            HistoryPreview(record: record, library: library)
+                        }
+                    }
+                }
+                .padding(.horizontal, Space.l)
+                .padding(.vertical, Space.xs)
+            }
+            .scrollIndicators(.never)
+            .focusable()
+            .focused($isStripFocused)
+            .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+                move(by: press.key == .leftArrow ? -1 : 1)
+                withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(selectedID) }
+                return .handled
+            }
+            .onKeyPress(action: handle)
+        }
+    }
+
+    private var empty: some View {
+        ContentUnavailableView {
+            Label(library.records.isEmpty ? "No screenshots yet" : "Nothing found", systemImage: "photo.on.rectangle")
+        } description: {
+            Text(library.records.isEmpty ? "Press ⌘⇧4 to capture something." : "Clear the search or pick another filter.")
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private var shortcuts: some View {
+        HStack(spacing: Space.xl) {
+            KeyHint(key: "↩", title: "Edit")
+            KeyHint(key: "⌘C", title: "Copy")
+            KeyHint(key: "Space", title: "Preview")
+            KeyHint(key: "F", title: "Favorite")
+            KeyHint(key: "⌫", title: "Delete")
+        }
+    }
+
+    @ViewBuilder private func menu(_ record: ShotRecord) -> some View {
+        Button("Edit", systemImage: "pencil") { actions.edit(record.id) }
+        Button("Copy", systemImage: "doc.on.doc") { actions.copy(record.id) }
+        Button("Save", systemImage: "square.and.arrow.down") { actions.save(record.id) }
+        Button("Pin", systemImage: "pin") { actions.pin(record.id) }
+        Divider()
+        Button(record.isFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: "star") {
+            perform { try await library.toggleFavorite(record.id) }
+        }
+        Button("Rename…", systemImage: "character.cursor.ibeam") { startRenaming(record) }
+        Divider()
+        Button("Delete", systemImage: "trash", role: .destructive) { delete(record) }
+    }
+
+    private func handle(_ press: KeyPress) -> KeyPress.Result {
+        guard let selected else { return .ignored }
+        switch press.key {
+        case .return: actions.edit(selected.id)
+        case .space:
+            selectedID = selected.id
+            isPreviewing.toggle()
+        case .delete, .deleteForward: delete(selected)
+        case "c": actions.copy(selected.id)
+        case "f": perform { try await library.toggleFavorite(selected.id) }
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    private func move(by step: Int) {
+        guard let selected, let index = visible.firstIndex(of: selected) else { return }
+        selectedID = visible[min(max(index + step, 0), visible.count - 1)].id
+    }
+
+    private func delete(_ record: ShotRecord) {
+        let index = visible.firstIndex(of: record) ?? 0
+        let neighbors = visible.filter { $0.id != record.id }
+        selectedID = neighbors.isEmpty ? nil : neighbors[min(index, neighbors.count - 1)].id
+        perform { try await library.delete(record.id) }
+    }
+
+    private func startRenaming(_ record: ShotRecord) {
+        newName = record.name ?? ""
+        renaming = record
+    }
+
+    private func previewBinding(_ record: ShotRecord) -> Binding<Bool> {
+        Binding { isPreviewing && selectedID == record.id } set: { if !$0 { isPreviewing = false } }
+    }
+
+    private func perform(_ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work() } catch { NSApp.presentError(error) }
+        }
+    }
+}
+
+private struct HistoryCard: View {
+    let record: ShotRecord
+    let library: ShotLibrary
+    let isSelected: Bool
+    @State private var image: CGImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Rectangle()
+                .fill(.primary.opacity(0.06))
+                .overlay { picture }
+                .frame(width: 210, height: 128)
+                .clipShape(.rect(cornerRadius: Radius.card))
+                .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(.primary.opacity(0.12)) }
+                .overlay {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: Radius.card + 3).strokeBorder(Color.accentColor, lineWidth: 3).padding(-3)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Space.xs) {
+                    Text(record.title).font(.itemTitle).lineLimit(1)
+                    if record.isFavorite { Image(systemName: "star.fill").imageScale(.small).foregroundStyle(.secondary) }
+                }
+                Text(caption).font(.itemDetail).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.horizontal, 2)
+        }
+        .frame(width: 210, alignment: .leading)
+        .contentShape(.rect)
+        .task(id: library.revisions[record.id] ?? 0) { image = await library.thumbnail(record.id) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// Fills the card, except for captures so tall or wide that most of them would be cut off.
+    @ViewBuilder private var picture: some View {
+        if let image {
+            let ratio = CGFloat(image.width) / CGFloat(image.height)
+            let fits = ratio < 0.8 || ratio > 3.2
+            Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: fits ? .fit : .fill)
+                .padding(fits ? Space.s : 0)
+        }
+    }
+
+    private var caption: String {
+        let date = record.createdAt.formatted(.relative(presentation: .named))
+        return [record.appName, date].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+private struct HistoryPreview: View {
+    let record: ShotRecord
+    let library: ShotLibrary
+    @State private var image: CGImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(decorative: image, scale: record.scale).resizable().aspectRatio(contentMode: .fit)
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(width: 720, height: 460)
+        .padding(8)
+        .task { image = try? await library.rendered(record) }
+    }
+}
+
+/// The system search field, with its magnifier and clear button. SwiftUI only offers it inside a toolbar.
+private struct SearchField: NSViewRepresentable {
+    @Binding var text: String
+    let prompt: String
+    let onSubmit: () -> Void
+
+    func makeNSView(context: Context) -> NSSearchField {
+        let field = NSSearchField()
+        field.placeholderString = prompt
+        field.controlSize = .large
+        field.sendsSearchStringImmediately = true
+        field.target = context.coordinator
+        field.action = #selector(Coordinator.changed)
+        field.delegate = context.coordinator
+        return field
+    }
+
+    func updateNSView(_ field: NSSearchField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text { field.stringValue = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Coordinator: NSObject, NSSearchFieldDelegate {
+        var parent: SearchField
+
+        init(parent: SearchField) { self.parent = parent }
+
+        @objc func changed(_ field: NSSearchField) { parent.text = field.stringValue }
+
+        func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline) || selector == #selector(NSResponder.moveDown) else { return false }
+            parent.onSubmit()
+            return true
+        }
+    }
+}

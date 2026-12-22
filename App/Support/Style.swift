@@ -1,0 +1,71 @@
+import SwiftUI
+
+/// The few visual decisions that don't come from the system. Everything else uses native components.
+enum Space {
+    static let xs: CGFloat = 4
+    static let s: CGFloat = 8
+    static let m: CGFloat = 12
+    static let l: CGFloat = 16
+    static let xl: CGFloat = 24
+}
+
+enum Radius {
+    static let card: CGFloat = 12
+    /// Outer corners follow the cards inside them: card radius plus the padding between the two.
+    static let panel: CGFloat = card + Space.l
+}
+
+extension Color {
+    /// Goes on top of the yellow accent, which is only ever used as a fill and never as text.
+    static let ink = Color(red: 0.11, green: 0.10, blue: 0.07)
+}
+
+extension Font {
+    /// Sizes and distances, the numbers people came for.
+    static let readout = Font.title3.weight(.semibold).monospacedDigit()
+    static let itemTitle = Font.body.weight(.medium)
+    static let itemDetail = Font.callout
+}
+
+/// A capsule button for panels that never take the keyboard, where system buttons look disabled.
+struct PillButtonStyle: ButtonStyle {
+    var isProminent = false
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let highlight = configuration.isPressed ? 0.24 : isHovered ? 0.18 : 0.1
+        configuration.label
+            .font(.body.weight(isProminent ? .semibold : .medium))
+            .foregroundStyle(isProminent ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
+            .padding(.horizontal, Space.m)
+            .frame(minHeight: 28)
+            .background(
+                isProminent
+                    ? AnyShapeStyle(Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1))
+                    : AnyShapeStyle(.primary.opacity(highlight)),
+                in: .capsule
+            )
+            .contentShape(.capsule)
+            .opacity(isEnabled ? 1 : 0.4)
+            .onHover { isHovered = $0 }
+    }
+}
+
+/// A key and what it does.
+struct KeyHint: View {
+    let key: String
+    let title: LocalizedStringKey
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: key)
+                .font(.callout.weight(.semibold))
+                .padding(.horizontal, 6)
+                .frame(minWidth: 20, minHeight: 20)
+                .background(.primary.opacity(0.14), in: .rect(cornerRadius: 5))
+            Text(title).font(.itemDetail).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
