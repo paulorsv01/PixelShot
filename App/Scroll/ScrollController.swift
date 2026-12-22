@@ -2,7 +2,8 @@ import AppKit
 import PixelKit
 import SwiftUI
 
-/// Runs a scrolling capture over the live screen: an outline around the region and a small control next to it.
+/// Runs a scrolling capture over the live screen. The area stays lit, the picture grows next to it, and the control is
+/// the same bar that a recording has.
 final class ScrollController {
     private let capturer: any ScreenCapturing
     private var panels: [FloatingPanel] = []
@@ -16,9 +17,15 @@ final class ScrollController {
 
     /// Returns the joined image, or nil when the user cancels.
     func run(_ region: PixelRect, on display: FrozenDisplay, excluding windows: [CGWindowID]) async -> CGImage? {
-        let session = ScrollSession(region: region)
         let area = display.screenRect(region)
-        panels = [FloatingPanel.outline(area), control(session, beside: area, in: display.frame)]
+        let strip = Self.stripFrame(beside: area, in: display.visibleFrame)
+        let session = ScrollSession(region: region, previewRatio: strip.height / strip.width)
+        panels = [
+            .shade(around: area, in: display.frame), .outline(area),
+            FloatingPanel(frame: strip, content: ScrollStrip(session: session)), control(session, under: area, in: display.visibleFrame),
+        ]
+        // Scrolling goes through everything but the control.
+        panels.dropLast().forEach { $0.ignoresMouseEvents = true }
         panels.forEach { $0.orderFrontRegardless() }
         let hidden = windows + panels.map { CGWindowID($0.windowNumber) }
         let capture = Task {
@@ -38,35 +45,38 @@ final class ScrollController {
         decision = nil
     }
 
-    private func control(_ session: ScrollSession, beside area: CGRect, in screen: CGRect) -> FloatingPanel {
-        let size = ScrollControl.size
-        // Next to the region when there is room, otherwise over it. Captures leave this panel out anyway.
-        let x = if area.maxX + 12 + size.width <= screen.maxX {
-            area.maxX + 12
-        } else if area.minX - 12 - size.width >= screen.minX {
-            area.minX - 12 - size.width
-        } else {
-            area.maxX - 12 - size.width
-        }
-        let y = min(max(area.midY - size.height / 2, screen.minY + 12), screen.maxY - size.height - 40)
-        let panel = FloatingPanel(frame: CGRect(origin: CGPoint(x: x, y: y), size: size), content: ScrollControl(
+    private func control(_ session: ScrollSession, under area: CGRect, in screen: CGRect) -> FloatingPanel {
+        let panel = FloatingPanel(frame: FloatingPanel.frame(of: ScrollControl.size, under: area, in: screen), content: ScrollControl(
             session: session, finish: { [weak self] in self?.decide(true) }, cancel: { [weak self] in self?.decide(false) }
         ))
         panel.isMovableByWindowBackground = true
         return panel
     }
+
+    /// Next to the area and as tall as it, on the side with room. Without any, over the area: captures leave it out.
+    static func stripFrame(beside area: CGRect, in screen: CGRect) -> CGRect {
+        let gap: CGFloat = 12, width: CGFloat = 132
+        let shown = area.intersection(screen)
+        let x = if area.maxX + gap + width <= screen.maxX {
+            area.maxX + gap
+        } else if area.minX - gap - width >= screen.minX {
+            area.minX - gap - width
+        } else {
+            shown.maxX - gap - width
+        }
+        let height = min(max(shown.height, 160), 560)
+        return CGRect(x: x, y: max(shown.maxY - height, screen.minY), width: width, height: height)
+    }
 }
 
-private struct ScrollControl: View {
-    static let size = CGSize(width: 212, height: 380)
+/// What was joined so far. It comes out from the top like paper, and the line shows where the next part goes.
+private struct ScrollStrip: View {
     let session: ScrollSession
-    let finish: () -> Void
-    let cancel: () -> Void
 
     var body: some View {
-        VStack(spacing: Space.m) {
-            RoundedRectangle(cornerRadius: Radius.card)
-                .fill(.primary.opacity(0.08))
+        GeometryReader { strip in
+            let height = min(CGFloat(session.height) / CGFloat(session.width) * strip.size.width, strip.size.height)
+            Color(white: 0.2)
                 .overlay(alignment: .bottom) {
                     if let preview = session.preview {
                         Image(decorative: preview, scale: 1)
@@ -75,43 +85,72 @@ private struct ScrollControl: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .clipShape(.rect(cornerRadius: Radius.card))
-            Text(verbatim: "\(session.width) × \(session.height)").font(.readout)
-            Label(message, systemImage: isWarning ? "exclamationmark.triangle.fill" : "arrow.down")
-                .font(.itemDetail)
-                .foregroundStyle(.primary.opacity(isWarning ? 1 : 0.7))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 34)
-            HStack(spacing: Space.s) {
-                Button("Cancel", systemImage: "xmark", action: cancel).help("Cancel")
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.accentColor).frame(height: 1).opacity(session.status.isWarning ? 0 : 1)
+                }
+                .frame(height: height)
+                .clipShape(.rect(cornerRadius: 6))
+                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.2)) }
+                // The start is above when it no longer fits.
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black.opacity(height < strip.size.height ? 1 : 0), location: 0), .init(color: .black, location: 0.18),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .opacity(session.status.isWarning ? 0.6 : 1)
+                .animation(.smooth(duration: 0.2), value: height)
+        }
+        .animation(.smooth(duration: 0.2), value: session.status)
+        .accessibilityHidden(true)
+    }
+}
+
+struct ScrollControl: View {
+    static let size = CGSize(width: 440, height: GlassBar.floatingHeight)
+    let session: ScrollSession
+    let finish: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        FloatingBar {
+            Group {
+                if session.status == .capturing {
+                    Text(verbatim: "\(session.width) × \(session.height)")
+                        .font(.readout)
+                        .contentTransition(.numericText(value: Double(session.height)))
+                } else {
+                    Label(message, systemImage: session.status.isWarning ? "exclamationmark.triangle.fill" : "arrow.down")
+                        .font(.itemTitle)
+                        .symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1.6)), isActive: session.status == .waiting)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            Group {
                 Button("Undo", systemImage: "arrow.uturn.backward") { Task { await session.undo() } }
                     .disabled(!session.canUndo)
                     .help("Remove the last stretch")
-                Spacer()
-                Button("Done", action: finish).buttonStyle(PillButtonStyle(isProminent: true))
+                Button("Cancel", systemImage: "xmark", action: cancel).help("Cancel")
             }
             .labelStyle(.iconOnly)
-            .buttonStyle(PillButtonStyle())
+            .buttonStyle(PillButtonStyle(isQuiet: true))
+            .pointerOnly()
+        } action: {
+            Button("Done", action: finish)
+                .buttonStyle(GlassButtonStyle(tint: .accentColor, height: GlassBar.floatingHeight))
+                .pointerOnly()
         }
-        .padding(Space.l)
+        .animation(.snappy(duration: 0.25), value: session.status)
+        .animation(.snappy(duration: 0.25), value: session.height)
         .frame(width: Self.size.width, height: Self.size.height)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.panel))
-    }
-
-    private var isWarning: Bool {
-        switch session.status {
-        case .lost, .ambiguous, .full, .failed: true
-        case .waiting, .capturing: false
-        }
     }
 
     private var message: LocalizedStringKey {
         switch session.status {
-        case .waiting: "Scroll down slowly"
-        case .capturing: "Capturing"
-        case .lost: "Paused. Scroll back to where it stopped"
-        case .ambiguous: "Paused. This part looks the same everywhere"
+        case .waiting, .capturing: "Scroll down slowly"
+        case .lost: "Scroll back to where it stopped"
+        case .ambiguous: "This part looks the same everywhere"
         case .full: "This is as long as it gets"
         case .failed: "The screen stopped responding"
         }

@@ -18,6 +18,8 @@ enum Radius {
 extension Color {
     /// Goes on top of the yellow accent, which is only ever used as a fill and never as text.
     static let ink = Color(red: 0.11, green: 0.10, blue: 0.07)
+    /// Behind white text on what can't be undone. On dark glass the red of the system turns pink.
+    static let danger = Color(red: 0.84, green: 0.15, blue: 0.13)
 }
 
 extension Font {
@@ -40,6 +42,7 @@ struct PillButtonStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(isProminent ? .semibold : .medium))
             .foregroundStyle(isProminent ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
+            .fixedSize()
             .padding(.horizontal, Space.m)
             .frame(minHeight: 28)
             .background(

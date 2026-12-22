@@ -30,6 +30,17 @@ final class FloatingPanel: NSPanel {
         return panel
     }
 
+    /// Darkens the screen around an area.
+    static func shade(around area: CGRect, in screen: CGRect) -> FloatingPanel {
+        let hole = CGRect(x: area.minX - screen.minX, y: screen.maxY - area.maxY, width: area.width, height: area.height)
+        let panel = FloatingPanel(frame: screen, content: Path { path in
+            path.addRect(CGRect(origin: .zero, size: screen.size))
+            path.addRect(hole)
+        }.fill(.black.opacity(0.3), style: FillStyle(eoFill: true)))
+        panel.ignoresMouseEvents = true
+        return panel
+    }
+
     /// Centered under an area, or above it when there is no room, and otherwise over its lower end.
     static func frame(of size: CGSize, under area: CGRect, in screen: CGRect) -> CGRect {
         let gap: CGFloat = 12

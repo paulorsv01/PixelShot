@@ -159,7 +159,7 @@ final class RecordingController {
 }
 
 struct RecordingControl: View {
-    static let size = CGSize(width: 340, height: GlassBar.floatingHeight)
+    static let size = CGSize(width: 380, height: GlassBar.floatingHeight)
     let session: RecordingSession
     let togglePause: () -> Void
 
@@ -169,7 +169,7 @@ struct RecordingControl: View {
                 Label(message(interruption), systemImage: "exclamationmark.triangle.fill").font(.itemTitle)
                 Spacer(minLength: 0)
             } else if session.isAskingToDiscard {
-                Text("Discard this recording?").font(.itemTitle)
+                Text("Discard this recording?").font(.itemTitle).lineLimit(1)
                 Spacer(minLength: 0)
                 Button("Keep") { session.isAskingToDiscard = false }.buttonStyle(PillButtonStyle()).pointerOnly()
             } else {
@@ -194,7 +194,7 @@ struct RecordingControl: View {
         } action: {
             if session.isAskingToDiscard, session.interruption == nil {
                 Button("Discard", role: .destructive) { session.discard() }
-                    .buttonStyle(GlassButtonStyle(tint: .red, height: GlassBar.floatingHeight))
+                    .buttonStyle(GlassButtonStyle(tint: .danger, height: GlassBar.floatingHeight))
                     .pointerOnly()
             } else if session.interruption == nil {
                 Button("Stop", systemImage: "stop.fill") { session.stop() }

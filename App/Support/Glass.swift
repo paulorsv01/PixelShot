@@ -108,7 +108,8 @@ struct GlassButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font((height > 40 ? Font.title3 : .body).weight(.semibold))
-            .foregroundStyle(tint == nil ? AnyShapeStyle(.primary) : tint == .red ? AnyShapeStyle(.white) : AnyShapeStyle(Color.ink))
+            .foregroundStyle(tint == nil ? AnyShapeStyle(.primary) : tint == .danger ? AnyShapeStyle(.white) : AnyShapeStyle(Color.ink))
+            .fixedSize()
             .padding(.horizontal, (height * 0.36).rounded())
             .frame(minWidth: height, minHeight: height)
             // Glass loses its tint in a window without the keyboard, which is where most of these are.

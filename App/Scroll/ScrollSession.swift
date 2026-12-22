@@ -7,6 +7,8 @@ import PixelKit
 final class ScrollSession {
     enum Status {
         case waiting, capturing, lost, ambiguous, full, failed
+
+        var isWarning: Bool { self != .waiting && self != .capturing }
     }
 
     private(set) var status = Status.waiting
@@ -14,11 +16,13 @@ final class ScrollSession {
     private(set) var preview: CGImage?
     let width: Int
 
-    private let worker = StitchWorker()
+    private let worker: StitchWorker
 
-    init(region: PixelRect) {
+    /// The preview shows the end of the picture, that many times as tall as it is wide.
+    init(region: PixelRect, previewRatio: CGFloat) {
         width = region.width
         height = region.height
+        worker = StitchWorker(previewRatio: previewRatio)
     }
 
     var canUndo: Bool { undoCount > 0 }
@@ -64,11 +68,14 @@ private actor StitchWorker {
         let preview: CGImage?
     }
 
+    private let previewRatio: CGFloat
     private var stitcher: ScrollStitcher?
     private var checkpoints: [ScrollStitcher] = []
     private var lastAppend = ContinuousClock.now
     /// After an undo the screen is still further down, so nothing is added until the user goes back.
     private var waitsForReturn = false
+
+    init(previewRatio: CGFloat) { self.previewRatio = previewRatio }
 
     func add(_ frame: CGImage) -> Update? {
         guard var stitcher else {
@@ -101,7 +108,7 @@ private actor StitchWorker {
     private func update(_ outcome: ScrollStitcher.Outcome, _ stitcher: ScrollStitcher, showsPreview: Bool) -> Update {
         Update(
             outcome: outcome, height: stitcher.height, undoCount: checkpoints.count,
-            preview: showsPreview ? stitcher.tail(rows: stitcher.width * 3 / 2, maxPixels: 540) : nil
+            preview: showsPreview ? stitcher.tail(rows: Int(CGFloat(stitcher.width) * previewRatio), maxPixels: 1120) : nil
         )
     }
 }
