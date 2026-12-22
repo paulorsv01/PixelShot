@@ -8,6 +8,14 @@ import PixelKit
 final class StageModel {
     enum Mode: Equatable {
         case area, window, scroll, measure, reference
+
+        /// Only what stays the same size can be recorded.
+        var allowsVideo: Bool { self == .area || self == .window }
+    }
+
+    /// What the choice becomes.
+    enum Medium {
+        case photo, video
     }
 
     /// A picture laid over the frozen screen to compare the two, such as an exported design.
@@ -36,6 +44,7 @@ final class StageModel {
         case area(FrozenDisplay, PixelRect, layers: [Layer], ruler: Ruler, isPrivate: Bool)
         case window(FrozenDisplay, FrozenWindow, layers: [Layer], ruler: Ruler, isPrivate: Bool)
         case scroll(FrozenDisplay, PixelRect)
+        case record(FrozenDisplay, RecordingTarget, isPrivate: Bool)
     }
 
     enum Key: Equatable {
@@ -62,6 +71,21 @@ final class StageModel {
         }
     }
 
+    /// Changes the area of a video before it starts, by its sides or as a whole.
+    private struct Adjustment {
+        /// The sides that follow the pointer. All of them stay when the whole area moves.
+        let edges: Edges
+        let original: PixelRect
+    }
+
+    struct Edges: OptionSet {
+        let rawValue: Int
+        static let left = Edges(rawValue: 1)
+        static let right = Edges(rawValue: 2)
+        static let top = Edges(rawValue: 4)
+        static let bottom = Edges(rawValue: 8)
+    }
+
     /// A capture asked for by a command. Only Return accepts it, so a stray click never does.
     struct Request {
         /// What the command wants. Nil when the user is the one to choose.
@@ -76,12 +100,18 @@ final class StageModel {
 
     /// The last area captured on each display, for repeating it.
     static var lastAreas: [CGDirectDisplayID: PixelRect] = [:]
+    /// The last area recorded on each display. It is already selected the next time.
+    static var lastRecordedAreas: [CGDirectDisplayID: PixelRect] = [:]
     /// The last scale set for dp, since it stays right while the measured device keeps its size on screen.
     static var lastPixelsPerDp: Double?
 
     let displays: [FrozenDisplay]
     let request: Request?
     private(set) var mode: Mode
+    private(set) var medium: Medium
+    /// The area chosen on each display for a video. It can be adjusted until the recording starts.
+    private var selections: [CGDirectDisplayID: PixelRect] = [:]
+    var isShowingOptions = false
     private(set) var activeID: CGDirectDisplayID?
     private(set) var pointer: PixelPoint?
     private(set) var drag: Drag?
@@ -97,14 +127,21 @@ final class StageModel {
     private(set) var buffers: [CGDirectDisplayID: PixelBuffer] = [:]
     /// Where the mouse went down. It becomes a drag only after moving far enough to be on purpose.
     @ObservationIgnored private var press: (point: PixelPoint, snaps: Bool)?
+    private var adjustment: Adjustment?
     /// Where the reference was when the drag that moves it began.
     @ObservationIgnored private var referenceStart: PixelPoint?
     private static let dragThreshold: CGFloat = 4
+    /// How far from a side of the selection, in points, the pointer still takes hold of it.
+    private static let gripReach: CGFloat = 8
 
-    init(displays: [FrozenDisplay], mode: Mode, request: Request? = nil) {
+    init(displays: [FrozenDisplay], mode: Mode, medium: Medium = .photo, request: Request? = nil) {
         self.displays = displays
         self.mode = mode
+        self.medium = mode.allowsVideo ? medium : .photo
         self.request = request
+        for display in displays {
+            selections[display.id] = Self.lastRecordedAreas[display.id]?.intersection(display.bounds)
+        }
         activeID = request?.proposal?.displayID ?? displays.first?.id
     }
 
@@ -145,8 +182,31 @@ final class StageModel {
     var highlight: PixelRect? {
         guard let active else { return nil }
         if let drag { return drag.rect }
+        if let selection { return selection }
         if let proposal { return proposal.rect.intersection(active.bounds) }
         return hoveredWindow?.frame.intersection(active.bounds)
+    }
+
+    /// The area waiting to be recorded.
+    var selection: PixelRect? {
+        guard medium == .video, mode == .area, let activeID else { return nil }
+        return selections[activeID]
+    }
+
+    var isDragging: Bool { drag != nil || adjustment != nil }
+
+    /// The sides of the selection under the pointer, empty for its inside. Nil when the pointer is away from it.
+    var grip: Edges? {
+        guard drag == nil, let selection, let pointer, let active else { return nil }
+        if let adjustment { return adjustment.edges }
+        let reach = Int(Self.gripReach * active.scale)
+        func isNear(_ position: Int, _ side: Int) -> Bool { abs(position - side) <= reach }
+        guard (selection.x - reach ... selection.maxX + reach).contains(pointer.x),
+              (selection.y - reach ... selection.maxY + reach).contains(pointer.y) else { return nil }
+        var edges: Edges = []
+        if isNear(pointer.x, selection.maxX) { edges.insert(.right) } else if isNear(pointer.x, selection.x) { edges.insert(.left) }
+        if isNear(pointer.y, selection.maxY) { edges.insert(.bottom) } else if isNear(pointer.y, selection.y) { edges.insert(.top) }
+        return edges
     }
 
     var liveSpan: EdgeSpan? {
@@ -176,18 +236,24 @@ final class StageModel {
     // MARK: - Pointer
 
     func pointerMoved(to location: CGPoint, on id: CGDirectDisplayID) {
-        guard drag == nil else { return }
+        guard !isDragging else { return }
         activeID = id
         pointer = pixel(location)
     }
 
     func pointerExited(_ id: CGDirectDisplayID) {
-        if activeID == id, drag == nil { pointer = nil }
+        if activeID == id, !isDragging { pointer = nil }
     }
 
     func pointerDown(at location: CGPoint, on id: CGDirectDisplayID, modifiers: NSEvent.ModifierFlags) {
         activeID = id
         pointer = pixel(location)
+        guard !isShowingOptions else {
+            // Like a menu, the first click outside only closes it.
+            isShowingOptions = false
+            return
+        }
+        if let grip, let selection { adjustment = Adjustment(edges: grip, original: selection) }
         press = (edge(location), snaps: !modifiers.contains(.option))
         referenceStart = mode == .reference ? reference?.origin : nil
     }
@@ -200,6 +266,10 @@ final class StageModel {
             reference?.origin = PixelPoint(
                 x: referenceStart.x + end.x - press.point.x, y: referenceStart.y + end.y - press.point.y
             )
+            return
+        }
+        if let adjustment {
+            selections[active.id] = adjusted(adjustment, dx: end.x - press.point.x, dy: end.y - press.point.y)
             return
         }
         if drag == nil {
@@ -223,15 +293,24 @@ final class StageModel {
         defer {
             drag = nil
             press = nil
+            adjustment = nil
             referenceStart = nil
         }
-        guard press != nil, let active else { return }
+        if let adjustment, selection?.isEmpty == true, let activeID { selections[activeID] = adjustment.original }
+        guard press != nil, adjustment == nil, let active else { return }
         let isPrivate = modifiers.contains(.control)
         switch mode {
         case .area, .window:
             if let rect = drag?.rect.intersection(active.bounds) {
-                capture(rect, isPrivate: isPrivate)
+                if medium == .video {
+                    // Nothing crops a video later, so its area waits to be adjusted and confirmed.
+                    mode = .area
+                    selections[active.id] = rect
+                } else {
+                    capture(rect, isPrivate: isPrivate)
+                }
             } else if drag == nil, let window = hoveredWindow {
+                if medium == .video { return record(.window(window), isPrivate: isPrivate) }
                 onOutcome?(.window(active, window, layers: heldLayers(in: window.frame), ruler: ruler, isPrivate: isPrivate))
             }
         case .scroll:
@@ -262,6 +341,7 @@ final class StageModel {
         case let .arrow(dx, dy): nudge(dx: dx, dy: dy)
         case .character("m"): select(mode == .measure ? .area : .measure)
         case .character("s"): select(mode == .scroll ? .area : .scroll)
+        case .character("v") where mode != .measure: select(medium == .video ? .photo : .video)
         case .character("r"): repeatLastArea(isPrivate: modifiers.contains(.control))
         case .character("u"): changeUnit()
         case .character("h"): addGuide(.horizontal)
@@ -314,10 +394,18 @@ final class StageModel {
 
     func select(_ mode: Mode) {
         guard mode != .reference || reference != nil else { return }
-        drag = nil
-        press = nil
+        stopGesture()
         isSettingScale = false
         self.mode = mode
+        if !mode.allowsVideo { medium = .photo }
+    }
+
+    /// A command only ever asks for a picture.
+    func select(_ medium: Medium) {
+        guard request == nil else { return }
+        stopGesture()
+        self.medium = medium
+        if medium == .video, !mode.allowsVideo { select(.area) }
     }
 
     func captureDisplay(isPrivate: Bool = false) {
@@ -328,7 +416,9 @@ final class StageModel {
     /// Captures exactly what was measured, or the whole display when nothing is.
     func confirm(isPrivate: Bool = false) {
         guard let active else { return }
-        if let measured = measuredBounds {
+        if let selection {
+            capture(selection, isPrivate: isPrivate)
+        } else if let measured = measuredBounds {
             onOutcome?(.area(active, measured, layers: [], ruler: ruler, isPrivate: isPrivate))
         } else if let window = proposal?.window {
             onOutcome?(.window(active, window, layers: [], ruler: ruler, isPrivate: isPrivate))
@@ -344,8 +434,10 @@ final class StageModel {
     /// The first press abandons the gesture in progress and only the next one closes the stage.
     private func cancel() {
         if drag != nil || press != nil {
-            drag = nil
-            press = nil
+            if let adjustment, let activeID { selections[activeID] = adjustment.original }
+            stopGesture()
+        } else if isShowingOptions {
+            isShowingOptions = false
         } else if isSettingScale {
             isSettingScale = false
         } else {
@@ -353,8 +445,47 @@ final class StageModel {
         }
     }
 
+    private func stopGesture() {
+        drag = nil
+        press = nil
+        adjustment = nil
+    }
+
+    private func record(_ target: RecordingTarget, isPrivate: Bool) {
+        guard let active else { return }
+        onOutcome?(.record(active, target, isPrivate: isPrivate))
+    }
+
+    private func adjusted(_ adjustment: Adjustment, dx: Int, dy: Int) -> PixelRect {
+        let original = adjustment.original
+        guard let bounds = active?.bounds else { return original }
+        guard !adjustment.edges.isEmpty else {
+            return PixelRect(
+                x: min(max(original.x + dx, 0), bounds.width - original.width),
+                y: min(max(original.y + dy, 0), bounds.height - original.height),
+                width: original.width, height: original.height
+            )
+        }
+        func moved(_ side: Int, by step: Int, _ edge: Edges, upTo end: Int) -> Int {
+            adjustment.edges.contains(edge) ? min(max(side + step, 0), end) : side
+        }
+        // Going past the opposite side turns the area around instead of losing it.
+        return PixelRect(
+            from: PixelPoint(
+                x: moved(original.x, by: dx, .left, upTo: bounds.width), y: moved(original.y, by: dy, .top, upTo: bounds.height)
+            ),
+            to: PixelPoint(
+                x: moved(original.maxX, by: dx, .right, upTo: bounds.width), y: moved(original.maxY, by: dy, .bottom, upTo: bounds.height)
+            )
+        )
+    }
+
     private func capture(_ rect: PixelRect, isPrivate: Bool) {
         guard let active else { return }
+        if medium == .video {
+            if rect != active.bounds { Self.lastRecordedAreas[active.id] = rect }
+            return record(.area(rect), isPrivate: isPrivate)
+        }
         Self.lastAreas[active.id] = rect
         onOutcome?(.area(active, rect, layers: heldLayers(in: rect), ruler: ruler, isPrivate: isPrivate))
     }
@@ -367,7 +498,8 @@ final class StageModel {
     }
 
     private func repeatLastArea(isPrivate: Bool) {
-        guard let active, let rect = Self.lastAreas[active.id]?.intersection(active.bounds) else { return }
+        let areas = medium == .video ? Self.lastRecordedAreas : Self.lastAreas
+        guard let active, let rect = areas[active.id]?.intersection(active.bounds) else { return }
         capture(rect, isPrivate: isPrivate)
     }
 
@@ -421,6 +553,9 @@ final class StageModel {
     private func nudge(dx: Int, dy: Int) {
         if mode == .reference {
             changeReference { $0.origin = PixelPoint(x: $0.origin.x + dx, y: $0.origin.y + dy) }
+        }
+        if drag == nil, let selection, let activeID {
+            selections[activeID] = adjusted(Adjustment(edges: [], original: selection), dx: dx, dy: dy)
         }
         guard let drag, let active else { return }
         self.drag?.end = PixelPoint(

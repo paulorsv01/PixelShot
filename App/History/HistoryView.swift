@@ -1,13 +1,15 @@
+import AVKit
 import PixelKit
 import SwiftUI
 
 struct HistoryView: View {
     enum Filter: CaseIterable {
-        case all, measurements, scrolling, favorites
+        case all, recordings, measurements, scrolling, favorites
 
         var title: LocalizedStringKey {
             switch self {
             case .all: "All"
+            case .recordings: "Recordings"
             case .measurements: "Measurements"
             case .scrolling: "Scrolling"
             case .favorites: "Favorites"
@@ -17,6 +19,7 @@ struct HistoryView: View {
         func includes(_ record: ShotRecord) -> Bool {
             switch self {
             case .all: true
+            case .recordings: record.isRecording
             case .measurements: record.document.hasMeasurements
             case .scrolling: record.kind == .scroll
             case .favorites: record.isFavorite
@@ -58,7 +61,7 @@ struct HistoryView: View {
         .onChange(of: visible.map(\.id)) { _, ids in
             if let selectedID, !ids.contains(selectedID) { self.selectedID = nil }
         }
-        .alert("Rename screenshot", isPresented: .init(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .alert("Rename capture", isPresented: .init(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
             Button("Rename") { if let renaming { perform { try await library.rename(renaming.id, to: newName) } } }
             Button("Cancel", role: .cancel) {}
@@ -117,7 +120,7 @@ struct HistoryView: View {
 
     private var empty: some View {
         ContentUnavailableView {
-            Label(library.records.isEmpty ? "No screenshots yet" : "Nothing found", systemImage: "photo.on.rectangle")
+            Label(library.records.isEmpty ? "No captures yet" : "Nothing found", systemImage: "photo.on.rectangle")
         } description: {
             Text(library.records.isEmpty ? "Press ⌘⇧4 to capture something." : "Clear the search or pick another filter.")
         }
@@ -126,16 +129,16 @@ struct HistoryView: View {
 
     private var shortcuts: some View {
         HStack(spacing: Space.xl) {
-            KeyHint(key: "↩", title: "Edit")
+            KeyHint(key: "↩", title: selected?.isRecording == true ? "Trim" : "Edit")
             KeyHint(key: "⌘C", title: "Copy")
-            KeyHint(key: "Space", title: "Preview")
+            KeyHint(key: "Space", title: selected?.isRecording == true ? "Play" : "Preview")
             KeyHint(key: "F", title: "Favorite")
             KeyHint(key: "⌫", title: "Delete")
         }
     }
 
     @ViewBuilder private func menu(_ record: ShotRecord) -> some View {
-        Button("Edit", systemImage: "pencil") { actions.edit(record.id) }
+        Button(record.isRecording ? "Trim" : "Edit", systemImage: record.isRecording ? "scissors" : "pencil") { actions.edit(record.id) }
         Button("Copy", systemImage: "doc.on.doc") { actions.copy(record.id) }
         Button("Save", systemImage: "square.and.arrow.down") { actions.save(record.id) }
         Button("Pin", systemImage: "pin") { actions.pin(record.id) }
@@ -202,6 +205,9 @@ private struct HistoryCard: View {
             Rectangle()
                 .fill(.primary.opacity(0.06))
                 .overlay { picture }
+                .overlay(alignment: .bottomTrailing) {
+                    if let length = record.length { LengthBadge(length: length).padding(Space.s) }
+                }
                 .frame(width: 210, height: 128)
                 .clipShape(.rect(cornerRadius: Radius.card))
                 .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(.primary.opacity(0.12)) }
@@ -246,10 +252,13 @@ private struct HistoryPreview: View {
     let record: ShotRecord
     let library: ShotLibrary
     @State private var image: CGImage?
+    @State private var player: AVPlayer?
 
     var body: some View {
         Group {
-            if let image {
+            if let player {
+                VideoPlayer(player: player)
+            } else if let image {
                 Image(decorative: image, scale: record.scale).resizable().aspectRatio(contentMode: .fit)
             } else {
                 ProgressView()
@@ -257,7 +266,15 @@ private struct HistoryPreview: View {
         }
         .frame(width: 720, height: 460)
         .padding(8)
-        .task { image = try? await library.rendered(record) }
+        .task {
+            if record.isRecording {
+                player = AVPlayer(url: library.store.movieURL(record))
+                player?.play()
+            } else {
+                image = try? await library.rendered(record)
+            }
+        }
+        .onDisappear { player?.pause() }
     }
 }
 

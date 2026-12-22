@@ -11,8 +11,10 @@ struct StageModelTests {
 
     private let result = Result()
 
-    private func stage(_ mode: StageModel.Mode = .area, request: StageModel.Request? = nil) async -> StageModel {
-        let model = StageModel(displays: [Screens.display()], mode: mode, request: request)
+    private func stage(
+        _ mode: StageModel.Mode = .area, medium: StageModel.Medium = .photo, request: StageModel.Request? = nil
+    ) async -> StageModel {
+        let model = StageModel(displays: [Screens.display()], mode: mode, medium: medium, request: request)
         model.onOutcome = { [result] in result.outcomes.append($0) }
         await model.prepare()
         return model
@@ -29,6 +31,11 @@ struct StageModelTests {
     private var area: (rect: PixelRect, layers: [Layer], isPrivate: Bool)? {
         guard case let .area(_, rect, layers, _, isPrivate) = result.outcomes.last else { return nil }
         return (rect, layers, isPrivate)
+    }
+
+    private var recording: (target: RecordingTarget, isPrivate: Bool)? {
+        guard case let .record(_, target, isPrivate) = result.outcomes.last else { return nil }
+        return (target, isPrivate)
     }
 
     @Test func draggingCapturesTheAreaOnMouseUp() async {
@@ -221,5 +228,101 @@ struct StageModelTests {
         #expect(result.outcomes.isEmpty)
         model.press(.confirm)
         #expect(area?.rect == wanted)
+    }
+
+    // MARK: - Video
+
+    private func video(_ mode: StageModel.Mode = .area) async -> StageModel {
+        StageModel.lastRecordedAreas = [:]
+        return await stage(mode, medium: .video)
+    }
+
+    @Test func theAreaOfAVideoWaitsToBeConfirmed() async {
+        let model = await video()
+        drag(model, from: (50, 40), to: (250, 140))
+        #expect(result.outcomes.isEmpty)
+        #expect(model.highlight == PixelRect(x: 50, y: 40, width: 200, height: 100))
+        model.press(.confirm)
+        #expect(recording?.target == .area(PixelRect(x: 50, y: 40, width: 200, height: 100)))
+        #expect(recording?.isPrivate == false)
+    }
+
+    @Test func theAreaOfAVideoCanBeResizedAndMoved() async {
+        let model = await video()
+        drag(model, from: (50, 40), to: (250, 140))
+        drag(model, from: (252, 142), to: (272, 122))
+        #expect(model.selection == PixelRect(x: 50, y: 40, width: 220, height: 80))
+        drag(model, from: (48, 80), to: (28, 200))
+        #expect(model.selection == PixelRect(x: 30, y: 40, width: 240, height: 80))
+        // The inside moves it, and the edge of the display must not shrink it.
+        drag(model, from: (100, 80), to: (0, 90))
+        #expect(model.selection == PixelRect(x: 0, y: 50, width: 240, height: 80))
+        model.press(.arrow(dx: 10, dy: -1))
+        #expect(model.selection == PixelRect(x: 10, y: 49, width: 240, height: 80))
+        // Anywhere else starts over.
+        drag(model, from: (300, 200), to: (380, 280))
+        #expect(model.selection == PixelRect(x: 300, y: 200, width: 80, height: 80))
+    }
+
+    @Test func escapeUndoesAnAdjustmentBeforeClosing() async {
+        let model = await video()
+        drag(model, from: (50, 40), to: (250, 140))
+        model.pointerDown(at: CGPoint(x: 250, y: 90), on: 1, modifiers: [])
+        model.pointerDragged(to: CGPoint(x: 100, y: 90), modifiers: [])
+        model.press(.escape)
+        #expect(model.selection == PixelRect(x: 50, y: 40, width: 200, height: 100))
+        #expect(result.outcomes.isEmpty)
+    }
+
+    @Test func theLastRecordedAreaIsAlreadySelected() async {
+        let first = await video()
+        drag(first, from: (50, 40), to: (250, 140))
+        first.press(.confirm)
+        let second = await stage(medium: .video)
+        #expect(second.selection == PixelRect(x: 50, y: 40, width: 200, height: 100))
+        // Pictures have their own last area and never start with one selected.
+        #expect(await stage().highlight == nil)
+    }
+
+    @Test func clickingAWindowRecordsIt() async {
+        let model = await video(.window)
+        drag(model, from: (150, 100), to: (150, 100), modifiers: .control)
+        #expect(recording?.target == .window(Screens.front))
+        #expect(recording?.isPrivate == true)
+    }
+
+    @Test func returnWithoutAnAreaRecordsTheDisplay() async {
+        let model = await video()
+        model.press(.confirm)
+        #expect(recording?.target == .area(PixelRect(x: 0, y: 0, width: 400, height: 300)))
+        #expect(StageModel.lastRecordedAreas.isEmpty)
+    }
+
+    @Test func whatCannotBeFilmedGoesBackToPhotos() async {
+        let model = await video()
+        model.select(.scroll)
+        #expect(model.medium == .photo)
+        model.press(.character("v"))
+        #expect(model.medium == .video && model.mode == .area)
+        model.press(.character("m"))
+        #expect(model.medium == .photo)
+        // While measuring, the same key drops a vertical guide.
+        model.pointerMoved(to: CGPoint(x: 43, y: 80), on: 1)
+        model.press(.character("v"))
+        #expect(model.medium == .photo && model.layers[1]?.count == 1)
+    }
+
+    @Test func aCommandNeverStartsAVideo() async {
+        let model = await stage(request: .init())
+        model.press(.character("v"))
+        #expect(model.medium == .photo)
+    }
+
+    @Test func aClickOutsideTheOptionsOnlyClosesThem() async {
+        let model = await video(.window)
+        model.isShowingOptions = true
+        drag(model, from: (150, 100), to: (150, 100))
+        #expect(!model.isShowingOptions)
+        #expect(result.outcomes.isEmpty)
     }
 }

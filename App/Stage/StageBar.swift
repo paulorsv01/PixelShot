@@ -4,11 +4,12 @@ import SwiftUI
 /// The floating bar with the capture modes and the size of the current selection.
 struct StageBar: View {
     let model: StageModel
-    let displayID: CGDirectDisplayID
+    let preferences: Preferences
 
     var body: some View {
-        VStack(spacing: Space.m) {
+        VStack(alignment: model.isShowingOptions ? .trailing : .center, spacing: Space.m) {
             if let request = model.request { notice(request) }
+            if model.isShowingOptions { StageOptions(preferences: preferences, medium: model.medium) }
             bar
         }
         .padding(20)
@@ -35,12 +36,19 @@ struct StageBar: View {
     private var bar: some View {
         GlassEffectContainer(spacing: Space.s) {
             HStack(spacing: Space.s) {
+                // A command only ever gets a picture.
+                if model.request == nil { mediumSwitch }
+
                 HStack(spacing: 2) {
                     mode("Area", symbol: "rectangle.dashed", key: "Drag to select", .area)
                     mode("Window", symbol: "macwindow", key: "Space", .window)
                     StageBarButton(title: "Screen", symbol: "display", help: "Return") { model.captureDisplay() }
-                    mode("Scrolling", symbol: "arrow.up.and.down.text.horizontal", key: "S", .scroll)
-                    mode("Measure", symbol: "ruler", key: "M", .measure)
+                    Group {
+                        mode("Scrolling", symbol: "arrow.up.and.down.text.horizontal", key: "S", .scroll)
+                        mode("Measure", symbol: "ruler", key: "M", .measure)
+                    }
+                    // They stay in place, so that nothing moves away from the pointer when the switch is clicked.
+                    .disabled(model.medium == .video)
                     if model.reference != nil {
                         mode("Reference", symbol: "square.on.square.dashed", key: "⌘V", .reference)
                     }
@@ -50,6 +58,13 @@ struct StageBar: View {
 
                 HStack(spacing: 4) {
                     size
+                    if model.medium == .video, model.selection != nil {
+                        Button("Record", systemImage: "record.circle") { model.confirm() }
+                            .buttonStyle(PillButtonStyle(isProminent: true))
+                            .help("Record (Return)")
+                            .padding(.horizontal, Space.xs)
+                    }
+                    if model.request == nil, model.mode.allowsVideo { optionsButton }
                     Button("Close", systemImage: "xmark") { model.press(.escape) }
                         .labelStyle(.iconOnly)
                         .font(.body.weight(.semibold))
@@ -66,6 +81,37 @@ struct StageBar: View {
             }
             .fixedSize()
         }
+    }
+
+    private var mediumSwitch: some View {
+        HStack(spacing: 2) {
+            StageBarButton(title: "Photo", symbol: "camera", help: "V", isSelected: model.medium == .photo) { model.select(.photo) }
+            StageBarButton(title: "Video", symbol: "video", help: "V", isSelected: model.medium == .video) { model.select(.video) }
+        }
+        .padding(Space.xs)
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card + Space.xs))
+    }
+
+    /// Also shows at a glance what is on, since sound and a countdown surprise whoever forgot about them.
+    private var optionsButton: some View {
+        Button { model.isShowingOptions.toggle() } label: {
+            HStack(spacing: 6) {
+                if model.medium == .video, preferences.recording.microphoneID != nil {
+                    Image(systemName: "mic.fill").accessibilityLabel("Microphone on")
+                }
+                if model.medium == .video, preferences.recording.recordsSystemAudio {
+                    Image(systemName: "speaker.wave.2.fill").accessibilityLabel("System audio on")
+                }
+                if preferences.delay > 0 {
+                    Label { Text(verbatim: "\(preferences.delay)").monospacedDigit() } icon: { Image(systemName: "timer") }
+                        .labelStyle(.titleAndIcon)
+                        .labelIconToTitleSpacing(3)
+                }
+                Image(systemName: "slider.horizontal.3").accessibilityLabel("Options")
+            }
+        }
+        .buttonStyle(PillButtonStyle(isQuiet: !model.isShowingOptions))
+        .help("Options")
     }
 
     private func mode(_ title: LocalizedStringKey, symbol: String, key: String, _ mode: StageModel.Mode) -> some View {
@@ -109,6 +155,7 @@ struct StageBar: View {
     private var hint: LocalizedStringKey {
         switch model.mode {
         case .window: "Click a window"
+        case .area where model.medium == .video: "Drag, or Return for all"
         case .scroll: "Drag over what scrolls"
         default: "Drag to select"
         }
@@ -166,6 +213,7 @@ private struct StageBarButton: View {
     let help: String
     var isSelected = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
     var body: some View {
@@ -176,8 +224,8 @@ private struct StageBarButton: View {
             }
             .frame(minWidth: 62)
             .padding(.vertical, Space.s)
-            .foregroundStyle(.primary.opacity(isSelected ? 1 : 0.8))
-            .background(.primary.opacity(isSelected ? 0.28 : isHovered ? 0.12 : 0), in: .rect(cornerRadius: Radius.card))
+            .foregroundStyle(.primary.opacity(!isEnabled ? 0.3 : isSelected ? 1 : 0.8))
+            .background(.primary.opacity(isSelected ? 0.28 : isHovered && isEnabled ? 0.12 : 0), in: .rect(cornerRadius: Radius.card))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

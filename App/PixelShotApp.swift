@@ -24,6 +24,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.start()
     }
 
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard model.isRecording else { return .terminateNow }
+        Task {
+            await model.finishRecording()
+            app.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_: Notification) { model.stop() }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -38,6 +47,7 @@ private struct MenuContent: View {
     var body: some View {
         item("Capture", "viewfinder", .openStage)
         item("Capture Screen", "display", .captureScreen)
+        item("Record", "record.circle", .record)
         Button("Scrolling Capture", systemImage: "arrow.up.and.down.text.horizontal") { model.capture(.scroll) }
         item("Measure", "ruler", .measure)
         Divider()

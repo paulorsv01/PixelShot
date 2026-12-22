@@ -29,13 +29,15 @@ protocol ScreenCapturing: AnyObject {
     var isAuthorized: Bool { get }
     func requestAccess()
     /// Captures every display at once, leaving out the given windows of this app.
-    func freeze(excluding windows: [CGWindowID]) async throws -> [FrozenDisplay]
+    func freeze(excluding windows: [CGWindowID], showsPointer: Bool) async throws -> [FrozenDisplay]
     /// Captures a window on its own, without whatever covers it.
-    func captureWindow(_ id: CGWindowID, scale: CGFloat) async throws -> CGImage
+    func captureWindow(_ id: CGWindowID, scale: CGFloat, showsPointer: Bool) async throws -> CGImage
     func wallpaper(for display: CGDirectDisplayID) async -> CGImage?
     /// Live frames of a region, for scrolling captures.
     func frames(of region: PixelRect, on display: CGDirectDisplayID, scale: CGFloat, excluding windows: [CGWindowID])
         -> AsyncThrowingStream<CGImage, Error>
+    /// Starts recording and returns once it is running.
+    func record(_ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions) async throws -> any ScreenRecording
 }
 
 enum CaptureError: LocalizedError {

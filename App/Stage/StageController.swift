@@ -3,19 +3,25 @@ import PixelKit
 
 /// Puts the frozen screens on top of everything and waits for the user to decide.
 final class StageController {
+    private let preferences: Preferences
     private var panels: [StagePanel] = []
     private(set) var model: StageModel?
+
+    init(preferences: Preferences) {
+        self.preferences = preferences
+    }
 
     var isOpen: Bool { model != nil }
 
     func run(
-        _ displays: [FrozenDisplay], mode: StageModel.Mode, request: StageModel.Request? = nil
+        _ displays: [FrozenDisplay], mode: StageModel.Mode, medium: StageModel.Medium = .photo,
+        request: StageModel.Request? = nil
     ) async -> StageModel.Outcome {
-        let model = StageModel(displays: displays, mode: mode, request: request)
+        let model = StageModel(displays: displays, mode: mode, medium: medium, request: request)
         self.model = model
         panels = displays.map { display in
             let panel = StagePanel(frame: display.frame)
-            let view = StageView(display: display, model: model)
+            let view = StageView(display: display, model: model, preferences: preferences)
             panel.contentView = view
             panel.initialFirstResponder = view
             panel.orderFrontRegardless()

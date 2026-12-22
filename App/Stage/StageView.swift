@@ -13,11 +13,11 @@ final class StageView: NSView {
     private let overlay: StageOverlayView
     private let bar: NSHostingView<StageBar>
 
-    init(display: FrozenDisplay, model: StageModel) {
+    init(display: FrozenDisplay, model: StageModel, preferences: Preferences) {
         self.display = display
         self.model = model
         overlay = StageOverlayView(display: display, model: model)
-        bar = NSHostingView(rootView: StageBar(model: model, displayID: display.id))
+        bar = NSHostingView(rootView: StageBar(model: model, preferences: preferences))
         super.init(frame: CGRect(origin: .zero, size: display.frame.size))
         wantsLayer = true
 
@@ -86,7 +86,7 @@ final class StageView: NSView {
             CGPath(rect: $0.insetBy(dx: -0.5, dy: -0.5).intersection(bounds.insetBy(dx: 0.5, dy: 0.5)), transform: nil)
         }
         border.isHidden = model.mode == .measure
-        bar.isHidden = !isActive || model.drag != nil
+        bar.isHidden = !isActive || model.isDragging
         updateReference()
     }
 
@@ -118,7 +118,24 @@ final class StageView: NSView {
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: model.mode == .reference ? .openHand : .crosshair)
+        addCursorRect(bounds, cursor: cursor)
+    }
+
+    private var cursor: NSCursor {
+        guard model.mode != .reference else { return .openHand }
+        guard model.activeID == display.id, let grip = model.grip else { return .crosshair }
+        let position: NSCursor.FrameResizePosition? = switch grip {
+        case [.top, .left]: .topLeft
+        case [.top, .right]: .topRight
+        case [.bottom, .left]: .bottomLeft
+        case [.bottom, .right]: .bottomRight
+        case .left: .left
+        case .right: .right
+        case .top: .top
+        case .bottom: .bottom
+        default: nil
+        }
+        return position.map { .frameResize(position: $0, directions: .all) } ?? (model.isDragging ? .closedHand : .openHand)
     }
 
     private func location(_ event: NSEvent) -> CGPoint {
@@ -212,7 +229,15 @@ private final class StageOverlayView: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_: NSPoint) -> NSView? { nil }
 
-    func trackChanges() { _ = shown }
+    func trackChanges() { _ = (shown, handles) }
+
+    /// Where the area of a video can be pulled. Gone while it is, so that they don't hide the edge being placed.
+    private var handles: [CGPoint] {
+        guard model.activeID == display.id, !model.isDragging, let rect = model.selection?.cgRect else { return [] }
+        return [rect.minX, rect.midX, rect.maxX].flatMap { x in
+            [rect.minY, rect.midY, rect.maxY].map { CGPoint(x: x, y: $0) }
+        }.filter { $0 != CGPoint(x: rect.midX, y: rect.midY) }
+    }
 
     /// What is held on the screen and, under the pointer, what a click or the end of the drag would keep.
     private var shown: (layers: [Layer], live: [Layer.Content], label: String?, pointer: PixelPoint?) {
@@ -248,6 +273,15 @@ private final class StageOverlayView: NSView {
         for content in live { renderer.drawMeasurement(content, canvas: canvas, over: background, in: context) }
         if let label, let pointer {
             renderer.drawLabel(label, near: CGPoint(x: pointer.x, y: pointer.y), canvas: canvas, in: context)
+        }
+        let radius = 4 * display.scale
+        for handle in handles {
+            let circle = CGRect(x: handle.x - radius, y: handle.y - radius, width: radius * 2, height: radius * 2)
+            context.setFillColor(LayerColor.yellow.cgColor)
+            context.fillEllipse(in: circle)
+            context.setStrokeColor(NSColor(Color.ink).withAlphaComponent(0.6).cgColor)
+            context.setLineWidth(display.scale)
+            context.strokeEllipse(in: circle)
         }
     }
 }

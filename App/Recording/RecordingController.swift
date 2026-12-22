@@ -1,0 +1,219 @@
+import AppKit
+import Observation
+import PixelKit
+import SwiftUI
+
+/// A recording as its control shows it: running, paused or being written to disk.
+@Observable
+final class RecordingSession {
+    enum State: Equatable {
+        case recording, paused, finishing
+    }
+
+    private(set) var state = State.recording
+    private(set) var interruption: RecordingInterruption?
+    /// What was recorded before the last pause.
+    private var recorded: Duration = .zero
+    private var resumedAt = ContinuousClock.now
+    /// Set while the recorder is switching, so that two quick clicks don't start two switches.
+    @ObservationIgnored private var isSwitching = false
+    @ObservationIgnored private let recording: any ScreenRecording
+    @ObservationIgnored private var decision: CheckedContinuation<Bool, Never>?
+
+    init(_ recording: any ScreenRecording) {
+        self.recording = recording
+        recording.onInterruption = { [weak self] reason in
+            self?.interruption = reason
+            self?.decide(keeps: true)
+        }
+    }
+
+    var elapsed: Duration { state == .recording ? recorded + resumedAt.duration(to: .now) : recorded }
+
+    func togglePause() async throws {
+        guard !isSwitching, state != .finishing else { return }
+        isSwitching = true
+        defer { isSwitching = false }
+        if state == .recording {
+            hold(.paused)
+            try await recording.pause()
+        } else {
+            try await recording.resume()
+            resumedAt = .now
+            state = .recording
+        }
+    }
+
+    func stop() { decide(keeps: true) }
+    func discard() { decide(keeps: false) }
+
+    /// Returns the movie when the recording ends, or nil when the user throws it away.
+    func result() async throws -> URL? {
+        // It can already have ended by itself.
+        let keeps = interruption != nil ? true : await withCheckedContinuation { decision = $0 }
+        hold(.finishing)
+        guard keeps else {
+            await recording.discard()
+            return nil
+        }
+        return try await recording.stop()
+    }
+
+    private func hold(_ state: State) {
+        recorded = elapsed
+        self.state = state
+    }
+
+    private func decide(keeps: Bool) {
+        decision?.resume(returning: keeps)
+        decision = nil
+    }
+}
+
+/// Shows that something is being recorded and how to stop it: a control on the screen, an item in the menu bar and
+/// an outline around an area. None of them is part of the video.
+final class RecordingController {
+    private(set) var session: RecordingSession?
+    private var statusItem: NSStatusItem?
+    private var clock: Task<Void, Never>?
+    private let present: (any Error) -> Void
+
+    init(present: @escaping (any Error) -> Void) {
+        self.present = present
+    }
+
+    var isRunning: Bool { session != nil }
+
+    func run(_ recording: any ScreenRecording, target: RecordingTarget, on display: FrozenDisplay) async throws -> URL? {
+        let session = RecordingSession(recording)
+        self.session = session
+        let activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Recording the screen"
+        )
+        var outline: FloatingPanel?
+        var area = display.visibleFrame
+        if case let .area(rect) = target, rect != display.bounds {
+            area = display.screenRect(rect)
+            outline = FloatingPanel.outline(area)
+        }
+        let control = FloatingPanel(
+            frame: FloatingPanel.frame(of: RecordingControl.size, under: area, in: display.visibleFrame),
+            content: RecordingControl(session: session, togglePause: togglePause)
+        )
+        control.isMovableByWindowBackground = true
+        outline?.orderFrontRegardless()
+        control.orderFrontRegardless()
+        showStatusItem(session)
+        defer {
+            ProcessInfo.processInfo.endActivity(activity)
+            clock?.cancel()
+            statusItem.map(NSStatusBar.system.removeStatusItem)
+            statusItem = nil
+            outline?.orderOut(nil)
+            self.session = nil
+            close(control, after: session.interruption)
+        }
+        return try await session.result()
+    }
+
+    func stop() { session?.stop() }
+
+    private func togglePause() {
+        Task {
+            do { try await session?.togglePause() } catch { present(error) }
+        }
+    }
+
+    /// An ending nobody asked for stays explained on screen for a while.
+    private func close(_ control: FloatingPanel, after interruption: RecordingInterruption?) {
+        guard interruption != nil else { return control.orderOut(nil) }
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            control.orderOut(nil)
+        }
+    }
+
+    // MARK: - Menu bar
+
+    /// Stops with one click, where macOS puts its own button for the same.
+    private func showStatusItem(_ session: RecordingSession) {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: String(localized: "Stop Recording"))
+        item.button?.imagePosition = .imageLeading
+        item.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        item.button?.toolTip = String(localized: "Stop Recording")
+        item.button?.target = self
+        item.button?.action = #selector(statusItemClicked)
+        statusItem = item
+        clock = Task { [weak item] in
+            while !Task.isCancelled {
+                item?.button?.title = session.elapsed.clock
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+
+    @objc private func statusItemClicked() { stop() }
+}
+
+struct RecordingControl: View {
+    static let size = CGSize(width: 320, height: 60)
+    let session: RecordingSession
+    let togglePause: () -> Void
+    @State private var isDiscarding = false
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            if let interruption = session.interruption {
+                Label(message(interruption), systemImage: "exclamationmark.triangle.fill").font(.itemTitle)
+            } else if isDiscarding {
+                Text("Discard this recording?").font(.itemTitle)
+                Spacer(minLength: 0)
+                Button("Keep") { isDiscarding = false }.buttonStyle(PillButtonStyle())
+                Button("Discard", role: .destructive) { session.discard() }.buttonStyle(PillButtonStyle(isDestructive: true))
+            } else {
+                indicator
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    Text(verbatim: session.elapsed.clock).font(.readout)
+                }
+                Spacer(minLength: 0)
+                Group {
+                    Button("Discard", systemImage: "trash") { isDiscarding = true }.help("Discard")
+                    Button(
+                        session.state == .paused ? "Resume" : "Pause", systemImage: session.state == .paused ? "play.fill" : "pause.fill",
+                        action: togglePause
+                    )
+                    .help(session.state == .paused ? "Resume" : "Pause")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(PillButtonStyle())
+                Button("Stop", systemImage: "stop.fill") { session.stop() }.buttonStyle(PillButtonStyle(isProminent: true))
+            }
+        }
+        .disabled(session.state == .finishing)
+        .padding(.leading, Space.l)
+        .padding(.trailing, Space.m)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    @ViewBuilder private var indicator: some View {
+        if session.state == .finishing {
+            ProgressView().controlSize(.small)
+        } else {
+            Circle()
+                .fill(session.state == .paused ? AnyShapeStyle(.primary.opacity(0.4)) : AnyShapeStyle(.red))
+                .frame(width: 10, height: 10)
+                .accessibilityLabel(session.state == .paused ? "Paused" : "Recording")
+        }
+    }
+
+    private func message(_ interruption: RecordingInterruption) -> LocalizedStringKey {
+        switch interruption {
+        case .windowClosed: "Stopped: the window was closed"
+        case .displayDisconnected: "Stopped: the display is gone"
+        case .diskFull: "Stopped: the disk is almost full"
+        case .stoppedBySystem: "Stopped by macOS"
+        }
+    }
+}

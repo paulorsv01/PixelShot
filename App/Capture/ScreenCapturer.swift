@@ -9,7 +9,7 @@ final class ScreenCapturer: ScreenCapturing {
 
     func requestAccess() { CGRequestScreenCaptureAccess() }
 
-    func freeze(excluding excluded: [CGWindowID]) async throws -> [FrozenDisplay] {
+    func freeze(excluding excluded: [CGWindowID], showsPointer: Bool) async throws -> [FrozenDisplay] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let hidden = content.windows.filter { excluded.contains($0.windowID) }
         let windows = Self.visibleWindows(excluding: excluded)
@@ -20,6 +20,7 @@ final class ScreenCapturer: ScreenCapturing {
                 let filter = SCContentFilter(display: display, excludingWindows: hidden)
                 let scale = CGFloat(filter.pointPixelScale)
                 let configuration = Self.configuration(size: filter.contentRect.size, scale: scale)
+                configuration.showsCursor = showsPointer
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
                 return FrozenDisplay(
                     id: display.displayID, frame: screen.frame, scale: scale, image: image,
@@ -32,11 +33,12 @@ final class ScreenCapturer: ScreenCapturing {
         return displays
     }
 
-    func captureWindow(_ id: CGWindowID, scale: CGFloat) async throws -> CGImage {
+    func captureWindow(_ id: CGWindowID, scale: CGFloat, showsPointer: Bool) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         guard let window = content.windows.first(where: { $0.windowID == id }) else { throw CaptureError.windowUnavailable }
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let configuration = Self.configuration(size: filter.contentRect.size, scale: CGFloat(filter.pointPixelScale))
+        configuration.showsCursor = showsPointer
         configuration.ignoreShadowsSingleWindow = true
         configuration.backgroundColor = .clear
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
@@ -73,22 +75,10 @@ final class ScreenCapturer: ScreenCapturing {
                     guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
                         throw CaptureError.displayUnavailable
                     }
-                    // The stage can still be on screen when the first frame is taken. Leaving out the whole app
-                    // covers it, and only its ordinary windows, such as the editor, are put back.
-                    let own = content.applications.filter { $0.processID == getpid() }
-                    let kept = content.windows.filter {
-                        $0.owningApplication?.processID == getpid() && $0.windowLayer == 0 && !excluded.contains($0.windowID)
-                    }
-                    let configuration = SCStreamConfiguration()
-                    configuration.sourceRect = CGRect(
-                        x: CGFloat(region.x) / scale, y: CGFloat(region.y) / scale,
-                        width: CGFloat(region.width) / scale, height: CGFloat(region.height) / scale
-                    )
-                    configuration.width = region.width
-                    configuration.height = region.height
+                    let configuration = Self.configuration(of: region, scale: scale)
                     configuration.showsCursor = false
                     configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-                    let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: kept)
+                    let filter = Self.filterWithoutPanels(display, in: content, excluding: excluded)
                     let stream = SCStream(filter: filter, configuration: configuration, delegate: output)
                     try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
                     try await stream.startCapture()
@@ -101,6 +91,68 @@ final class ScreenCapturer: ScreenCapturing {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    func record(
+        _ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions
+    ) async throws -> any ScreenRecording {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let filter: SCContentFilter
+        let configuration: SCStreamConfiguration
+        var windowID: CGWindowID?
+        switch target {
+        case let .area(region):
+            guard let live = content.displays.first(where: { $0.displayID == display.id }) else { throw CaptureError.displayUnavailable }
+            filter = Self.filterWithoutPanels(live, in: content)
+            // Video needs even sides. Dropping a row is invisible, while stretching the picture blurs all of it.
+            let even = PixelRect(x: region.x, y: region.y, width: max(region.width & ~1, 2), height: max(region.height & ~1, 2))
+            configuration = Self.configuration(of: even, scale: display.scale)
+        case let .window(window):
+            guard let live = content.windows.first(where: { $0.windowID == window.id }) else { throw CaptureError.windowUnavailable }
+            windowID = window.id
+            filter = SCContentFilter(desktopIndependentWindow: live)
+            configuration = Self.configuration(size: filter.contentRect.size, scale: CGFloat(filter.pointPixelScale))
+            configuration.width += configuration.width & 1
+            configuration.height += configuration.height & 1
+            configuration.ignoreShadowsSingleWindow = true
+        }
+        configuration.showsCursor = options.showsPointer
+        configuration.showMouseClicks = options.highlightsClicks
+        // Highlighted clicks only work with this format.
+        configuration.pixelFormat = kCVPixelFormatType_32BGRA
+        // Movies are read as if they were sRGB, so the colours of the display would come out wrong.
+        configuration.colorSpaceName = CGColorSpace.sRGB
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(options.framesPerSecond))
+        configuration.capturesAudio = options.recordsSystemAudio
+        configuration.excludesCurrentProcessAudio = true
+        if let microphone = options.microphoneID {
+            configuration.captureMicrophone = true
+            configuration.microphoneCaptureDeviceID = microphone
+        }
+        return try await StreamRecording(filter: filter, configuration: configuration, window: windowID, display: display.id)
+    }
+
+    /// The stage can still be on screen when the first frame is taken. Leaving out the whole app covers it, and only
+    /// its ordinary windows, such as the editor, are put back.
+    private static func filterWithoutPanels(
+        _ display: SCDisplay, in content: SCShareableContent, excluding excluded: [CGWindowID] = []
+    ) -> SCContentFilter {
+        let own = content.applications.filter { $0.processID == getpid() }
+        let kept = content.windows.filter {
+            $0.owningApplication?.processID == getpid() && $0.windowLayer == 0 && !excluded.contains($0.windowID)
+        }
+        return SCContentFilter(display: display, excludingApplications: own, exceptingWindows: kept)
+    }
+
+    private static func configuration(of region: PixelRect, scale: CGFloat) -> SCStreamConfiguration {
+        let configuration = SCStreamConfiguration()
+        configuration.sourceRect = CGRect(
+            x: CGFloat(region.x) / scale, y: CGFloat(region.y) / scale,
+            width: CGFloat(region.width) / scale, height: CGFloat(region.height) / scale
+        )
+        configuration.width = region.width
+        configuration.height = region.height
+        return configuration
     }
 
     private static func configuration(size: CGSize, scale: CGFloat) -> SCStreamConfiguration {

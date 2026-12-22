@@ -2,14 +2,16 @@ import AppKit
 import Carbon.HIToolbox
 
 enum GlobalAction: String, CaseIterable, Codable {
-    case captureScreen, openStage, measure, history
+    case captureScreen, openStage, record, measure, history
 
     var defaultShortcut: Shortcut {
+        // What macOS also does keeps the shortcut it has there: 3, 4 and 5. The rest sits around them.
         let modifiers = UInt32(cmdKey | shiftKey)
         return switch self {
         case .captureScreen: Shortcut(keyCode: UInt32(kVK_ANSI_3), modifiers: modifiers)
         case .openStage: Shortcut(keyCode: UInt32(kVK_ANSI_4), modifiers: modifiers)
-        case .measure: Shortcut(keyCode: UInt32(kVK_ANSI_5), modifiers: modifiers)
+        case .record: Shortcut(keyCode: UInt32(kVK_ANSI_5), modifiers: modifiers)
+        case .measure: Shortcut(keyCode: UInt32(kVK_ANSI_2), modifiers: modifiers)
         case .history: Shortcut(keyCode: UInt32(kVK_ANSI_6), modifiers: modifiers)
         }
     }
@@ -18,6 +20,7 @@ enum GlobalAction: String, CaseIterable, Codable {
         switch self {
         case .captureScreen: "Capture screen"
         case .openStage: "Capture"
+        case .record: "Record"
         case .measure: "Measure"
         case .history: "History"
         }
@@ -102,8 +105,12 @@ struct Shortcut: Codable, Hashable {
 /// Registers system-wide shortcuts. Carbon is still the only public API for this.
 final class HotKeyCenter {
     var onAction: ((GlobalAction) -> Void)?
+    /// ⌃⌘Esc, which stops recordings in macOS. It is only taken while there is one.
+    var onStop: (() -> Void)? { didSet { registerStop() } }
 
     private var references: [EventHotKeyRef] = []
+    private var stopReference: EventHotKeyRef?
+    private static let stopID = UInt32(GlobalAction.allCases.count)
     private var handler: EventHandlerRef?
     private static let signature = OSType(0x5058_5348) // "PXSH"
 
@@ -117,6 +124,15 @@ final class HotKeyCenter {
             RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &reference)
             return reference
         }
+    }
+
+    private func registerStop() {
+        installHandlerIfNeeded()
+        stopReference.map { _ = UnregisterEventHotKey($0) }
+        stopReference = nil
+        guard onStop != nil else { return }
+        let id = EventHotKeyID(signature: Self.signature, id: Self.stopID)
+        RegisterEventHotKey(UInt32(kVK_Escape), UInt32(cmdKey | controlKey), id, GetApplicationEventTarget(), 0, &stopReference)
     }
 
     private func installHandlerIfNeeded() {
@@ -134,7 +150,7 @@ final class HotKeyCenter {
             // Carbon delivers hot keys on the main thread.
             MainActor.assumeIsolated {
                 let center = Unmanaged<HotKeyCenter>.fromOpaque(context).takeUnretainedValue()
-                center.onAction?(GlobalAction.allCases[Int(id.id)])
+                if id.id == HotKeyCenter.stopID { center.onStop?() } else { center.onAction?(GlobalAction.allCases[Int(id.id)]) }
             }
             return noErr
         }, 1, &pressed, context, &handler)

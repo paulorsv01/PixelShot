@@ -9,6 +9,8 @@ final class ThumbnailStack {
     struct Item: Identifiable {
         let id: UUID
         let image: CGImage
+        /// How long a recording is. Nil for pictures.
+        let length: String?
         /// Nil when the thumbnail stays until it is closed.
         let lifetime: TimeInterval?
         var remaining: TimeInterval
@@ -18,9 +20,9 @@ final class ThumbnailStack {
     var hoveredID: UUID?
     private static let limit = 4
 
-    func add(_ id: UUID, image: CGImage, lifetime: TimeInterval?) {
+    func add(_ id: UUID, image: CGImage, length: String? = nil, lifetime: TimeInterval?) {
         items.removeAll { $0.id == id }
-        items.insert(Item(id: id, image: image, lifetime: lifetime, remaining: lifetime ?? 0), at: 0)
+        items.insert(Item(id: id, image: image, length: length, lifetime: lifetime, remaining: lifetime ?? 0), at: 0)
         if items.count > Self.limit { items.removeLast(items.count - Self.limit) }
     }
 
@@ -62,9 +64,9 @@ final class ThumbnailController {
     /// Left out of captures, so taking two in a row never shows the first one in the second.
     var windowIDs: [CGWindowID] { panel.map { [CGWindowID($0.windowNumber)] } ?? [] }
 
-    func show(_ id: UUID, image: CGImage, on screen: NSScreen?) {
+    func show(_ record: ShotRecord, image: CGImage, on screen: NSScreen?) {
         guard preferences.thumbnailTime != .hidden else { return }
-        stack.add(id, image: image, lifetime: preferences.thumbnailTime.seconds)
+        stack.add(record.id, image: image, length: record.length, lifetime: preferences.thumbnailTime.seconds)
         let panel = panel ?? makePanel()
         self.panel = panel
         place(panel, on: screen ?? NSScreen.main)
@@ -149,6 +151,9 @@ private struct ThumbnailCard: View {
         Color(white: 0.1)
             .overlay { picture }
             .frame(width: 200, height: 126)
+            .overlay(alignment: .bottomTrailing) {
+                if let length = item.length, !isHovered { LengthBadge(length: length).padding(Space.s) }
+            }
             .overlay { if isHovered { controls } }
             .overlay(alignment: .bottomLeading) { countdown }
             .clipShape(.rect(cornerRadius: Radius.card))
@@ -161,7 +166,7 @@ private struct ThumbnailCard: View {
                 actions.dragFile(item.id).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider()
             } preview: { picture.frame(width: 160, height: 100).clipShape(.rect(cornerRadius: 10)) }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Screenshot")
+            .accessibilityLabel(item.length == nil ? "Screenshot" : "Recording")
     }
 
     private var picture: some View {
@@ -180,7 +185,9 @@ private struct ThumbnailCard: View {
             }
             corner("Close", "xmark", .topLeading) { stack.remove(item.id) }
             corner("Pin", "pin", .topTrailing) { actions.pin(item.id) }
-            corner("Edit", "pencil", .bottomLeading) { actions.edit(item.id) }
+            corner(item.length == nil ? "Edit" : "Trim", item.length == nil ? "pencil" : "scissors", .bottomLeading) {
+                actions.edit(item.id)
+            }
         }
         .environment(\.colorScheme, .dark)
         // The panel never takes the keyboard, and controls in such windows look disabled by default.

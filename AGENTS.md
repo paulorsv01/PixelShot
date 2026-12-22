@@ -8,9 +8,9 @@ To use the command line on images or on other apps, follow [skills/pixelshot/SKI
 ## Where code goes
 
 - `Packages/PixelKit`: everything that runs without a screen. Pixels, edges, layers, rendering, storage, joining
-  of scrolled frames. Logic belongs here when a synthetic image can test it.
+  of scrolled frames, movies and GIFs. Logic belongs here when a synthetic image can test it.
 - `App`: the macOS app. `AppModel` connects the parts. Each folder is one surface: stage, thumbnail, editor,
-  history, scroll, settings.
+  history, scroll, recording, settings.
 - `CLI`: `pixelshot`, embedded in the app at `Contents/Helpers`. It reads the history itself and asks the running
   app for anything that needs the screen.
 
@@ -41,6 +41,8 @@ command line only talks to the app it is embedded in.
 - **Redaction destroys.** Done burns the bars into the stored original. A redaction that only draws over the
   picture is a leak.
 - **A capture is never wrong in silence.** The stitcher refuses a frame it can't place and the user sees why.
+- **A cut is really gone.** Trimming encodes the movie again, because copied frames keep the seconds before the
+  cut inside the file.
 - **Heavy work leaves the main actor.** Everything is `@MainActor` by default; reading pixels and joining frames
   are not.
 

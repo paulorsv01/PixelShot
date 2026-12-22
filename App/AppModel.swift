@@ -12,14 +12,18 @@ final class AppModel {
 
     private let capturer: any ScreenCapturing
     private let exporter: ShotExporter
-    private let stage = StageController()
+    private let stage: StageController
     private let scroll: ScrollController
+    private let countdown = CountdownController()
+    private(set) var recorder: RecordingController!
     private let pins = PinController()
     private var thumbnails: ThumbnailController!
     private let windows = CaptureWindows()
     private var server: CaptureServer?
     /// Keeps a second shortcut from freezing the screen while the first one is still doing it.
     private var isFreezing = false
+    /// The capture in progress, from the frozen screen to the history.
+    private var work: Task<Void, Never>?
 
     private static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.paulorsv01.PixelShot"
 
@@ -31,6 +35,7 @@ final class AppModel {
         self.capturer = capturer
         library = ShotLibrary(store: store)
         exporter = ShotExporter(preferences: preferences)
+        stage = StageController(preferences: preferences)
         scroll = ScrollController(capturer: capturer)
         thumbnails = ThumbnailController(preferences: preferences, actions: ThumbnailActions(
             copy: { [unowned self] id in copy(id) { self.thumbnails.stack.remove(id) } },
@@ -46,6 +51,7 @@ final class AppModel {
             pin: { [unowned self] id in pin(id) { self.history.close() } },
             dragFile: { [unowned self] id in dragFile(id) }
         ))
+        recorder = RecordingController { [unowned self] in present($0) }
     }
 
     func start() {
@@ -66,14 +72,25 @@ final class AppModel {
 
     func stop() { server?.stop() }
 
+    var isRecording: Bool { recorder.isRunning }
+
+    /// Finishes the file of a recording in progress, so that quitting never loses it.
+    func finishRecording() async {
+        recorder.stop()
+        await work?.value
+    }
+
     func perform(_ action: GlobalAction) {
-        if scroll.isRunning {
-            if action == .openStage { scroll.finish() }
+        if scroll.isRunning || countdown.isRunning || recorder.isRunning {
+            if action == .openStage || action == .record { finishLive() }
             return
         }
         if let model = stage.model {
             switch action {
-            case .openStage: model.select(.area)
+            case .openStage:
+                model.select(.photo)
+                model.select(.area)
+            case .record: model.select(.video)
             case .measure: model.select(.measure)
             case .captureScreen: model.captureDisplay()
             case .history: stage.cancel()
@@ -82,36 +99,49 @@ final class AppModel {
         }
         switch action {
         case .openStage: capture(.area)
+        case .record: capture(.area, medium: .video)
         case .measure: capture(.measure)
         case .captureScreen: captureScreen()
         case .history: history.toggle()
         }
     }
 
+    /// Ends whatever goes on over the live screen.
+    private func finishLive() {
+        scroll.finish()
+        countdown.cancel()
+        recorder.stop()
+    }
+
     // MARK: - Capturing
 
-    func capture(_ mode: StageModel.Mode) {
+    private var isBusy: Bool {
+        isFreezing || stage.isOpen || scroll.isRunning || countdown.isRunning || recorder.isRunning
+    }
+
+    func capture(_ mode: StageModel.Mode, medium: StageModel.Medium = .photo) {
         freeze { displays in
-            let outcome = await self.stage.run(displays, mode: mode)
-            _ = try await self.handle(outcome)
+            let outcome = await self.stage.run(displays, mode: mode, medium: medium)
+            let isDelayed = self.preferences.delay > 0
+            _ = try await self.handle(self.afterDelay(outcome), showsPointer: isDelayed && self.preferences.showsPointer)
         }
     }
 
     private func captureScreen() {
-        freeze { displays in
+        freeze(showsPointer: preferences.showsPointer) { displays in
             let mouse = NSEvent.mouseLocation
             guard let display = displays.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? displays.first else { return }
             _ = try await self.keep(display.image, from: display, kind: .display, window: display.windows.first)
         }
     }
 
-    private func freeze(then work: @escaping ([FrozenDisplay]) async throws -> Void) {
-        guard !isFreezing, !stage.isOpen, !scroll.isRunning else { return }
+    private func freeze(showsPointer: Bool = false, then work: @escaping ([FrozenDisplay]) async throws -> Void) {
+        guard !isBusy else { return }
         guard capturer.isAuthorized else { return explainPermission() }
         isFreezing = true
-        Task {
+        self.work = Task {
             do {
-                let displays = try await capturer.freeze(excluding: thumbnails.windowIDs)
+                let displays = try await capturer.freeze(excluding: thumbnails.windowIDs, showsPointer: showsPointer)
                 isFreezing = false
                 try await work(displays)
             } catch {
@@ -121,8 +151,44 @@ final class AppModel {
         }
     }
 
+    /// Repeats the choice on a new picture once the time the user asked for is over. What was measured belongs to
+    /// the old picture and stays behind.
+    private func afterDelay(_ outcome: StageModel.Outcome) async throws -> StageModel.Outcome {
+        guard preferences.delay > 0 else { return outcome }
+        switch outcome {
+        case .cancelled, .scroll, .record: return outcome
+        case let .area(old, rect, _, ruler, isPrivate):
+            guard let display = try await frozenAgain(old, choice: old.screenRect(rect)) else { return .cancelled }
+            return .area(display, rect, layers: [], ruler: ruler, isPrivate: isPrivate)
+        case let .window(old, window, _, ruler, isPrivate):
+            let area = old.screenRect(window.frame)
+            guard let display = try await frozenAgain(old, choice: area) else { return .cancelled }
+            let moved = display.windows.first { $0.id == window.id }
+            guard let moved else { throw CaptureError.windowUnavailable }
+            return .window(display, moved, layers: [], ruler: ruler, isPrivate: isPrivate)
+        }
+    }
+
+    private func frozenAgain(_ display: FrozenDisplay, choice: CGRect) async throws -> FrozenDisplay? {
+        guard await countDown(.photo, under: choice, on: display) else { return nil }
+        let displays = try await capturer.freeze(
+            excluding: thumbnails.windowIDs + countdown.windowIDs, showsPointer: preferences.showsPointer
+        )
+        guard let live = displays.first(where: { $0.id == display.id }) else { throw CaptureError.displayUnavailable }
+        return live
+    }
+
+    private func countDown(_ purpose: CountdownController.Purpose, under area: CGRect, on display: FrozenDisplay) async -> Bool {
+        guard preferences.delay > 0 else { return true }
+        hotKeys.onStop = { [weak self] in self?.countdown.cancel() }
+        defer { hotKeys.onStop = nil }
+        // The whole display has nothing under it, and its control belongs above the Dock.
+        let anchor = area.contains(display.visibleFrame) ? display.visibleFrame : area
+        return await countdown.run(preferences.delay, for: purpose, under: anchor, in: display.visibleFrame)
+    }
+
     /// Returns the identifier in the history, or nil when nothing was kept there.
-    private func handle(_ outcome: StageModel.Outcome) async throws -> UUID? {
+    private func handle(_ outcome: StageModel.Outcome, showsPointer: Bool = false) async throws -> UUID? {
         switch outcome {
         case .cancelled: return nil
         case let .area(display, rect, layers, ruler, isPrivate):
@@ -135,7 +201,7 @@ final class AppModel {
             )
         case let .window(display, window, layers, ruler, isPrivate):
             // The frozen picture is the fallback for a window that closed in the meantime.
-            let alone = try? await capturer.captureWindow(window.id, scale: display.scale)
+            let alone = try? await capturer.captureWindow(window.id, scale: display.scale, showsPointer: showsPointer)
             guard let image = alone ?? display.image.cropping(to: window.frame.cgRect) else { return nil }
             return try await keep(
                 image, from: display, kind: alone == nil ? .area : .window, window: window,
@@ -145,6 +211,8 @@ final class AppModel {
             let center = PixelPoint(x: region.x + region.width / 2, y: region.y + region.height / 2)
             guard let image = await scroll.run(region, on: display, excluding: thumbnails.windowIDs) else { return nil }
             return try await keep(image, from: display, kind: .scroll, window: display.windows.first { $0.frame.contains(center) })
+        case let .record(display, target, isPrivate):
+            return try await record(target, on: display, isPrivate: isPrivate)
         }
     }
 
@@ -161,10 +229,92 @@ final class AppModel {
         if isPrivate || preferences.copiesAutomatically { try exporter.copy(finished, scale: record.scale) }
         guard !isPrivate else { return nil }
         try await library.add(record, image: image)
-        let screen = NSScreen.screens.first { $0.displayID == display.id }
-        if let thumbnail = await library.thumbnail(record.id) { thumbnails.show(record.id, image: thumbnail, on: screen) }
-        await library.prune(preferences.retention)
+        if preferences.savesAutomatically { try exporter.save(finished, of: record) }
+        await showInCorner(record, of: display)
         return record.id
+    }
+
+    private func showInCorner(_ record: ShotRecord, of display: FrozenDisplay) async {
+        let screen = NSScreen.screens.first { $0.displayID == display.id }
+        if let thumbnail = await library.thumbnail(record.id) { thumbnails.show(record, image: thumbnail, on: screen) }
+        await library.prune(preferences.retention)
+    }
+
+    // MARK: - Recording
+
+    private func record(_ target: RecordingTarget, on display: FrozenDisplay, isPrivate: Bool) async throws -> UUID? {
+        let area: CGRect
+        let window: FrozenWindow?
+        switch target {
+        case let .area(rect):
+            area = display.screenRect(rect)
+            let center = PixelPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
+            window = display.windows.first { $0.frame.contains(center) }
+        case let .window(chosen):
+            area = display.screenRect(chosen.frame)
+            window = chosen
+        }
+        var options = preferences.recording
+        if let microphone = options.microphoneID {
+            guard Microphone.connected.contains(where: { $0.id == microphone }) else { throw RecordingError.microphoneUnavailable }
+            switch await Microphone.access() {
+            case .allowed: break
+            case .denied where explainMicrophone(): options.microphoneID = nil
+            case .denied: return nil
+            }
+        }
+        guard await countDown(.video, under: area, on: display) else { return nil }
+        let recording = try await capturer.record(target, on: display, options: options)
+        hotKeys.onStop = { [weak self] in self?.recorder.stop() }
+        defer { hotKeys.onStop = nil }
+        guard let movie = try await recorder.run(recording, target: target, on: display) else { return nil }
+        return try await keep(movie, from: display, window: window, isPrivate: isPrivate)
+    }
+
+    private func keep(_ movie: URL, from display: FrozenDisplay, window: FrozenWindow?, isPrivate: Bool) async throws -> UUID? {
+        do {
+            let details = try await MovieFile.details(movie)
+            let record = ShotRecord(
+                createdAt: .now, kind: .recording, appName: window?.appName, bundleIdentifier: window?.bundleIdentifier,
+                windowTitle: window?.title, pixelWidth: details.width, pixelHeight: details.height, scale: display.scale,
+                duration: details.duration
+            )
+            if isPrivate {
+                try exporter.copy(movie, of: record)
+            } else {
+                try await library.add(record, movie: movie, firstFrame: MovieFile.frame(movie))
+                await showInCorner(record, of: display)
+                let kept = library.store.movieURL(record)
+                if preferences.copiesAutomatically { try exporter.copy(kept, of: record) }
+                if preferences.savesAutomatically { try exporter.save(kept, of: record) }
+            }
+            try? FileManager.default.removeItem(at: movie.deletingLastPathComponent())
+            return isPrivate ? nil : record.id
+        } catch {
+            // Whatever went wrong, the user can still take the movie from where it was recorded.
+            if FileManager.default.fileExists(atPath: movie.path(percentEncoded: false)) {
+                NSWorkspace.shared.activateFileViewerSelecting([movie])
+            }
+            throw error
+        }
+    }
+
+    /// Returns true to go on without sound from the microphone.
+    private func explainMicrophone() -> Bool {
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = String(localized: "PixelShot can't use the microphone")
+        alert.informativeText = String(localized: "Allow it in System Settings, Privacy & Security, Microphone, or record without it.")
+        alert.addButton(withTitle: String(localized: "Open System Settings"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Record Without It"))
+        switch alert.runModal() {
+        case .alertThirdButtonReturn: return true
+        case .alertFirstButtonReturn:
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        default: break
+        }
+        return false
     }
 
     // MARK: - Commands
@@ -173,18 +323,18 @@ final class AppModel {
         guard capturer.isAuthorized else {
             return .failed(message: "PixelShot is not allowed to see the screen. Turn it on in System Settings, Privacy & Security, Screen & System Audio Recording.")
         }
-        guard !isFreezing, !stage.isOpen, !scroll.isRunning else {
+        guard !isBusy else {
             return .failed(message: "PixelShot is busy with another capture.")
         }
         do {
             isFreezing = true
             defer { isFreezing = false }
-            let displays = try await capturer.freeze(excluding: thumbnails.windowIDs)
+            let displays = try await capturer.freeze(excluding: thumbnails.windowIDs, showsPointer: false)
             isFreezing = false
             let proposal = try Self.proposal(for: request.target, in: displays)
             if let window = proposal?.window, let app = window.bundleIdentifier, preferences.unattendedApps.contains(app),
                let display = displays.first(where: { $0.id == proposal?.displayID }) {
-                let image = try await capturer.captureWindow(window.id, scale: display.scale)
+                let image = try await capturer.captureWindow(window.id, scale: display.scale, showsPointer: false)
                 return try await keep(image, from: display, kind: .window, window: window).map(CaptureResponse.captured) ?? .cancelled
             }
             let outcome = await stage.run(
@@ -228,35 +378,54 @@ final class AppModel {
 
     // MARK: - Using a capture
 
+    private enum Finished {
+        case image(CGImage)
+        case movie(URL)
+    }
+
     private func copy(_ id: UUID, then finish: @escaping () -> Void) {
-        withImage(id) { record, image in
-            try self.exporter.copy(image, scale: record.scale)
+        withFinished(id) { record, content in
+            switch content {
+            case let .image(image): try self.exporter.copy(image, scale: record.scale)
+            case let .movie(url): try self.exporter.copy(url, of: record)
+            }
             finish()
         }
     }
 
     private func save(_ id: UUID, then finish: @escaping () -> Void) {
-        withImage(id) { record, image in
-            try self.exporter.save(image, of: record)
+        withFinished(id) { record, content in
+            switch content {
+            case let .image(image): try self.exporter.save(image, of: record)
+            case let .movie(url): try self.exporter.save(url, of: record)
+            }
             finish()
         }
     }
 
     private func pin(_ id: UUID, then finish: @escaping () -> Void) {
-        withImage(id) { record, image in
-            self.pins.pin(image, scale: record.scale, on: NSScreen.main)
+        withFinished(id) { record, content in
+            switch content {
+            case let .image(image): self.pins.pin(image, scale: record.scale, on: NSScreen.main)
+            case let .movie(url): self.pins.pin(url, of: record, on: NSScreen.main)
+            }
             finish()
         }
     }
 
     private func dragFile(_ id: UUID) -> URL? {
-        guard let record = library.record(id), let image = try? library.store.render(record) else { return nil }
-        return try? exporter.dragFile(image, of: record)
+        guard let record = library.record(id) else { return nil }
+        if record.isRecording { return try? exporter.dragFile(library.store.movieURL(record), of: record) }
+        return (try? library.store.render(record)).flatMap { try? exporter.dragFile($0, of: record) }
     }
 
-    private func withImage(_ id: UUID, _ work: @escaping (ShotRecord, CGImage) throws -> Void) {
+    private func withFinished(_ id: UUID, _ work: @escaping (ShotRecord, Finished) throws -> Void) {
         guard let record = library.record(id) else { return }
-        attempt { try work(record, await self.library.rendered(record)) }
+        attempt {
+            let content: Finished = try await record.isRecording
+                ? .movie(self.library.store.movieURL(record)) : .image(self.library.rendered(record))
+            try work(record, content)
+        }
     }
 
     // MARK: - Editing

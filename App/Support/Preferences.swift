@@ -19,12 +19,20 @@ final class Preferences {
 
     var thumbnailTime: ThumbnailTime { didSet { defaults.set(thumbnailTime.rawValue, forKey: Key.thumbnailTime) } }
     var thumbnailCorner: Corner { didSet { defaults.set(thumbnailCorner.rawValue, forKey: Key.thumbnailCorner) } }
+    /// Seconds between choosing what to capture and capturing it. Zero uses the frozen picture.
+    var delay: Int { didSet { defaults.set(delay, forKey: Key.delay) } }
+    static let delays = [0, 5, 10]
+    /// Only where nobody has to point at something on the frozen picture: the whole screen and after a delay.
+    var showsPointer: Bool { didSet { defaults.set(showsPointer, forKey: Key.showsPointer) } }
+    var recording: RecordingOptions { didSet { defaults.set(try? JSONEncoder().encode(recording), forKey: Key.recording) } }
     var gif: GIFFile.Options { didSet { defaults.set(try? JSONEncoder().encode(gif), forKey: Key.gif) } }
+    var savesAutomatically: Bool { didSet { defaults.set(savesAutomatically, forKey: Key.savesAutomatically) } }
     var copiesAutomatically: Bool { didSet { defaults.set(copiesAutomatically, forKey: Key.copiesAutomatically) } }
     var exportFolder: URL { didSet { defaults.set(exportFolder.path(percentEncoded: false), forKey: Key.exportFolder) } }
     /// Zero keeps captures until the space limit is reached.
     var historyDays: Int { didSet { defaults.set(historyDays, forKey: Key.historyDays) } }
     var historyGigabytes: Int { didSet { defaults.set(historyGigabytes, forKey: Key.historyGigabytes) } }
+    var recordingGigabytes: Int { didSet { defaults.set(recordingGigabytes, forKey: Key.recordingGigabytes) } }
     /// Bundle identifiers of apps whose windows commands may capture without asking.
     var unattendedApps: [String] { didSet { defaults.set(unattendedApps, forKey: Key.unattendedApps) } }
     var shortcuts: [GlobalAction: Shortcut] { didSet { saveShortcuts() } }
@@ -36,16 +44,23 @@ final class Preferences {
             Key.copiesAutomatically: true,
             Key.historyDays: 30,
             Key.historyGigabytes: 5,
+            Key.recordingGigabytes: 20,
         ])
         thumbnailTime = ThumbnailTime(rawValue: defaults.integer(forKey: Key.thumbnailTime)) ?? .medium
         thumbnailCorner = defaults.string(forKey: Key.thumbnailCorner).flatMap(Corner.init) ?? .left
+        delay = defaults.integer(forKey: Key.delay)
+        showsPointer = defaults.bool(forKey: Key.showsPointer)
+        recording = defaults.data(forKey: Key.recording)
+            .flatMap { try? JSONDecoder().decode(RecordingOptions.self, from: $0) } ?? RecordingOptions()
         gif = defaults.data(forKey: Key.gif)
             .flatMap { try? JSONDecoder().decode(GIFFile.Options.self, from: $0) } ?? GIFFile.Options()
+        savesAutomatically = defaults.bool(forKey: Key.savesAutomatically)
         copiesAutomatically = defaults.bool(forKey: Key.copiesAutomatically)
         exportFolder = defaults.string(forKey: Key.exportFolder).map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? URL.picturesDirectory.appending(path: "PixelShot", directoryHint: .isDirectory)
         historyDays = defaults.integer(forKey: Key.historyDays)
         historyGigabytes = defaults.integer(forKey: Key.historyGigabytes)
+        recordingGigabytes = defaults.integer(forKey: Key.recordingGigabytes)
         unattendedApps = defaults.stringArray(forKey: Key.unattendedApps) ?? []
         let saved = defaults.data(forKey: Key.shortcuts)
             .flatMap { try? JSONDecoder().decode([String: Shortcut?].self, from: $0) } ?? [:]
@@ -58,7 +73,8 @@ final class Preferences {
     var retention: RetentionPolicy {
         RetentionPolicy(
             maxAge: historyDays > 0 ? TimeInterval(historyDays) * 86_400 : nil,
-            maxBytes: historyGigabytes * 1_000_000_000
+            maxBytes: historyGigabytes * 1_000_000_000,
+            maxRecordingBytes: recordingGigabytes * 1_000_000_000
         )
     }
 
@@ -70,11 +86,16 @@ final class Preferences {
     private enum Key {
         static let thumbnailTime = "thumbnailTime"
         static let thumbnailCorner = "thumbnailCorner"
+        static let delay = "delay"
+        static let showsPointer = "showsPointer"
+        static let recording = "recording"
         static let gif = "gif"
+        static let savesAutomatically = "savesAutomatically"
         static let copiesAutomatically = "copiesAutomatically"
         static let exportFolder = "exportFolder"
         static let historyDays = "historyDays"
         static let historyGigabytes = "historyGigabytes"
+        static let recordingGigabytes = "recordingGigabytes"
         static let unattendedApps = "unattendedApps"
         static let shortcuts = "shortcuts"
     }

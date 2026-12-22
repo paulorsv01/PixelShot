@@ -8,6 +8,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettings(preferences: model.preferences) }
+            Tab("Recording", systemImage: "video") { RecordingSettings(preferences: model.preferences) }
             Tab("Thumbnail", systemImage: "rectangle.inset.bottomleft.filled") { ThumbnailSettings(preferences: model.preferences) }
             Tab("History", systemImage: "clock") { HistorySettings(model: model) }
             Tab("Shortcuts", systemImage: "command") { ShortcutSettings(model: model) }
@@ -25,7 +26,7 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            LabeledContent("Save screenshots to") {
+            LabeledContent("Save to") {
                 HStack {
                     Text(verbatim: (preferences.exportFolder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
                         .lineLimit(1)
@@ -33,7 +34,12 @@ private struct GeneralSettings: View {
                     Button("Change…") { isChoosingFolder = true }
                 }
             }
+            Toggle("Save every capture automatically", isOn: $preferences.savesAutomatically)
             Toggle("Copy every capture automatically", isOn: $preferences.copiesAutomatically)
+            Toggle(isOn: $preferences.showsPointer) {
+                Text("Show pointer in screenshots")
+                Text("When capturing the screen or using the timer.")
+            }
             Toggle("Open at login", isOn: $opensAtLogin)
         }
         .formStyle(.grouped)
@@ -49,6 +55,35 @@ private struct GeneralSettings: View {
                 NSApp.presentError(error)
             }
         }
+    }
+}
+
+private struct RecordingSettings: View {
+    @Bindable var preferences: Preferences
+    private let microphones = Microphone.connected
+
+    var body: some View {
+        Form {
+            Picker("Frames per second", selection: $preferences.recording.framesPerSecond) {
+                ForEach(RecordingOptions.frameRates, id: \.self) { Text(verbatim: "\($0)").tag($0) }
+            }
+            Section {
+                Toggle("Record system audio", isOn: $preferences.recording.recordsSystemAudio)
+                Picker("Microphone", selection: $preferences.recording.microphoneID) {
+                    Text("None").tag(String?.none)
+                    ForEach(microphones) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
+                    if let chosen = preferences.recording.microphoneID, !microphones.contains(where: { $0.id == chosen }) {
+                        Text("Not connected").tag(String?.some(chosen))
+                    }
+                }
+            }
+            Section {
+                Toggle("Show pointer", isOn: $preferences.recording.showsPointer)
+                Toggle("Highlight clicks", isOn: $preferences.recording.highlightsClicks)
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -78,6 +113,7 @@ private struct ThumbnailSettings: View {
 private struct HistorySettings: View {
     let model: AppModel
     @State private var usedBytes = 0
+    @State private var usedRecordingBytes = 0
 
     var body: some View {
         @Bindable var preferences = model.preferences
@@ -88,22 +124,30 @@ private struct HistorySettings: View {
                 Text("90 days").tag(90)
                 Text("Always").tag(0)
             }
-            Picker("Use at most", selection: $preferences.historyGigabytes) {
-                ForEach([1, 5, 10, 20], id: \.self) { Text(verbatim: "\($0) GB").tag($0) }
+            limit("Screenshots", $preferences.historyGigabytes, choices: [1, 5, 10, 20], used: usedBytes)
+            limit("Recordings", $preferences.recordingGigabytes, choices: [5, 20, 50, 100], used: usedRecordingBytes)
+            Section {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.library.store.root]) }
+            } footer: {
+                Text("Favorites are never removed automatically.").foregroundStyle(.secondary)
             }
-            LabeledContent("In use") {
-                HStack {
-                    Text(Int64(usedBytes), format: .byteCount(style: .file))
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.library.store.root]) }
-                }
-            }
-            Text("Favorites are never removed automatically.").foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
         .task(id: model.preferences.retention) {
             await model.library.prune(model.preferences.retention)
-            usedBytes = model.library.store.totalBytes(of: model.library.records)
+            let records = model.library.records
+            usedBytes = model.library.store.totalBytes(of: records.filter { !$0.isRecording })
+            usedRecordingBytes = model.library.store.totalBytes(of: records.filter(\.isRecording))
+        }
+    }
+
+    private func limit(_ title: LocalizedStringKey, _ gigabytes: Binding<Int>, choices: [Int], used: Int) -> some View {
+        Picker(selection: gigabytes) {
+            ForEach(choices, id: \.self) { Text("Up to \($0) GB").tag($0) }
+        } label: {
+            Text(title)
+            Text("\(Int64(used), format: .byteCount(style: .file)) in use")
         }
     }
 }
