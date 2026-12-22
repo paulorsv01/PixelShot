@@ -29,11 +29,29 @@ removed from the stored original too.
 
 ## Install
 
-Download `PixelShot.zip` from the [latest release](https://github.com/paulorsv01/PixelShot/releases/latest), open it and
-move PixelShot to Applications. It needs macOS 26 or later, and speaks English and Brazilian Portuguese.
+PixelShot needs macOS 26 or later, and speaks English and Brazilian Portuguese.
 
-PixelShot is not notarized by Apple, so macOS refuses to open it the first time. Allow it in **System Settings › Privacy &
-Security** with **Open Anyway**. New versions install themselves from then on, after you agree.
+```sh
+curl -fsSL https://raw.githubusercontent.com/paulorsv01/PixelShot/main/install.sh | bash
+```
+
+**Scary?** You can [read what it runs](install.sh) first. It downloads the latest release, throws it away unless it is
+signed by PixelShot, moves the app to Applications and opens it. It never asks for your password.
+
+You can also ask your agent about it:
+
+```text
+Read https://raw.githubusercontent.com/paulorsv01/PixelShot/main/install.sh without running it.
+Tell me what it would do to my Mac: what it downloads and from where, what it checks before installing, which files it
+writes, replaces or deletes, and whether it needs administrator access. Point out anything suspicious, then tell me
+whether you would run it.
+```
+
+**By hand:** download `PixelShot.zip` from the [latest release](https://github.com/paulorsv01/PixelShot/releases/latest),
+open it and move PixelShot to Applications. PixelShot is not notarized by Apple, so macOS refuses to open a copy that came
+from a browser. Allow it once in **System Settings › Privacy & Security** with **Open Anyway**.
+
+Either way, new versions install themselves from then on, after you agree.
 
 ## Build
 

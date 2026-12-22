@@ -92,7 +92,8 @@ copy:
   `SPARKLE_PUBLIC_KEY[config=Release]` in `Config/PixelShot.xcconfig`. A key with `//` in it is cut there, because that
   starts a comment: make another one.
 - **The certificate** (`certificate`, `certificate key`) is self-signed for code signing. macOS ties the screen
-  recording permission to it, so another certificate makes everyone give the permission again.
+  recording permission to it, so another certificate makes everyone give the permission again. `install.sh` only
+  accepts apps signed with it, so its hash there changes too.
 
 Keep every secret of the project in 1Password and read it with `op` when it is needed. The keychain only exists on one
 Mac. Secrets go through pipes and variables, and never into a file, an argument or the output.
