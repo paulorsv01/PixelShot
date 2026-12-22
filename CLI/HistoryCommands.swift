@@ -27,7 +27,7 @@ struct HistoryCommand: ParsableCommand {
             if format.json { return try Console.json(records.map { ShotSummary($0) }) }
             if records.isEmpty { return Console.message("Nothing in the history.") }
             for record in records {
-                let date = record.createdAt.formatted(.iso8601.timeZone(separator: .colon))
+                let date = record.createdAt.formatted(.iso8601)
                 print([record.id.uuidString, date, "\(record.pixelWidth)x\(record.pixelHeight)", record.title].joined(separator: "\t"))
             }
         }
