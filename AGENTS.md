@@ -72,6 +72,22 @@ differently, the skill. Data goes to stdout and messages to stderr. An error nam
 Swift Testing, on what a user or a caller can observe. Name the regression a test would catch, and start a bug fix
 with the test that fails.
 
+## Releasing
+
+Installed copies look for `appcast.xml` in the latest GitHub release and install the zip it names, through Sparkle.
+Two secrets of the maintainer's Mac make that work, and losing either one strands every installed copy:
+
+- **The update key**, in the login keychain under the account `com.paulorsv01.PixelShot`, made by Sparkle's
+  `generate_keys`. Its public half is `SPARKLE_PUBLIC_KEY[config=Release]` in `Config/PixelShot.xcconfig`. A key with
+  `//` in it is cut there, because that starts a comment: make another one.
+- **The certificate `PixelShot`**, self-signed for code signing. macOS ties the screen recording permission to it, so
+  another certificate makes everyone give the permission again.
+
+To release, raise `MARKETING_VERSION`, commit, push, and run `scripts/release.sh notes.md`. It builds, signs and
+writes the feed, then prints the command that publishes. Run that one only when the maintainer asks for it.
+
+Builds without the public key, such as every debug build, have no updater and don't show it.
+
 ## Images
 
 Pictures in `docs/images` come from the running app over public content. Check every frame for names, accounts,

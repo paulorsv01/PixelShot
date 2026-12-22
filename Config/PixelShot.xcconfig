@@ -8,4 +8,8 @@ PRODUCT_BUNDLE_IDENTIFIER_BASE = com.paulorsv01.PixelShot
 // signed this way. To keep it, set your own team and identity in Config/Local.xcconfig.
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
+// What tells a real update from any other, only in releases: a copy without it never looks for updates.
+SPARKLE_PUBLIC_KEY =
+SPARKLE_PUBLIC_KEY[config=Release] =
+
 #include? "Local.xcconfig"

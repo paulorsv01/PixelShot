@@ -8,6 +8,7 @@ final class AppModel {
     let preferences: Preferences
     let library: ShotLibrary
     let hotKeys = HotKeyCenter()
+    let updater = Updater()
     private(set) var history: HistoryController!
 
     private let capturer: any ScreenCapturing
@@ -56,6 +57,7 @@ final class AppModel {
 
     func start() {
         exporter.removeDragFiles()
+        updater?.start()
         hotKeys.onAction = { [weak self] in self?.perform($0) }
         hotKeys.register(preferences.shortcuts)
         Task {

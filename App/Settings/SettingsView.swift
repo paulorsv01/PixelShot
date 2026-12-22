@@ -7,7 +7,7 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettings(preferences: model.preferences) }
+            Tab("General", systemImage: "gearshape") { GeneralSettings(preferences: model.preferences, updater: model.updater) }
             Tab("Recording", systemImage: "video") { RecordingSettings(preferences: model.preferences) }
             Tab("Thumbnail", systemImage: "rectangle.inset.bottomleft.filled") { ThumbnailSettings(preferences: model.preferences) }
             Tab("History", systemImage: "clock") { HistorySettings(model: model) }
@@ -21,6 +21,7 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     @Bindable var preferences: Preferences
+    let updater: Updater?
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var isChoosingFolder = false
 
@@ -41,6 +42,7 @@ private struct GeneralSettings: View {
                 Text("When capturing the screen or using the timer.")
             }
             Toggle("Open at login", isOn: $opensAtLogin)
+            if let updater { UpdateSettings(updater: updater) }
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
@@ -53,6 +55,22 @@ private struct GeneralSettings: View {
             } catch {
                 opensAtLogin = SMAppService.mainApp.status == .enabled
                 NSApp.presentError(error)
+            }
+        }
+    }
+}
+
+private struct UpdateSettings: View {
+    @Bindable var updater: Updater
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $updater.checksAutomatically) {
+                Text("Check for updates automatically")
+                Text("Once a day, by asking GitHub for the latest version.")
+            }
+            LabeledContent("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")") {
+                Button(updater.title) { updater.check() }.disabled(!updater.canCheck)
             }
         }
     }

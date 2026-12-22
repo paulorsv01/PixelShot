@@ -6,8 +6,10 @@ struct PixelShotApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        MenuBarExtra("PixelShot", image: "MenuBarIcon") {
+        MenuBarExtra {
             MenuContent(model: delegate.model)
+        } label: {
+            Image(nsImage: .menuBarIcon(hasNews: delegate.model.updater?.newVersion != nil)).accessibilityLabel("PixelShot")
         }
         Settings {
             SettingsView(model: delegate.model)
@@ -53,6 +55,10 @@ private struct MenuContent: View {
         Divider()
         item("History", "clock", .history)
         Divider()
+        if let updater = model.updater {
+            Button(updater.title, systemImage: "arrow.down.circle") { updater.check() }
+                .disabled(!updater.canCheck)
+        }
         SettingsLink { Label("Settings…", systemImage: "gearshape") }
         Button("Quit PixelShot", systemImage: "xmark.rectangle") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
@@ -60,6 +66,26 @@ private struct MenuContent: View {
     private func item(_ title: LocalizedStringKey, _ symbol: String, _ action: GlobalAction) -> some View {
         Button(title, systemImage: symbol) { model.perform(action) }
             .keyboardShortcut(model.preferences.shortcuts[action]?.menuShortcut)
+    }
+}
+
+private extension NSImage {
+    /// With a dot when there is something new, since the menu may stay closed for weeks.
+    static func menuBarIcon(hasNews: Bool) -> NSImage {
+        guard let icon = NSImage(named: "MenuBarIcon"), hasNews else { return NSImage(named: "MenuBarIcon") ?? NSImage() }
+        let image = NSImage(size: icon.size, flipped: false) { bounds in
+            icon.draw(in: bounds)
+            let dot = NSRect(x: bounds.maxX - 6, y: bounds.maxY - 6, width: 6, height: 6)
+            NSColor.clear.setFill()
+            NSGraphicsContext.current?.compositingOperation = .copy
+            NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 }
 

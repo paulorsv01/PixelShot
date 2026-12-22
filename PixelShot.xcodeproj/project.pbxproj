@@ -11,6 +11,7 @@
 		2B125673C6DC1564FB584AB1 /* ArgumentParser in Frameworks */ = {isa = PBXBuildFile; productRef = 3D0E6B6C664020A5C0E1536A /* ArgumentParser */; };
 		6AD14CE750771751C9330421 /* PixelKit in Frameworks */ = {isa = PBXBuildFile; productRef = BAA73C8EE1372A30483E6F3A /* PixelKit */; };
 		AB2A867D46D86ED3A673C6C9 /* PixelKit in Frameworks */ = {isa = PBXBuildFile; productRef = D72CC96DD93DF34BF5DB82AA /* PixelKit */; };
+		E1B7C40A5D2F4C6E9A831F02 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = F40D92C7A8B14E53B6C07D19 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -97,6 +98,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6AD14CE750771751C9330421 /* PixelKit in Frameworks */,
+				E1B7C40A5D2F4C6E9A831F02 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -164,6 +166,7 @@
 			name = PixelShot;
 			packageProductDependencies = (
 				BAA73C8EE1372A30483E6F3A /* PixelKit */,
+				F40D92C7A8B14E53B6C07D19 /* Sparkle */,
 			);
 			productName = PixelShot;
 			productReference = 76D99BDFD095215F7DA81C09 /* PixelShot.app */;
@@ -246,6 +249,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				C670E0498B0B5376C1FD8FCD /* XCRemoteSwiftPackageReference "swift-argument-parser" */,
+				0A9C3E71D4B84F2CA6E51B08 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				89229917CBE8310DAABEE5C6 /* XCLocalSwiftPackageReference "Packages/PixelKit" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -369,6 +373,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.graphics-design";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "MIT License";
@@ -548,6 +553,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.graphics-design";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "MIT License";
@@ -620,6 +626,14 @@
 				minimumVersion = 1.8.2;
 			};
 		};
+		0A9C3E71D4B84F2CA6E51B08 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.11.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -635,6 +649,11 @@
 		D72CC96DD93DF34BF5DB82AA /* PixelKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PixelKit;
+		};
+		F40D92C7A8B14E53B6C07D19 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0A9C3E71D4B84F2CA6E51B08 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
