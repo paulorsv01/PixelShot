@@ -74,19 +74,23 @@ public enum MovieFile {
 
     /// Encodes the kept part again. Copying the compressed frames would be faster, but it leaves the seconds before
     /// the cut inside the file, where whoever receives it can recover them.
-    public static func trim(_ url: URL, to range: ClosedRange<TimeInterval>, output: URL) async throws {
+    ///
+    /// Reports from 0 to 1 how much is done. Cancelling the task stops it.
+    public static func trim(
+        _ url: URL, to range: ClosedRange<TimeInterval>, output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws {
         let asset = AVURLAsset(url: url)
         try await export(
             asset, preset: AVAssetExportPresetHighestQuality,
             range: CMTimeRange(start: time(range.lowerBound), end: time(range.upperBound)),
             // The preset alone still copies frames that are already compressed. A composition makes it draw them.
-            composition: AVVideoComposition.videoComposition(withPropertiesOf: asset), to: output
+            composition: AVVideoComposition.videoComposition(withPropertiesOf: asset), to: output, progress: progress
         )
     }
 
     private static func export(
         _ asset: AVAsset, preset: String, range: CMTimeRange? = nil, composition: AVVideoComposition? = nil,
-        mix: AVAudioMix? = nil, to output: URL
+        mix: AVAudioMix? = nil, to output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
         guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw MovieFileError.exportFailed }
         if let range { session.timeRange = range }
@@ -94,6 +98,11 @@ public enum MovieFile {
         session.audioMix = mix
         session.shouldOptimizeForNetworkUse = true
         try? FileManager.default.removeItem(at: output)
+        let states = session.states(updateInterval: 0.1)
+        let reporting = Task {
+            for await case let .exporting(done) in states { progress(done.fractionCompleted) }
+        }
+        defer { reporting.cancel() }
         try await session.export(to: output, as: .mp4)
     }
 

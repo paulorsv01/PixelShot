@@ -21,12 +21,24 @@ final class ShotLibrary {
         records.insert(record, at: 0)
     }
 
+    /// Takes the movie from where it was recorded.
+    func add(_ record: ShotRecord, movie: URL, firstFrame: CGImage) async throws {
+        try await Self.write(store) { try $0.add(record, movie: movie, firstFrame: firstFrame) }
+        records.insert(record, at: 0)
+    }
+
     @discardableResult
     func saveEdits(_ record: ShotRecord, wallpaper: CGImage?) async throws -> ShotRecord {
         let saved = try await Self.write(store) { try $0.saveEdits(record, wallpaper: wallpaper) }
         replace(saved)
         revisions[saved.id, default: 0] += 1
         return saved
+    }
+
+    func saveTrim(_ record: ShotRecord, movie: URL?, firstFrame: CGImage) async throws {
+        try await Self.write(store) { try $0.saveTrim(record, movie: movie, firstFrame: firstFrame) }
+        replace(record)
+        revisions[record.id, default: 0] += 1
     }
 
     func toggleFavorite(_ id: UUID) async throws { try await updateDetails(id) { $0.isFavorite.toggle() } }

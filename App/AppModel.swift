@@ -264,6 +264,7 @@ final class AppModel {
     private func edit(_ id: UUID) {
         thumbnails.stack.remove(id)
         guard let record = library.record(id), !windows.focus(id) else { return }
+        guard !record.isRecording else { return trim(record) }
         attempt {
             let image = try self.library.store.image(id)
             let session = EditorSession(
@@ -283,6 +284,49 @@ final class AppModel {
                 session.wallpaper = await self.capturer.wallpaper(for: screen.displayID)
             }
         }
+    }
+
+    private func trim(_ record: ShotRecord) {
+        let session = TrimSession(
+            record: record, movie: library.store.originalMovieURL(record.id), preferences: preferences,
+            actions: TrimSession.Actions(
+                copy: { try self.exporter.copy($0, of: record) },
+                save: { try self.exporter.save($0, of: record) },
+                keep: { try await self.keepTrim($0, of: record, movie: $1, firstFrame: $2) },
+                finish: { self.windows.finish(record.id) }
+            )
+        )
+        windows.open(CaptureWindows.Content(
+            id: record.id, title: record.title,
+            size: CaptureWindows.size(
+                for: CGSize(width: record.pixelWidth, height: record.pixelHeight), scale: record.scale,
+                controls: CGSize(width: 0, height: 200), minimum: TrimView.minSize
+            ),
+            view: AnyView(TrimView(session: session)), hasChanges: { session.hasChanges },
+            warning: String(localized: "The original recording stays as it is."),
+            commit: {
+                do {
+                    try await session.commit()
+                    return true
+                } catch is CancellationError {
+                    return false
+                } catch {
+                    self.present(error)
+                    return false
+                }
+            },
+            didClose: { session.close() }
+        ))
+    }
+
+    private func keepTrim(
+        _ trim: ClosedRange<TimeInterval>?, of recording: ShotRecord, movie: URL?, firstFrame: CGImage
+    ) async throws {
+        var record = library.record(recording.id) ?? recording
+        record.trim = trim
+        try await library.saveTrim(record, movie: movie, firstFrame: firstFrame)
+        exporter.removeDragFiles(of: record.id)
+        if preferences.copiesAutomatically { try exporter.copy(library.store.movieURL(record), of: record) }
     }
 
     private func editorActions(_ id: UUID) -> EditorSession.Actions {

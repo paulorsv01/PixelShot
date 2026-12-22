@@ -19,6 +19,7 @@ final class Preferences {
 
     var thumbnailTime: ThumbnailTime { didSet { defaults.set(thumbnailTime.rawValue, forKey: Key.thumbnailTime) } }
     var thumbnailCorner: Corner { didSet { defaults.set(thumbnailCorner.rawValue, forKey: Key.thumbnailCorner) } }
+    var gif: GIFFile.Options { didSet { defaults.set(try? JSONEncoder().encode(gif), forKey: Key.gif) } }
     var copiesAutomatically: Bool { didSet { defaults.set(copiesAutomatically, forKey: Key.copiesAutomatically) } }
     var exportFolder: URL { didSet { defaults.set(exportFolder.path(percentEncoded: false), forKey: Key.exportFolder) } }
     /// Zero keeps captures until the space limit is reached.
@@ -38,6 +39,8 @@ final class Preferences {
         ])
         thumbnailTime = ThumbnailTime(rawValue: defaults.integer(forKey: Key.thumbnailTime)) ?? .medium
         thumbnailCorner = defaults.string(forKey: Key.thumbnailCorner).flatMap(Corner.init) ?? .left
+        gif = defaults.data(forKey: Key.gif)
+            .flatMap { try? JSONDecoder().decode(GIFFile.Options.self, from: $0) } ?? GIFFile.Options()
         copiesAutomatically = defaults.bool(forKey: Key.copiesAutomatically)
         exportFolder = defaults.string(forKey: Key.exportFolder).map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? URL.picturesDirectory.appending(path: "PixelShot", directoryHint: .isDirectory)
@@ -67,6 +70,7 @@ final class Preferences {
     private enum Key {
         static let thumbnailTime = "thumbnailTime"
         static let thumbnailCorner = "thumbnailCorner"
+        static let gif = "gif"
         static let copiesAutomatically = "copiesAutomatically"
         static let exportFolder = "exportFolder"
         static let historyDays = "historyDays"
