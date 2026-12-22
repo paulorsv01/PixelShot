@@ -122,9 +122,12 @@ final class EditorModel {
         }
     }
 
-    func end() {
+    /// While measuring, `constrained` keeps the longer side of a gap instead of the shorter one.
+    func end(constrained: Bool = false) {
         defer { gesture = nil }
-        if case let .create(id) = gesture, let layer = document.layers.first(where: { $0.id == id }) { finish(layer) }
+        if case let .create(id) = gesture, let layer = document.layers.first(where: { $0.id == id }) {
+            finish(layer, constrained: constrained)
+        }
         if case .crop = gesture, let crop = document.crop, crop.width < 8 || crop.height < 8 {
             document.crop = beforeGesture?.crop
         }
@@ -238,10 +241,10 @@ final class EditorModel {
         }
     }
 
-    private func finish(_ layer: Layer) {
+    private func finish(_ layer: Layer, constrained: Bool) {
         let frame = layer.frame(renderer: renderer, canvas: canvas)
         if case .bounds = layer.content {
-            finishMeasure(layer)
+            finishMeasure(layer, keepsLongerSide: constrained)
         } else if max(frame.width, frame.height) < 3 * renderer.scale {
             // A click with a drawing tool leaves nothing behind.
             document.layers.removeAll { $0.id == layer.id }
@@ -249,14 +252,14 @@ final class EditorModel {
     }
 
     /// A drag shrinks to the object inside it and a click measures the gap under the pointer.
-    private func finishMeasure(_ layer: Layer) {
+    private func finishMeasure(_ layer: Layer, keepsLongerSide: Bool) {
         guard case let .bounds(rect) = layer.content else { return }
         var layer = layer
         if rect.width > 3, rect.height > 3 {
             layer.content = .bounds(detector?.object(in: rect) ?? rect)
             replace(layer)
         } else if let span = detector?.span(at: PixelPoint(x: Int(pressPoint.x), y: Int(pressPoint.y))) {
-            layer.content = .distance(across: span)
+            layer.content = .distance(across: span, along: keepsLongerSide ? span.shorterAxis.other : span.shorterAxis)
             replace(layer)
         } else {
             document.layers.removeAll { $0.id == layer.id }

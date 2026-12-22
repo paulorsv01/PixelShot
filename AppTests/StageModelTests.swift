@@ -142,6 +142,22 @@ struct StageModelTests {
         #expect(model.measuredBounds == PixelRect(x: 30, y: 50, width: 120, height: 70))
     }
 
+    @Test func shiftKeepsTheOtherSideOfAGap() async throws {
+        let model = await stage(.measure)
+        // Between the boxes: 20 pixels across, and as tall as the page allows.
+        model.keepsLongerSide = true
+        drag(model, from: (150, 80), to: (150, 80))
+        model.keepsLongerSide = false
+        drag(model, from: (150, 80), to: (150, 80))
+        let held = try #require(model.layers[1]).map(\.content)
+        guard case let .distance(from, to) = held[0], case let .distance(shortFrom, shortTo) = held[1] else {
+            Issue.record("Expected two distances, got \(held)")
+            return
+        }
+        #expect(from.x == to.x && to.y - from.y > 20)
+        #expect(shortFrom.y == shortTo.y && shortTo.x - shortFrom.x == 20)
+    }
+
     @Test func clickingAGapHoldsItsSizeAndTheCaptureKeepsIt() async throws {
         let model = await stage(.measure)
         drag(model, from: (150, 80), to: (150, 80))

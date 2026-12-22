@@ -206,6 +206,8 @@ final class StageView: NSView {
             .compactMap { pasteboard.data(forType: $0).flatMap(ImageFile.decode) }.first
     }
 
+    override func flagsChanged(with event: NSEvent) { model.keepsLongerSide = event.modifierFlags.contains(.shift) }
+
     override func keyUp(with event: NSEvent) {
         if Int(event.keyCode) == kVK_Space { model.holdSpace(false) }
     }
@@ -240,26 +242,19 @@ private final class StageOverlayView: NSView {
     }
 
     /// What is held on the screen and, under the pointer, what a click or the end of the drag would keep.
-    private var shown: (layers: [Layer], live: [Layer.Content], label: String?, pointer: PixelPoint?) {
+    private var shown: (layers: [Layer], live: [(content: Layer.Content, isKept: Bool)], label: String?, pointer: PixelPoint?) {
         let layers = model.layers[display.id] ?? []
         guard model.activeID == display.id else { return (layers, [], nil, nil) }
         let isMeasuring = model.mode == .measure
         if let rect = model.drag?.rect {
             let ruler = isMeasuring ? model.ruler : .pixels
-            return (layers, isMeasuring ? [.bounds(rect)] : [], ruler.label(width: rect.width, height: rect.height), model.pointer)
+            return (layers, isMeasuring ? [(.bounds(rect), true)] : [], ruler.label(width: rect.width, height: rect.height), model.pointer)
         }
         guard let span = model.liveSpan else { return (layers, [], nil, nil) }
         let label = model.ruler.label(width: span.rect.width, height: span.rect.height)
-        return (layers, Self.cross(span), label, span.origin)
-    }
-
-    private static func cross(_ span: EdgeSpan) -> [Layer.Content] {
-        let x = CGFloat(span.origin.x)
-        let y = CGFloat(span.origin.y)
-        return [
-            .distance(from: CGPoint(x: CGFloat(span.rect.x), y: y), to: CGPoint(x: CGFloat(span.rect.maxX), y: y)),
-            .distance(from: CGPoint(x: x, y: CGFloat(span.rect.y)), to: CGPoint(x: x, y: CGFloat(span.rect.maxY))),
-        ]
+        let kept = model.keptAxis ?? span.shorterAxis
+        let cross: [(Layer.Content, Bool)] = [(.distance(across: span, along: kept.other), false), (.distance(across: span, along: kept), true)]
+        return (layers, cross, label, span.origin)
     }
 
     override func draw(_: NSRect) {
@@ -270,7 +265,13 @@ private final class StageOverlayView: NSView {
         let background = model.buffers[display.id]
         context.scaleBy(x: 1 / display.scale, y: 1 / display.scale)
         renderer.drawLayers(layers, ruler: model.ruler, canvas: canvas, over: background, in: context)
-        for content in live { renderer.drawMeasurement(content, canvas: canvas, over: background, in: context) }
+        for (content, isKept) in live {
+            context.saveGState()
+            // The side that a click leaves behind.
+            if !isKept { context.setAlpha(0.45) }
+            renderer.drawMeasurement(content, canvas: canvas, over: background, in: context)
+            context.restoreGState()
+        }
         if let label, let pointer {
             renderer.drawLabel(label, near: CGPoint(x: pointer.x, y: pointer.y), canvas: canvas, in: context)
         }

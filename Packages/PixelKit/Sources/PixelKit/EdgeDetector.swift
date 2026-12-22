@@ -7,6 +7,9 @@ public struct EdgeSpan: Hashable, Sendable {
         self.origin = origin
         self.rect = rect
     }
+
+    /// The direction being pointed at, since the longer one is usually the page.
+    public var shorterAxis: EdgeDetector.Axis { rect.width <= rect.height ? .horizontal : .vertical }
 }
 
 /// Finds where things begin and end in a frozen screen by looking for colour changes.
@@ -68,6 +71,8 @@ public struct EdgeDetector: Sendable {
 
     public enum Axis: String, Hashable, Codable, Sendable {
         case horizontal, vertical
+
+        public var other: Axis { self == .horizontal ? .vertical : .horizontal }
     }
 
     /// The closest edge to a guide dropped at `point`, or the point itself when none is near.

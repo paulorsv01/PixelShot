@@ -121,10 +121,10 @@ public extension Layer {
 }
 
 public extension Layer.Content {
-    /// The gap around a point. The shorter direction is the one being pointed at; the longer is usually the page.
-    static func distance(across span: EdgeSpan) -> Self {
+    /// The gap around a point, by default in its shorter direction.
+    static func distance(across span: EdgeSpan, along axis: EdgeDetector.Axis? = nil) -> Self {
         let rect = span.rect
-        return rect.width <= rect.height
+        return (axis ?? span.shorterAxis) == .horizontal
             ? .distance(from: CGPoint(x: rect.x, y: span.origin.y), to: CGPoint(x: rect.maxX, y: span.origin.y))
             : .distance(from: CGPoint(x: span.origin.x, y: rect.y), to: CGPoint(x: span.origin.x, y: rect.maxY))
     }

@@ -112,6 +112,8 @@ final class StageModel {
     /// The area chosen on each display for a video. It can be adjusted until the recording starts.
     private var selections: [CGDirectDisplayID: PixelRect] = [:]
     var isShowingOptions = false
+    /// While Shift is down, a click keeps the longer side of a gap.
+    var keepsLongerSide = false
     private(set) var activeID: CGDirectDisplayID?
     private(set) var pointer: PixelPoint?
     private(set) var drag: Drag?
@@ -213,6 +215,9 @@ final class StageModel {
         guard mode == .measure, drag == nil, let pointer, let activeID else { return nil }
         return detector(activeID)?.span(at: pointer)
     }
+
+    /// The direction of the gap that a click keeps.
+    var keptAxis: EdgeDetector.Axis? { liveSpan.map { keepsLongerSide ? $0.shorterAxis.other : $0.shorterAxis } }
 
     var measuredBounds: PixelRect? {
         guard mode == .measure, let activeID else { return nil }
@@ -505,7 +510,7 @@ final class StageModel {
 
     private func holdDistance() {
         guard let span = liveSpan else { return }
-        add(.distance(across: span))
+        add(.distance(across: span, along: keptAxis))
     }
 
     private func holdBounds() {

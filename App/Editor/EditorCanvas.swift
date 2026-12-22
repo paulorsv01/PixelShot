@@ -255,7 +255,7 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         autoscroll(with: event)
     }
 
-    override func mouseUp(with _: NSEvent) { model.end() }
+    override func mouseUp(with event: NSEvent) { model.end(constrained: event.modifierFlags.contains(.shift)) }
 
     override func resetCursorRects() {
         addCursorRect(visibleRect, cursor: model.tool == .select ? .arrow : model.tool == .text ? .iBeam : .crosshair)
