@@ -75,13 +75,17 @@ with the test that fails.
 ## Releasing
 
 Installed copies look for `appcast.xml` in the latest GitHub release and install the zip it names, through Sparkle.
-Two secrets of the maintainer's Mac make that work, and losing either one strands every installed copy:
+What makes that work is in 1Password, in the item `PixelShot releases`, and losing any of it strands every installed
+copy:
 
-- **The update key**, in the login keychain under the account `com.paulorsv01.PixelShot`, made by Sparkle's
-  `generate_keys`. Its public half is `SPARKLE_PUBLIC_KEY[config=Release]` in `Config/PixelShot.xcconfig`. A key with
-  `//` in it is cut there, because that starts a comment: make another one.
-- **The certificate `PixelShot`**, self-signed for code signing. macOS ties the screen recording permission to it, so
-  another certificate makes everyone give the permission again.
+- **The update key** (`update key`, `update public key`) signs the feed and the zip. The public half is also
+  `SPARKLE_PUBLIC_KEY[config=Release]` in `Config/PixelShot.xcconfig`. A key with `//` in it is cut there, because that
+  starts a comment: make another one.
+- **The certificate** (`certificate`, `certificate key`) is self-signed for code signing. macOS ties the screen
+  recording permission to it, so another certificate makes everyone give the permission again.
+
+Keep every secret of the project in 1Password and read it with `op` when it is needed. The keychain only exists on one
+Mac. Secrets go through pipes and variables, and never into a file, an argument or the output.
 
 To release, raise `MARKETING_VERSION`, commit, push, and run `scripts/release.sh notes.md`. It builds, signs and
 writes the feed, then prints the command that publishes. Run that one only when the maintainer asks for it.

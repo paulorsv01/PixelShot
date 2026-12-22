@@ -10,6 +10,6 @@ CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 // What tells a real update from any other, only in releases: a copy without it never looks for updates.
 SPARKLE_PUBLIC_KEY =
-SPARKLE_PUBLIC_KEY[config=Release] =
+SPARKLE_PUBLIC_KEY[config=Release] = YsyLblpgjjwG3Ay5mP2ZII8fCpX9t8UOUJZ0RQYFKs8=
 
 #include? "Local.xcconfig"
