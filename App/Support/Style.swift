@@ -30,11 +30,13 @@ extension Font {
 /// A capsule button for panels that never take the keyboard, where system buttons look disabled.
 struct PillButtonStyle: ButtonStyle {
     var isProminent = false
+    /// Without a background until the pointer is over it, for choices next to each other.
+    var isQuiet = false
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let highlight = configuration.isPressed ? 0.24 : isHovered ? 0.18 : 0.1
+        let highlight = configuration.isPressed ? 0.28 : isHovered ? 0.22 : isQuiet ? 0 : 0.16
         configuration.label
             .font(.body.weight(isProminent ? .semibold : .medium))
             .foregroundStyle(isProminent ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
@@ -49,6 +51,15 @@ struct PillButtonStyle: ButtonStyle {
             .contentShape(.capsule)
             .opacity(isEnabled ? 1 : 0.4)
             .onHover { isHovered = $0 }
+    }
+}
+
+/// The same capsule for something that stays on.
+struct PillToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: { configuration.label }
+            .buttonStyle(PillButtonStyle(isProminent: configuration.isOn))
+            .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
     }
 }
 

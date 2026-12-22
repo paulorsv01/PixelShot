@@ -76,6 +76,8 @@ final class StageModel {
 
     /// The last area captured on each display, for repeating it.
     static var lastAreas: [CGDirectDisplayID: PixelRect] = [:]
+    /// The last scale set for dp, since it stays right while the measured device keeps its size on screen.
+    static var lastPixelsPerDp: Double?
 
     let displays: [FrozenDisplay]
     let request: Request?
@@ -86,6 +88,9 @@ final class StageModel {
     private(set) var layers: [CGDirectDisplayID: [Layer]] = [:]
     private(set) var reference: Reference?
     private(set) var unit: Ruler.Unit = .px
+    /// While true, the bar asks for the real size of the last measurement.
+    private(set) var isSettingScale = false
+    private var pixelsPerDp = StageModel.lastPixelsPerDp
     private(set) var tolerance = EdgeDetector.defaultTolerance
 
     @ObservationIgnored var onOutcome: ((Outcome) -> Void)?
@@ -117,7 +122,11 @@ final class StageModel {
     var active: FrozenDisplay? { displays.first { $0.id == activeID } }
 
     var ruler: Ruler {
-        unit == .pt ? Ruler(unit: .pt, pixelsPerUnit: Double(active?.scale ?? 1)) : .pixels
+        switch unit {
+        case .px: .pixels
+        case .pt: Ruler(unit: .pt, pixelsPerUnit: Double(active?.scale ?? 1))
+        case .dp: Ruler(unit: .dp, pixelsPerUnit: pixelsPerDp ?? 1)
+        }
     }
 
     private var proposal: Request.Proposal? {
@@ -147,6 +156,18 @@ final class StageModel {
         guard mode == .measure, let activeID else { return nil }
         return layers[activeID]?.reversed().lazy.compactMap {
             if case let .bounds(rect) = $0.content { rect } else { nil }
+        }.first
+    }
+
+    /// The last distance, or the width of the last object.
+    var lastLength: Int? {
+        guard let activeID else { return nil }
+        return layers[activeID]?.reversed().lazy.compactMap { layer -> Int? in
+            switch layer.content {
+            case let .distance(from, to): Int(max(abs(to.x - from.x), abs(to.y - from.y)).rounded())
+            case let .bounds(rect): rect.width
+            default: nil
+            }
         }.first
     }
 
@@ -236,7 +257,7 @@ final class StageModel {
         case .character("m"): select(mode == .measure ? .capture : .measure)
         case .character("s"): select(mode == .scroll ? .capture : .scroll)
         case .character("r"): repeatLastArea(isPrivate: modifiers.contains(.control))
-        case .character("u"): unit = unit == .px ? .pt : .px
+        case .character("u"): changeUnit()
         case .character("h"): addGuide(.horizontal)
         case .character("v"): addGuide(.vertical)
         case .character("d") where mode == .reference: changeReference { $0.showsDifference.toggle() }
@@ -246,6 +267,21 @@ final class StageModel {
         case .character("]"): changeTolerance(by: 2)
         case .character: break
         }
+    }
+
+    /// A dp has no fixed size on screen, so it needs a scale first. Choosing it again changes that scale.
+    func select(_ unit: Ruler.Unit) {
+        isSettingScale = unit == .dp && (self.unit == .dp || pixelsPerDp == nil)
+        if !isSettingScale { self.unit = unit }
+    }
+
+    /// Finds the size of a dp from the real length of the last measurement.
+    func setScale(length: Double) {
+        guard let lastLength, let ruler = Ruler(unit: .dp, pixels: lastLength, knownLength: length) else { return }
+        pixelsPerDp = ruler.pixelsPerUnit
+        Self.lastPixelsPerDp = pixelsPerDp
+        unit = .dp
+        isSettingScale = false
     }
 
     /// Puts a picture in the middle of the display, one picture pixel for each screen pixel.
@@ -274,6 +310,7 @@ final class StageModel {
         guard mode != .reference || reference != nil else { return }
         drag = nil
         press = nil
+        isSettingScale = false
         self.mode = mode
     }
 
@@ -303,6 +340,8 @@ final class StageModel {
         if drag != nil || press != nil {
             drag = nil
             press = nil
+        } else if isSettingScale {
+            isSettingScale = false
         } else {
             onOutcome?(.cancelled)
         }
@@ -345,6 +384,14 @@ final class StageModel {
     private func add(_ content: Layer.Content) {
         guard let activeID else { return }
         layers[activeID, default: []].append(Layer(content: content))
+    }
+
+    private func changeUnit() {
+        switch unit {
+        case .px: select(.pt)
+        case .pt: select(pixelsPerDp == nil ? .px : .dp)
+        case .dp: select(.px)
+        }
     }
 
     private func removeLastLayer() {

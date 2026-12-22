@@ -134,6 +134,30 @@ struct StageModelTests {
         #expect(model.layers[1]?.isEmpty == true)
     }
 
+    @Test func dpNeedsTheRealSizeOfAMeasurement() async {
+        StageModel.lastPixelsPerDp = nil
+        let model = await stage(.measure)
+        model.select(.dp)
+        #expect(model.isSettingScale)
+        model.setScale(length: 40)
+        #expect(model.ruler == .pixels)
+
+        drag(model, from: (30, 50), to: (150, 120))
+        model.setScale(length: 40)
+        #expect(!model.isSettingScale)
+        #expect(model.ruler.label(100) == "40 dp")
+
+        // The next freeze remembers the scale, and choosing dp again asks for a new one.
+        let next = await stage(.measure)
+        next.select(.dp)
+        #expect(next.ruler.label(50) == "20 dp")
+        next.select(.dp)
+        #expect(next.isSettingScale)
+        next.press(.escape)
+        #expect(!next.isSettingScale)
+        #expect(result.outcomes.isEmpty)
+    }
+
     @Test func theToleranceStaysInRange() async {
         let model = await stage(.measure)
         for _ in 0 ..< 100 { model.press(.character("]")) }

@@ -38,6 +38,8 @@ final class EditorModel {
 
     let image: CGImage
     let renderer: ShotRenderer
+    /// The units this capture can be measured in. A dp needs the scale it was captured with.
+    let rulers: [Ruler]
     private(set) var document: ShotDocument
     private(set) var selectedID: Layer.ID?
     /// The text layer being typed, if any.
@@ -62,6 +64,8 @@ final class EditorModel {
         self.image = image
         self.document = document
         self.renderer = renderer
+        rulers = [.pixels, Ruler(unit: .pt, pixelsPerUnit: Double(renderer.scale))]
+            + (document.ruler.unit == .dp ? [document.ruler] : [])
     }
 
     var canvas: CGRect { CGRect(x: 0, y: 0, width: image.width, height: image.height) }

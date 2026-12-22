@@ -72,23 +72,79 @@ struct StageBar: View {
     }
 
     @ViewBuilder private var size: some View {
-        if let measured = model.measuredBounds {
-            Button { model.confirm() } label: {
-                Label(model.ruler.label(width: measured.width, height: measured.height), systemImage: "camera.fill")
+        switch model.mode {
+        case .measure where model.isSettingScale:
+            ScaleField(model: model)
+        case .measure:
+            HStack(spacing: Space.m) {
+                HStack(spacing: 2) {
+                    unit(.px, help: "Pixels")
+                    unit(.pt, help: "Points")
+                    unit(.dp, help: "Android dp. Click again to change the scale")
+                }
+                if let measured = model.measuredBounds {
+                    Button { model.confirm() } label: {
+                        Label(model.ruler.label(width: measured.width, height: measured.height), systemImage: "camera.fill")
+                            .monospacedDigit()
+                    }
+                    .buttonStyle(PillButtonStyle(isProminent: true))
+                    .help("Capture what was measured (Return)")
+                }
             }
-            .buttonStyle(PillButtonStyle(isProminent: true))
-            .help("Capture what was measured (Return)")
-        } else if model.mode == .reference, let reference = model.reference {
-            ReferenceControls(reference: reference, model: model)
-        } else if model.mode == .measure {
-            Text(verbatim: model.ruler.unit.rawValue).font(.readout).frame(minWidth: 40).help("U changes the unit")
-        } else {
+        case .reference:
+            if let reference = model.reference { ReferenceControls(reference: reference, model: model) }
+        case .capture, .scroll:
             let rect = model.highlight
             Text(verbatim: "\(rect?.width ?? 0) × \(rect?.height ?? 0)")
                 .font(.readout)
                 .foregroundStyle(rect == nil ? .secondary : .primary)
                 .frame(minWidth: 104)
         }
+    }
+
+    private func unit(_ unit: Ruler.Unit, help: LocalizedStringKey) -> some View {
+        let isSelected = model.ruler.unit == unit
+        return Button { model.select(unit) } label: { Text(verbatim: unit.rawValue) }
+            .buttonStyle(PillButtonStyle(isQuiet: !isSelected))
+            .help(help)
+            .accessibilityLabel(help)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Asks how long the last measurement is in dp.
+private struct ScaleField: View {
+    let model: StageModel
+    @State private var length: Double?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            if let pixels = model.lastLength {
+                Text(verbatim: "\(pixels) px =").font(.readout)
+                TextField("Length", value: $length, format: .number, prompt: Text(verbatim: "48"))
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: 60)
+                    .focused($isFocused)
+                    .onSubmit(apply)
+                    .onExitCommand { model.press(.escape) }
+                    .onAppear { isFocused = true }
+                    // Measuring again takes the keyboard away from the field.
+                    .onChange(of: pixels) { isFocused = true }
+                Text(verbatim: "dp").font(.readout)
+                Button("Set", action: apply).buttonStyle(PillButtonStyle(isProminent: true))
+            } else {
+                Text("Measure something with a known size").font(.itemTitle)
+            }
+        }
+        .environment(\.appearsActive, true)
+    }
+
+    private func apply() {
+        if let length { model.setScale(length: length) }
     }
 }
 
@@ -138,19 +194,24 @@ private struct ReferenceControls: View {
             Toggle("Difference", isOn: .init(get: { reference.showsDifference }, set: { shows in
                 model.changeReference { $0.showsDifference = shows }
             }))
-            .toggleStyle(.button)
+            .toggleStyle(PillToggleStyle())
             .help("Show only what differs (D)")
-            Picker("Size", selection: .init(get: { reference.zoom }, set: { zoom in
-                model.changeReference { $0.zoom = zoom }
-            })) {
-                ForEach(StageModel.Reference.zooms, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
+            HStack(spacing: 2) {
+                Button("Smaller", systemImage: "minus") { model.press(.character("-")) }
+                    .disabled(reference.zoom == StageModel.Reference.zooms.first)
+                    .help("Smaller (−)")
+                Text(verbatim: "\(reference.zoom.formatted())×")
+                    .font(.readout)
+                    .frame(minWidth: 52)
+                Button("Larger", systemImage: "plus") { model.press(.character("+")) }
+                    .disabled(reference.zoom == StageModel.Reference.zooms.last)
+                    .help("Larger (+)")
             }
-            .labelsHidden()
-            .fixedSize()
-            .help("Size (− and +)")
+            .labelStyle(.iconOnly)
+            .buttonStyle(PillButtonStyle(isQuiet: true))
             Button("Remove", systemImage: "trash") { model.removeReference() }
                 .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
+                .buttonStyle(PillButtonStyle(isQuiet: true))
                 .help("Remove the reference (⌫)")
         }
         // The stage may cover several displays, and only one of them has the keyboard.

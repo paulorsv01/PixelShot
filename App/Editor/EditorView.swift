@@ -198,11 +198,8 @@ private struct EditorSidebar: View {
 
     private var measurements: some View {
         Section("Measurements") {
-            Picker("Unit", selection: .init(get: { model.document.ruler.unit == .px }, set: { isPixels in
-                model.setRuler(isPixels ? .pixels : Ruler(unit: .pt, pixelsPerUnit: Double(model.renderer.scale)))
-            })) {
-                Text(verbatim: "px").tag(true)
-                Text(verbatim: "pt").tag(false)
+            Picker("Unit", selection: .init(get: { model.document.ruler }, set: model.setRuler)) {
+                ForEach(model.rulers, id: \.self) { Text(verbatim: $0.unit.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
         }

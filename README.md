@@ -60,7 +60,7 @@ Screenshots**, or pick others in the PixelShot settings.
 | Shift, Space, arrows | While dragging: keep it square, move it, adjust it by one pixel |
 | ⌃ | While releasing: copy only, without keeping it in the history |
 | ⌥ | While measuring: use the area exactly as drawn |
-| `[` `]`, U | Edge sensitivity, pixels or points |
+| `[` `]`, U | Edge sensitivity, unit (pixels, points or dp) |
 | ⌘V | Lay a copied picture over the screen, to compare it with a design |
 
 ## Command line
