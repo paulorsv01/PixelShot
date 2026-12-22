@@ -6,7 +6,7 @@ struct HistoryCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "history",
         abstract: "List, export and delete past captures.",
-        subcommands: [List.self, Export.self, Delete.self]
+        subcommands: [List.self, Annotations.self, Export.self, Delete.self]
     )
 
     struct List: ParsableCommand {
@@ -33,6 +33,22 @@ struct HistoryCommand: ParsableCommand {
         }
     }
 
+    struct Annotations: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Print what was drawn on a capture, by a person or a command.",
+            discussion: """
+            Example:
+              pixelshot history annotations --id 5C2F…
+
+            The list has the format that show and image annotate take. Every
+            annotation has an id, so sending one back with the same id changes it.
+            """
+        )
+        @Option(help: "Capture identifier, from: pixelshot history list") var id: UUID
+
+        func run() throws { try Console.json(Host.record(id).document.annotations) }
+    }
+
     struct Export: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Write a capture to a file, with its annotations or without what was trimmed.",
@@ -42,7 +58,7 @@ struct HistoryCommand: ParsableCommand {
         @Option(name: [.short, .long], help: "Where to write the PNG, or the MP4 of a recording. Use - for stdout.") var output: String
 
         func run() throws {
-            let record = try find(id)
+            let record = try Host.record(id)
             let data = try record.isRecording
                 ? Data(contentsOf: Host.store.movieURL(record), options: .mappedIfSafe)
                 : ImageFile.png(Host.store.render(record), scale: record.scale)
@@ -61,7 +77,7 @@ struct HistoryCommand: ParsableCommand {
         @Flag(help: "Don't ask for confirmation.") var yes = false
 
         func run() throws {
-            let record = try find(id)
+            let record = try Host.record(id)
             let description = "\(record.title), \(record.pixelWidth)x\(record.pixelHeight), \(record.createdAt.formatted())"
             if dryRun { return print("Would delete: \(description)") }
             if !yes {
@@ -72,13 +88,6 @@ struct HistoryCommand: ParsableCommand {
             try Host.store.delete(id)
             print("Deleted: \(description)")
         }
-    }
-
-    private static func find(_ id: UUID) throws -> ShotRecord {
-        guard let record = try? Host.store.record(id) else {
-            throw Failure("No capture with the identifier \(id.uuidString).\n  List them with: pixelshot history list")
-        }
-        return record
     }
 }
 

@@ -16,7 +16,7 @@ struct CaptureServerTests {
         return connection
     }
 
-    private func ask(_ request: Data) async throws -> CaptureResponse {
+    private func ask(_ request: Data) async throws -> HostResponse {
         let connection = connect()
         connection.send(content: request + Data("\n".utf8), completion: .idempotent)
         let answer = try await withCheckedThrowingContinuation { continuation in
@@ -24,18 +24,18 @@ struct CaptureServerTests {
                 continuation.resume(with: error.map(Result.failure) ?? .success(data ?? Data()))
             }
         }
-        return try JSONDecoder().decode(CaptureResponse.self, from: answer)
+        return try JSONDecoder().decode(HostResponse.self, from: answer)
     }
 
     @Test func answersEachRequestAndRefusesNonsense() async throws {
         let id = UUID()
-        let wanted = CaptureRequest(target: .window(bundleIdentifier: "com.example.app", number: nil))
+        let wanted = HostRequest.capture(.window(bundleIdentifier: "com.example.app", number: nil))
         let server = CaptureServer(url: url) { $0 == wanted ? .captured(id) : .cancelled }
         try server.start()
         defer { server.stop() }
 
         #expect(try await ask(JSONEncoder().encode(wanted)) == .captured(id))
-        #expect(try await ask(JSONEncoder().encode(CaptureRequest(target: .interactive))) == .cancelled)
+        #expect(try await ask(JSONEncoder().encode(HostRequest.capture(.interactive))) == .cancelled)
         guard case .failed = try await ask(Data("hello".utf8)) else {
             Issue.record("Expected a refusal")
             return
@@ -58,7 +58,7 @@ struct CaptureServerTests {
 
         let connection = connect()
         connection.send(
-            content: try JSONEncoder().encode(CaptureRequest(target: .interactive)) + Data("\n".utf8), completion: .idempotent
+            content: try JSONEncoder().encode(HostRequest.capture(.interactive)) + Data("\n".utf8), completion: .idempotent
         )
         for await _ in started { break }
         connection.cancel()

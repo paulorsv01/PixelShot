@@ -22,6 +22,7 @@ final class AppModel {
     private let pins = PinController()
     private var thumbnails: ThumbnailController!
     private let windows = CaptureWindows()
+    private var editors: [UUID: EditorSession] = [:]
     private var server: CaptureServer?
     /// Keeps a second shortcut from freezing the screen while the first one is still doing it.
     private var isFreezing = false
@@ -68,7 +69,7 @@ final class AppModel {
         }
         // The introduction asks for everything in its own time, whether to look for updates included.
         if preferences.introductionStep == nil { updater?.start() } else { showIntroduction() }
-        let server = CaptureServer(url: CaptureRequest.socketURL(bundleIdentifier: Self.bundleIdentifier)) { [unowned self] in
+        let server = CaptureServer(url: HostRequest.socketURL(bundleIdentifier: Self.bundleIdentifier)) { [unowned self] in
             await respond(to: $0)
         }
         self.server = server
@@ -358,7 +359,14 @@ final class AppModel {
 
     // MARK: - Commands
 
-    private func respond(to request: CaptureRequest) async -> CaptureResponse {
+    private func respond(to request: HostRequest) async -> HostResponse {
+        switch request {
+        case let .capture(target): await capture(target)
+        case let .show(id, annotations, waits): await show(id, annotations: annotations, waits: waits)
+        }
+    }
+
+    private func capture(_ target: CaptureTarget) async -> HostResponse {
         guard capturer.isAuthorized else {
             return .failed(message: "PixelShot is not allowed to see the screen. Turn it on in System Settings, Privacy & Security, Screen & System Audio Recording.")
         }
@@ -370,23 +378,23 @@ final class AppModel {
             defer { isFreezing = false }
             let displays = try await capturer.freeze(excluding: thumbnails.windowIDs, showsPointer: false)
             isFreezing = false
-            let proposal = try Self.proposal(for: request.target, in: displays)
+            let proposal = try Self.proposal(for: target, in: displays)
             if let window = proposal?.window, let app = window.bundleIdentifier, preferences.unattendedApps.contains(app),
                let display = displays.first(where: { $0.id == proposal?.displayID }) {
                 let image = try await capturer.captureWindow(window.id, scale: display.scale, showsPointer: false)
-                return try await keep(image, from: display, kind: .window, window: window).map(CaptureResponse.captured) ?? .cancelled
+                return try await keep(image, from: display, kind: .window, window: window).map(HostResponse.captured) ?? .cancelled
             }
             let outcome = await stage.run(
                 displays, mode: proposal?.window == nil ? .area : .window, request: StageModel.Request(proposal: proposal)
             )
-            return try await handle(outcome).map(CaptureResponse.captured) ?? .cancelled
+            return try await handle(outcome).map(HostResponse.captured) ?? .cancelled
         } catch {
             return .failed(message: error.localizedDescription)
         }
     }
 
     private static func proposal(
-        for target: CaptureRequest.Target, in displays: [FrozenDisplay]
+        for target: CaptureTarget, in displays: [FrozenDisplay]
     ) throws -> StageModel.Request.Proposal? {
         func display(_ id: UInt32?) throws -> FrozenDisplay {
             guard let display = id == nil ? displays.first : displays.first(where: { $0.id == id }) else {
@@ -473,29 +481,59 @@ final class AppModel {
         thumbnails.stack.remove(id)
         guard let record = library.record(id), !windows.focus(id) else { return }
         guard !record.isRecording else { return trim(record) }
-        attempt {
-            let image = try self.library.store.image(id)
-            let session = EditorSession(
-                record: record, image: image, wallpaper: self.library.store.wallpaper(id),
-                style: self.preferences.annotationStyle, actions: self.editorActions(id)
-            )
-            self.windows.open(CaptureWindows.Content(
-                id: id, title: record.title,
-                size: CaptureWindows.size(
-                    for: CGSize(width: record.pixelWidth, height: record.pixelHeight), scale: record.scale,
-                    controls: CGSize(width: 290, height: 170), minimum: EditorView.minSize
-                ),
-                view: AnyView(EditorView(session: session)), hasChanges: { session.model.canUndo },
-                warning: String(localized: "Redacted areas are removed from the original for good."),
-                commit: { await self.finishEditing(session) },
-                didClose: {
-                    self.preferences.annotationStyle = session.model.style
-                    self.preferences.annotationStyle.isFilled = false
-                }
-            ))
-            if session.wallpaper == nil, let screen = NSScreen.main {
-                session.wallpaper = await self.capturer.wallpaper(for: screen.displayID)
+        attempt { try self.open(self.makeEditor(record)) }
+    }
+
+    private func makeEditor(_ record: ShotRecord) throws -> EditorSession {
+        try EditorSession(
+            record: record, image: library.store.image(record.id), wallpaper: library.store.wallpaper(record.id),
+            style: preferences.annotationStyle, actions: editorActions(record.id)
+        )
+    }
+
+    private func open(_ session: EditorSession) {
+        let record = session.record
+        editors[record.id] = session
+        windows.open(CaptureWindows.Content(
+            id: record.id, title: record.title,
+            size: CaptureWindows.size(
+                for: CGSize(width: record.pixelWidth, height: record.pixelHeight), scale: record.scale,
+                controls: CGSize(width: 290, height: 170), minimum: EditorView.minSize
+            ),
+            view: AnyView(EditorView(session: session)), hasChanges: { session.hasChanges },
+            warning: String(localized: "Redacted areas are removed from the original for good."),
+            commit: { await self.finishEditing(session) },
+            didClose: {
+                self.editors[record.id] = nil
+                self.preferences.annotationStyle = session.model.style
+                self.preferences.annotationStyle.isFilled = false
+                session.didClose()
             }
+        ))
+        guard session.wallpaper == nil, let screen = NSScreen.main else { return }
+        attempt { session.wallpaper = await self.capturer.wallpaper(for: screen.displayID) }
+    }
+
+    /// Shows what a command has to say about a picture. In an editor that is already open the annotations appear
+    /// without coming to the front, because the person may be busy with something else.
+    private func show(_ id: UUID, annotations: [Annotation], waits: Bool) async -> HostResponse {
+        guard let record = library.find(id) else { return .failed(message: "There is no capture \(id.uuidString) in the history.") }
+        guard !record.isRecording else { return .failed(message: "Annotations go on pictures, and this is a recording.") }
+        guard !isFreezing, !stage.isOpen else { return .failed(message: "PixelShot is busy with a capture.") }
+        do {
+            let current = editors[id]
+            let session = try current ?? makeEditor(record)
+            let hadChanges = session.hasChanges
+            try session.model.apply(annotations)
+            if current == nil { open(session) }
+            // Closing the window shouldn't ask about something the person didn't do. A redaction does ask, since
+            // keeping it destroys what is under it.
+            if !hadChanges, session.model.document.redactions.isEmpty { _ = await keepEdits(session) }
+            let problems = session.model.document.readingProblems(renderer: session.model.renderer, canvas: session.model.canvas)
+            if waits { guard await session.untilClosed() else { return .cancelled } }
+            return .shown(session.model.document, problems: problems)
+        } catch {
+            return .failed(message: error.localizedDescription)
         }
     }
 
@@ -553,15 +591,29 @@ final class AppModel {
     }
 
     private func finishEditing(_ session: EditorSession) async -> Bool {
-        // Copying again replaces the version from before the edit, which may show what is now redacted.
         guard let image = session.rendered() else { return false }
-        guard session.model.document != session.record.document else { return true }
+        if session.hasChanges {
+            guard await keepEdits(session) else { return false }
+            // Copying again replaces the version from before the edit, which may show what is now redacted.
+            do {
+                if preferences.copiesAutomatically { try exporter.copy(image, scale: session.record.scale) }
+            } catch {
+                present(error)
+                return false
+            }
+        }
+        session.didFinish()
+        return true
+    }
+
+    private func keepEdits(_ session: EditorSession) async -> Bool {
+        guard session.hasChanges else { return true }
         var record = library.record(session.record.id) ?? session.record
         record.document = session.model.document
         do {
             try await library.saveEdits(record, wallpaper: session.wallpaper)
+            session.didSave()
             exporter.removeDragFiles(of: record.id)
-            if preferences.copiesAutomatically { try exporter.copy(image, scale: record.scale) }
             return true
         } catch {
             present(error)

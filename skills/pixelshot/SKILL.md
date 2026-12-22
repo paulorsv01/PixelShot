@@ -1,6 +1,6 @@
 ---
 name: pixelshot
-description: Capture, measure, compare and annotate screenshots on macOS with the `pixelshot` command. Use to check a size or a gap against a spec, prove what a visual change did, or mark up a screenshot for someone else.
+description: Capture, measure, compare and annotate screenshots on macOS with the `pixelshot` command. Use to check a size or a gap against a spec, prove what a visual change did, or explain something on a screen by drawing on it, such as what is wrong with a layout.
 ---
 
 # PixelShot
@@ -54,7 +54,30 @@ Exit code 2 means they differ, which is the expected answer after a visual chang
 need the same size, so keep the window or the device the same. Clocks, carets and animations also show up as
 differences; `xcrun simctl status_bar booted override --time 9:41` stops the clock of a simulator.
 
-## Mark up
+## Explain on the picture
 
-`pixelshot image annotate` takes a JSON list of layers. Place them with numbers from `image measure`, pass
-`--scale 3` or `--scale 2` for a phone screenshot so that the labels can be read, then look at the result. Cover private data with a `redaction` before the image leaves this Mac.
+Annotations say *where*; use them whenever the answer is about something the user can see. The format is in
+`pixelshot image annotate --help`. Pick by who looks at the result:
+
+- **The user, now:** `pixelshot show --input shot.png --annotations - --output seen.png` opens it in the editor of
+  the app and gives you a copy. For a past or new capture, pass `--capture <id>` instead of `--input`.
+- **Someone else, or a document:** `pixelshot image annotate … --output out.png` writes a file.
+
+Steps:
+
+1. **Look at the picture** and list what you want to say, most important first. Five notes are read, fifteen are not.
+2. **Find the coordinates** with `image measure --around`. A guess from a scaled preview lands beside its target.
+3. **Write each point as an arrow with a `label` and no `from`.** It looks for a calm place by itself. To name an
+   area, give a `rectangle` an `id` and point the arrow at it. Say what is wrong and what would fix it, in one
+   sentence and in the user's language. Keep one colour per meaning, such as red for problems and green for what works.
+4. **Look at the copy before you talk about it.** Fix what covers something important, and whatever a `Warning:`
+   names, by sending that annotation again with the same `id`. Done when every note reads on its own and points at
+   the right thing.
+
+`show` again with `--capture <id>` adds to the open editor, so the picture goes along with the conversation.
+To let the user answer on the picture, add `--wait --json` and a timeout of a few minutes: the command prints
+everything on it once they press Done, their own drawings included. Exit code 3 means they closed it. Later,
+`pixelshot history annotations --id <id>` prints the same list.
+
+A phone screenshot says nothing about its scale, so pass `--scale 3` or `--scale 2` for labels that can be read.
+Cover private data with a `redaction` before an image leaves this Mac.

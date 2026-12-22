@@ -22,7 +22,8 @@ want them. Pause, go on, and trim the ends. What stays goes out as MP4 or as a G
 around an object and the measurement snaps to its edges.
 
 **Annotate** with arrows, shapes, text, counters, highlights and spotlights, in clean lines or as if drawn by hand.
-Shapes and arrows carry notes, and an arrow follows what it points at.
+Shapes and arrows carry notes, and an arrow follows what it points at. Coding agents can annotate too: ask one what is
+wrong with a screen, and it shows you on the screen itself.
 
 **Frame** the result with your own wallpaper, a blurred version of it or a matching colour. **Redact** with solid bars.
 Covered pixels are removed from the stored original too.
@@ -129,6 +130,7 @@ And in the editor:
 pixelshot capture window --app com.apple.Safari --output shot.png
 pixelshot image measure --input shot.png --around 20,40,300,120 --json
 pixelshot image compare --input before.png --with after.png --output diff.png
+pixelshot show --input shot.png --annotations notes.json
 pixelshot history list --query safari --limit 5
 ```
 
@@ -139,6 +141,20 @@ Files don't need the screen. Measuring, comparing and annotating them works on i
 lists everything else.
 
 <img src="docs/images/annotate.png" width="480" alt="The iOS Settings app with the gap between two cards, a row and an icon measured, and an arrow drawn by pixelshot image annotate">
+
+`pixelshot show` opens a picture in the editor with annotations on it. Each one is a line of JSON, and a note finds a
+free place by itself:
+
+```json
+[
+  {"id": "search", "type": "rectangle", "rect": [88, 673, 250, 36]},
+  {"type": "arrow", "to": "search", "label": "Covers the last row"},
+  {"type": "arrow", "to": [212, 330], "label": "Says nothing about what it does", "color": "blue"}
+]
+```
+
+You can move, change or answer everything it drew. `--wait --json` gives the result back to whoever called it, so an
+agent can ask you to point at something and read where you did.
 
 Coding agents can learn when and how to use it from the skill in [`skills/pixelshot`](skills/pixelshot/SKILL.md).
 Copy that folder to where your agent looks for skills, such as `~/.claude/skills`.

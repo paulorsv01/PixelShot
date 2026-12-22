@@ -16,6 +16,14 @@ final class ShotLibrary {
 
     func load() async { records = await Self.read(store) }
 
+    /// Finds a capture that came from the command line, which writes to the history by itself.
+    func find(_ id: UUID) -> ShotRecord? {
+        if let known = record(id) { return known }
+        guard let record = try? store.record(id) else { return nil }
+        records.insert(record, at: records.firstIndex { $0.createdAt < record.createdAt } ?? records.endIndex)
+        return record
+    }
+
     func add(_ record: ShotRecord, image: CGImage) async throws {
         try await Self.write(store) { try $0.add(record, image: image) }
         records.insert(record, at: 0)

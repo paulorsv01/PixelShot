@@ -2,17 +2,18 @@ import Foundation
 import Network
 import PixelKit
 
-/// Listens for capture requests from the command line on a socket only this user can open.
+/// Listens for requests from the command line on a socket only this user can open.
 ///
 /// Whoever connects has not been granted screen recording by macOS, so answering never means handing
 /// over the screen: the app asks the user first, except for apps they chose to allow.
 final class CaptureServer {
     private let url: URL
-    private let respond: (CaptureRequest) async -> CaptureResponse
+    private let respond: (HostRequest) async -> HostResponse
     private var listener: NWListener?
-    private static let maxRequestBytes = 64 * 1024
+    /// Plenty for a list of annotations. Pictures never come this way.
+    private static let maxRequestBytes = 4 * 1024 * 1024
 
-    init(url: URL, respond: @escaping (CaptureRequest) async -> CaptureResponse) {
+    init(url: URL, respond: @escaping (HostRequest) async -> HostResponse) {
         self.url = url
         self.respond = respond
     }
@@ -63,10 +64,10 @@ final class CaptureServer {
 
     private func answer(_ line: Data, on connection: NWConnection) {
         let work = Task {
-            let response = if let request = try? JSONDecoder().decode(CaptureRequest.self, from: line) {
+            let response = if let request = try? JSONDecoder().decode(HostRequest.self, from: line) {
                 await respond(request)
             } else {
-                CaptureResponse.failed(message: "This version of PixelShot doesn't understand the request.")
+                HostResponse.failed(message: "This version of PixelShot doesn't understand the request.")
             }
             let data = (try? JSONEncoder().encode(response)) ?? Data()
             connection.send(content: data + Data("\n".utf8), completion: .contentProcessed { _ in connection.cancel() })

@@ -19,12 +19,41 @@ final class EditorSession {
     }
 
     private var lastFill = Backdrop.Fill.wallpaper
+    /// What is on disk, as the editor sees it. A saved redaction is still a layer here.
+    @ObservationIgnored private var saved: ShotDocument
+    /// Commands that wait for the person to be done.
+    @ObservationIgnored private var waiting: [UUID: CheckedContinuation<Bool, Never>] = [:]
+    @ObservationIgnored private var isFinished = false
+    @ObservationIgnored private var isClosed = false
 
     init(record: ShotRecord, image: CGImage, wallpaper: CGImage?, style: Layer.Style = Layer.Style(), actions: Actions) {
         self.record = record
         self.wallpaper = wallpaper
         self.actions = actions
+        saved = record.document
         model = EditorModel(image: image, document: record.document, renderer: record.renderer, style: style)
+    }
+
+    var hasChanges: Bool { model.document != saved }
+    func didSave() { saved = model.document }
+
+    /// Whether the person pressed Done instead of just closing the window.
+    func untilClosed() async -> Bool {
+        guard !isClosed else { return isFinished }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { waiting[id] = $0 }
+        } onCancel: {
+            Task { @MainActor in self.waiting.removeValue(forKey: id)?.resume(returning: false) }
+        }
+    }
+
+    func didFinish() { isFinished = true }
+
+    func didClose() {
+        isClosed = true
+        waiting.values.forEach { $0.resume(returning: isFinished) }
+        waiting = [:]
     }
 
     func rendered() -> CGImage? {

@@ -12,7 +12,7 @@ To use the command line on images or on other apps, follow [skills/pixelshot/SKI
 - `App`: the macOS app. `AppModel` connects the parts. Each folder is one surface: introduction, stage, thumbnail,
   editor, history, scroll, recording, settings.
 - `CLI`: `pixelshot`, embedded in the app at `Contents/Helpers`. It reads the history itself and asks the running
-  app for anything that needs the screen.
+  app for anything that needs the screen or the editor.
 
 Files added to `App`, `AppTests` and `CLI` join their targets by themselves. Leave `project.pbxproj` alone.
 

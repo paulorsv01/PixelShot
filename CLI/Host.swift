@@ -14,25 +14,52 @@ enum Host {
     static let version = bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
     static let store = ShotStore(root: AppFolder.history(bundleIdentifier: bundleIdentifier))
 
+    static func record(_ id: UUID) throws -> ShotRecord {
+        guard let record = try? store.record(id) else {
+            throw Failure("No capture with the identifier \(id.uuidString).\n  List them with: pixelshot history list")
+        }
+        return record
+    }
+
     /// Sends a request and waits for the user, opening the app first when it isn't running.
-    static func capture(_ target: CaptureRequest.Target) async throws -> UUID {
-        var line = try JSONEncoder().encode(CaptureRequest(target: target))
+    static func capture(_ target: CaptureTarget) async throws -> UUID {
+        let answer = try await ask(
+            .capture(target), saying: "Waiting for PixelShot. If the screen freezes, press Return on it to allow the capture."
+        )
+        guard case let .captured(id) = answer else {
+            Console.message("The capture was refused.")
+            throw Exit.refused
+        }
+        return id
+    }
+
+    /// Returns what is on the picture, and says what would be hard to read there.
+    static func show(_ id: UUID, annotations: [Annotation], waits: Bool) async throws -> ShotDocument {
+        let answer = try await ask(
+            .show(id, annotations: annotations, waits: waits),
+            saying: waits ? "Waiting until Done is pressed in PixelShot." : nil
+        )
+        guard case let .shown(document, problems) = answer else {
+            Console.message("The window was closed without pressing Done.")
+            throw Exit.refused
+        }
+        for problem in problems { Console.message("Warning: \(problem)") }
+        return document
+    }
+
+    private static func ask(_ request: HostRequest, saying message: String?) async throws -> HostResponse {
+        var line = try JSONEncoder().encode(request)
         line.append(UInt8(ascii: "\n"))
         let socket = try await connect()
         defer { close(socket) }
-        Console.message("Waiting for PixelShot. If the screen freezes, press Return on it to allow the capture.")
-        let answer = try exchange(line, on: socket)
-        switch try JSONDecoder().decode(CaptureResponse.self, from: answer) {
-        case let .captured(id): return id
-        case .cancelled:
-            Console.message("The capture was refused.")
-            throw Exit.refused
-        case let .failed(message): throw Failure(message)
-        }
+        if let message { Console.message(message) }
+        let answer = try JSONDecoder().decode(HostResponse.self, from: exchange(line, on: socket))
+        if case let .failed(message) = answer { throw Failure(message) }
+        return answer
     }
 
     private static func connect() async throws -> Int32 {
-        let path = CaptureRequest.socketURL(bundleIdentifier: bundleIdentifier).path(percentEncoded: false)
+        let path = HostRequest.socketURL(bundleIdentifier: bundleIdentifier).path(percentEncoded: false)
         if let socket = open(path) { return socket }
         guard let app = bundle?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
             throw Failure("PixelShot is not installed. Get it at https://github.com/paulorsv01/PixelShot")

@@ -11,6 +11,7 @@ struct PixelShotCommand: AsyncParsableCommand {
           pixelshot capture window --app com.apple.Safari --output shot.png
           pixelshot image measure --input shot.png --around 20,40,300,120 --json
           pixelshot image compare --input before.png --with after.png --output diff.png
+          pixelshot show --input shot.png --annotations notes.json
           pixelshot history list --limit 5 --json
 
         Data goes to stdout and messages go to stderr.
@@ -21,13 +22,13 @@ struct PixelShotCommand: AsyncParsableCommand {
           0   success
           1   failure
           2   the compared images differ
-          3   the user refused or closed the capture
+          3   the user refused the capture, or closed what was shown
           64  invalid arguments
 
         Issues: https://github.com/paulorsv01/PixelShot/issues
         """,
         version: Host.version,
-        subcommands: [CaptureCommand.self, ImageCommand.self, HistoryCommand.self, WindowCommand.self]
+        subcommands: [CaptureCommand.self, ShowCommand.self, ImageCommand.self, HistoryCommand.self, WindowCommand.self]
     )
 }
 

@@ -4,6 +4,8 @@ import Foundation
 public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Hashable, Sendable {
         case area, window, display, scroll, recording
+        /// A file that somebody opened.
+        case imported
     }
 
     public let id: UUID
