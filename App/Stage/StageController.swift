@@ -8,8 +8,10 @@ final class StageController {
 
     var isOpen: Bool { model != nil }
 
-    func run(_ displays: [FrozenDisplay], mode: StageModel.Mode) async -> StageModel.Outcome {
-        let model = StageModel(displays: displays, mode: mode)
+    func run(
+        _ displays: [FrozenDisplay], mode: StageModel.Mode, request: StageModel.Request? = nil
+    ) async -> StageModel.Outcome {
+        let model = StageModel(displays: displays, mode: mode, request: request)
         self.model = model
         panels = displays.map { display in
             let panel = StagePanel(frame: display.frame)
@@ -21,12 +23,17 @@ final class StageController {
         }
         focusPanelUnderPointer(displays, model: model)
         let preparation = Task { await model.prepare() }
-        let outcome = await withCheckedContinuation { continuation in
-            model.onOutcome = { outcome in
-                // Only the first decision counts; a continuation can't be resumed twice.
-                model.onOutcome = nil
-                continuation.resume(returning: outcome)
+        let outcome = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                model.onOutcome = { outcome in
+                    // Only the first decision counts; a continuation can't be resumed twice.
+                    model.onOutcome = nil
+                    continuation.resume(returning: outcome)
+                }
+                if Task.isCancelled { cancel() }
             }
+        } onCancel: {
+            Task { @MainActor in self.cancel() }
         }
         preparation.cancel()
         close()

@@ -28,6 +28,14 @@ public enum ImageFile {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
+    /// Image pixels per screen point, from the DPI that `png(_:scale:)` writes. Images without one count as 1.
+    public static func scale(of data: Data) -> CGFloat {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let dpi = properties[kCGImagePropertyDPIWidth] as? CGFloat, dpi >= 72 else { return 1 }
+        return (dpi / 72).rounded()
+    }
+
     /// Stores the scale as DPI, which is how other apps know that a Retina capture is not twice as big.
     public static func png(_ image: CGImage, scale: CGFloat) throws -> Data {
         try encode(image, as: .png, properties: [

@@ -25,6 +25,11 @@ public struct PixelRect: Hashable, Codable, Sendable {
         self.height = height
     }
 
+    /// Expects whole numbers. Use `integral` first when they may not be.
+    public init(_ rect: CGRect) {
+        self.init(x: Int(rect.minX), y: Int(rect.minY), width: Int(rect.width), height: Int(rect.height))
+    }
+
     public init(minX: Int, minY: Int, maxX: Int, maxY: Int) {
         self.init(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }

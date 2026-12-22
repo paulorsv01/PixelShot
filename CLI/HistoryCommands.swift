@@ -1,0 +1,84 @@
+import ArgumentParser
+import Foundation
+import PixelKit
+
+struct HistoryCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "history",
+        abstract: "List, export and delete past captures.",
+        subcommands: [List.self, Export.self, Delete.self]
+    )
+
+    struct List: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "List captures, newest first.",
+            discussion: "Example:\n  pixelshot history list --query safari --limit 5 --json"
+        )
+        @Option(help: "Only captures whose name, window or app contains these words.") var query = ""
+        @Option(help: "How many to list.") var limit = 20
+        @OptionGroup var format: OutputOptions
+
+        func validate() throws {
+            guard limit > 0 else { throw ValidationError("--limit must be at least 1.") }
+        }
+
+        func run() throws {
+            let records = Host.store.records().filter { $0.matches(query) }.prefix(limit)
+            if format.json { return try Console.json(records.map { ShotSummary($0) }) }
+            if records.isEmpty { return Console.message("Nothing in the history.") }
+            for record in records {
+                let date = record.createdAt.formatted(.iso8601.timeZone(separator: .colon))
+                print([record.id.uuidString, date, "\(record.pixelWidth)x\(record.pixelHeight)", record.title].joined(separator: "\t"))
+            }
+        }
+    }
+
+    struct Export: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Write a capture to a file, with its annotations.",
+            discussion: "Example:\n  pixelshot history export --id 5C2F… --output shot.png"
+        )
+        @Option(help: "Capture identifier, from: pixelshot history list") var id: UUID
+        @Option(name: [.short, .long], help: "Where to write the PNG. Use - for stdout.") var output: String
+
+        func run() throws {
+            let record = try find(id)
+            try Console.write(ImageFile.png(Host.store.render(record), scale: record.scale), to: output)
+            if output != "-" { print("path: \(output)") }
+        }
+    }
+
+    struct Delete: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Delete a capture for good.",
+            discussion: "Example:\n  pixelshot history delete --id 5C2F… --yes"
+        )
+        @Option(help: "Capture identifier, from: pixelshot history list") var id: UUID
+        @Flag(name: [.customShort("n"), .long], help: "Show what would be deleted.") var dryRun = false
+        @Flag(help: "Don't ask for confirmation.") var yes = false
+
+        func run() throws {
+            let record = try find(id)
+            let description = "\(record.title), \(record.pixelWidth)x\(record.pixelHeight), \(record.createdAt.formatted())"
+            if dryRun { return print("Would delete: \(description)") }
+            if !yes {
+                guard isatty(STDIN_FILENO) == 1 else { throw Failure("Pass --yes to delete without a terminal to confirm in.") }
+                FileHandle.standardError.write(Data("Delete \(description)? [y/N] ".utf8))
+                guard readLine()?.lowercased() == "y" else { return Console.message("Kept.") }
+            }
+            try Host.store.delete(id)
+            print("Deleted: \(description)")
+        }
+    }
+
+    private static func find(_ id: UUID) throws -> ShotRecord {
+        guard let record = try? Host.store.record(id) else {
+            throw Failure("No capture with the identifier \(id.uuidString).\n  List them with: pixelshot history list")
+        }
+        return record
+    }
+}
+
+extension UUID: @retroactive ExpressibleByArgument {
+    public init?(argument: String) { self.init(uuidString: argument) }
+}

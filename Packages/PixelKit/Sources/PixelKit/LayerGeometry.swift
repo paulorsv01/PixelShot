@@ -106,10 +106,7 @@ public extension Layer {
         case let .redaction(rect): layer.content = .redaction(resized(rect))
         case let .spotlight(rect): layer.content = .spotlight(resized(rect))
         case let .bounds(rect):
-            let moved = resized(rect.cgRect).integral
-            layer.content = .bounds(PixelRect(
-                x: Int(moved.minX), y: Int(moved.minY), width: Int(moved.width), height: Int(moved.height)
-            ))
+            layer.content = .bounds(PixelRect(resized(rect.cgRect).integral))
         case .text, .counter, .freehand, .guide: break
         }
         return layer

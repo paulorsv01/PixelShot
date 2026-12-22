@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.start()
     }
 
+    func applicationWillTerminate(_: Notification) { model.stop() }
+
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows { model.history.toggle() }
         return false

@@ -63,6 +63,20 @@ Screenshots**, or pick others in the PixelShot settings.
 | `[` `]`, U | Edge sensitivity, pixels or points |
 | ⌘V | Lay a copied picture over the screen, to compare it with a design |
 
+## Command line
+
+`pixelshot` comes inside the app. **Settings › Command Line** copies the command that puts it in your path.
+
+```sh
+pixelshot capture window --app com.apple.iphonesimulator --output shot.png
+pixelshot image measure --input shot.png --around 20,40,300,120 --json
+pixelshot image compare --input before.png --with after.png --output diff.png
+pixelshot history list --query safari --limit 5
+```
+
+Commands never see the screen by themselves. A capture freezes the screen and waits for you to press Return,
+except for windows of the apps you allow in the same settings. `pixelshot help` lists everything else.
+
 ## Where things are
 
 Captures live in `~/Library/Application Support/com.paulorsv01.PixelShot/History`, one folder each, with the
@@ -70,7 +84,8 @@ original, the layers as JSON and a thumbnail. By default they are kept for 30 da
 first, and favourites stay until you delete them.
 
 `Packages/PixelKit` holds everything that doesn't need a screen: edge detection, the document format,
-rendering, storage and the joining of scrolling captures. `App` is the macOS app on top of it.
+rendering, storage and the joining of scrolling captures. `App` is the macOS app on top of it and `CLI` the
+command line.
 
 ## License
 

@@ -38,6 +38,8 @@ final class HistoryController {
         panel.contentView = NSHostingView(rootView: HistoryView(library: library, actions: actions))
         self.panel = panel
         panel.makeKeyAndOrderFront(nil)
+        // Commands can delete captures without going through the app.
+        Task { await library.load() }
     }
 }
 

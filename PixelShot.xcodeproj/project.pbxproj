@@ -7,10 +7,20 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		140AF13CFA2C813F406D8489 /* pixelshot-cli in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = AA799F521249F0273336E228 /* pixelshot-cli */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		2B125673C6DC1564FB584AB1 /* ArgumentParser in Frameworks */ = {isa = PBXBuildFile; productRef = 3D0E6B6C664020A5C0E1536A /* ArgumentParser */; };
 		6AD14CE750771751C9330421 /* PixelKit in Frameworks */ = {isa = PBXBuildFile; productRef = BAA73C8EE1372A30483E6F3A /* PixelKit */; };
+		AB2A867D46D86ED3A673C6C9 /* PixelKit in Frameworks */ = {isa = PBXBuildFile; productRef = D72CC96DD93DF34BF5DB82AA /* PixelKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		41556898E0CBDAECCB4C3961 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AC720E2934EE84A7728877CC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 97AD841405D53A5EE42DC483;
+			remoteInfo = "pixelshot-cli";
+		};
 		476649E1630D4DCDCD31207C /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = AC720E2934EE84A7728877CC /* Project object */;
@@ -20,10 +30,25 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		8AD8B58FC559AF94D11E8522 /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				140AF13CFA2C813F406D8489 /* pixelshot-cli in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		1783C94D95C0F8BD66910081 /* PixelShotTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PixelShotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		76D99BDFD095215F7DA81C09 /* PixelShot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PixelShot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A6BAA4C25443BB7D67E01D26 /* PixelKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PixelKit; path = Packages/PixelKit; sourceTree = SOURCE_ROOT; };
+		AA799F521249F0273336E228 /* pixelshot-cli */ = {isa = PBXFileReference; includeInIndex = 0; path = "pixelshot-cli"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA02B293644BE8FB4F7AF222 /* PixelShot.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = PixelShot.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -35,6 +60,15 @@
 			explicitFolders = (
 			);
 			path = AppTests;
+			sourceTree = "<group>";
+		};
+		CC84F5A6BB2F30195FEA63F3 /* CLI */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = CLI;
 			sourceTree = "<group>";
 		};
 		D464431063BE583F3E481B80 /* App */ = {
@@ -49,6 +83,15 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		BC46F9D3153832EBA4AE188A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB2A867D46D86ED3A673C6C9 /* PixelKit in Frameworks */,
+				2B125673C6DC1564FB584AB1 /* ArgumentParser in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C392174873A4DC2EFEC70F01 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -73,6 +116,7 @@
 			children = (
 				D464431063BE583F3E481B80 /* App */,
 				C3F32318A8EC720D89748BD6 /* AppTests */,
+				CC84F5A6BB2F30195FEA63F3 /* CLI */,
 				959532C64B489C12F55ADFEB /* Config */,
 				28FFE915F086FB2FD2810943 /* Packages */,
 				AF47F339870D22820AF0BFC5 /* Products */,
@@ -90,6 +134,7 @@
 		AF47F339870D22820AF0BFC5 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				AA799F521249F0273336E228 /* pixelshot-cli */,
 				76D99BDFD095215F7DA81C09 /* PixelShot.app */,
 				1783C94D95C0F8BD66910081 /* PixelShotTests.xctest */,
 			);
@@ -106,10 +151,12 @@
 				A544512BD6FFACF8F15FE51A /* Sources */,
 				1454FD3A0126832674BC77FE /* Resources */,
 				C392174873A4DC2EFEC70F01 /* Frameworks */,
+				8AD8B58FC559AF94D11E8522 /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				ED1EC49366A7C7D076435EAF /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				D464431063BE583F3E481B80 /* App */,
@@ -121,6 +168,30 @@
 			productName = PixelShot;
 			productReference = 76D99BDFD095215F7DA81C09 /* PixelShot.app */;
 			productType = "com.apple.product-type.application";
+		};
+		97AD841405D53A5EE42DC483 /* pixelshot-cli */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F6359F2202542996751647B7 /* Build configuration list for PBXNativeTarget "pixelshot-cli" */;
+			buildPhases = (
+				A9CBA8132AEEA62F578CA029 /* Sources */,
+				6EA5FE09BD45B7E03557B7D5 /* Resources */,
+				BC46F9D3153832EBA4AE188A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				CC84F5A6BB2F30195FEA63F3 /* CLI */,
+			);
+			name = "pixelshot-cli";
+			packageProductDependencies = (
+				D72CC96DD93DF34BF5DB82AA /* PixelKit */,
+				3D0E6B6C664020A5C0E1536A /* ArgumentParser */,
+			);
+			productName = "pixelshot-cli";
+			productReference = AA799F521249F0273336E228 /* pixelshot-cli */;
+			productType = "com.apple.product-type.tool";
 		};
 		CE92C6D5668419BE9D37A34D /* PixelShotTests */ = {
 			isa = PBXNativeTarget;
@@ -156,6 +227,9 @@
 					7884F812DF5AF5581C43FA7F = {
 						ProvisioningStyle = Manual;
 					};
+					97AD841405D53A5EE42DC483 = {
+						ProvisioningStyle = Manual;
+					};
 					CE92C6D5668419BE9D37A34D = {
 						ProvisioningStyle = Manual;
 					};
@@ -171,6 +245,7 @@
 			mainGroup = 657EC1C28A23139A0E18D306;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				C670E0498B0B5376C1FD8FCD /* XCRemoteSwiftPackageReference "swift-argument-parser" */,
 				89229917CBE8310DAABEE5C6 /* XCLocalSwiftPackageReference "Packages/PixelKit" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -179,6 +254,7 @@
 			projectRoot = "";
 			targets = (
 				7884F812DF5AF5581C43FA7F /* PixelShot */,
+				97AD841405D53A5EE42DC483 /* pixelshot-cli */,
 				CE92C6D5668419BE9D37A34D /* PixelShotTests */,
 			);
 		};
@@ -186,6 +262,13 @@
 
 /* Begin PBXResourcesBuildPhase section */
 		1454FD3A0126832674BC77FE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6EA5FE09BD45B7E03557B7D5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -209,6 +292,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A9CBA8132AEEA62F578CA029 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CA229F666134558C8478A3F6 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -223,6 +313,11 @@
 			isa = PBXTargetDependency;
 			target = 7884F812DF5AF5581C43FA7F /* PixelShot */;
 			targetProxy = 476649E1630D4DCDCD31207C /* PBXContainerItemProxy */;
+		};
+		ED1EC49366A7C7D076435EAF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 97AD841405D53A5EE42DC483 /* pixelshot-cli */;
+			targetProxy = 41556898E0CBDAECCB4C3961 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -287,6 +382,23 @@
 			};
 			name = Release;
 		};
+		898DEBF1C1D54A31B058FFDC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).cli";
+				PRODUCT_MODULE_NAME = PixelShotCLI;
+				PRODUCT_NAME = pixelshot;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
 		9A83404981D2D117697E669D /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = CA02B293644BE8FB4F7AF222 /* PixelShot.xcconfig */;
@@ -341,6 +453,23 @@
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		B722CD10681E1BB11D8BA066 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).cli";
+				PRODUCT_MODULE_NAME = PixelShotCLI;
+				PRODUCT_NAME = pixelshot;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
 			};
 			name = Release;
 		};
@@ -460,6 +589,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		F6359F2202542996751647B7 /* Build configuration list for PBXNativeTarget "pixelshot-cli" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				898DEBF1C1D54A31B058FFDC /* Debug */,
+				B722CD10681E1BB11D8BA066 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -469,8 +607,28 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		C670E0498B0B5376C1FD8FCD /* XCRemoteSwiftPackageReference "swift-argument-parser" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-argument-parser";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.8.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		3D0E6B6C664020A5C0E1536A /* ArgumentParser */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C670E0498B0B5376C1FD8FCD /* XCRemoteSwiftPackageReference "swift-argument-parser" */;
+			productName = ArgumentParser;
+		};
 		BAA73C8EE1372A30483E6F3A /* PixelKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PixelKit;
+		};
+		D72CC96DD93DF34BF5DB82AA /* PixelKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PixelKit;
 		};

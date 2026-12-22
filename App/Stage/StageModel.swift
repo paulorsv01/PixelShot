@@ -62,10 +62,23 @@ final class StageModel {
         }
     }
 
+    /// A capture asked for by a command. Only Return accepts it, so a stray click never does.
+    struct Request {
+        /// What the command wants. Nil when the user is the one to choose.
+        var proposal: Proposal?
+
+        struct Proposal {
+            let displayID: CGDirectDisplayID
+            let rect: PixelRect
+            var window: FrozenWindow?
+        }
+    }
+
     /// The last area captured on each display, for repeating it.
     static var lastAreas: [CGDirectDisplayID: PixelRect] = [:]
 
     let displays: [FrozenDisplay]
+    let request: Request?
     private(set) var mode: Mode
     private(set) var activeID: CGDirectDisplayID?
     private(set) var pointer: PixelPoint?
@@ -83,10 +96,11 @@ final class StageModel {
     @ObservationIgnored private var referenceStart: PixelPoint?
     private static let dragThreshold: CGFloat = 4
 
-    init(displays: [FrozenDisplay], mode: Mode) {
+    init(displays: [FrozenDisplay], mode: Mode, request: Request? = nil) {
         self.displays = displays
         self.mode = mode
-        activeID = displays.first?.id
+        self.request = request
+        activeID = request?.proposal?.displayID ?? displays.first?.id
     }
 
     /// Reads the pixels off the main actor. Measuring starts to work as soon as each display is ready.
@@ -106,8 +120,13 @@ final class StageModel {
         unit == .pt ? Ruler(unit: .pt, pixelsPerUnit: Double(active?.scale ?? 1)) : .pixels
     }
 
+    private var proposal: Request.Proposal? {
+        guard mode == .capture, let proposal = request?.proposal, proposal.displayID == activeID else { return nil }
+        return proposal
+    }
+
     var hoveredWindow: FrozenWindow? {
-        guard mode == .capture, drag == nil, let pointer, let active else { return nil }
+        guard mode == .capture, proposal == nil, drag == nil, let pointer, let active else { return nil }
         return active.windows.first { $0.frame.contains(pointer) }
     }
 
@@ -115,6 +134,7 @@ final class StageModel {
     var highlight: PixelRect? {
         guard let active else { return nil }
         if let drag { return drag.rect }
+        if let proposal { return proposal.rect.intersection(active.bounds) }
         return hoveredWindow?.frame.intersection(active.bounds)
     }
 
@@ -267,7 +287,11 @@ final class StageModel {
         guard let active else { return }
         if let measured = measuredBounds {
             onOutcome?(.area(active, measured, layers: [], ruler: ruler, isPrivate: isPrivate))
-        } else if mode != .scroll {
+        } else if let window = proposal?.window {
+            onOutcome?(.window(active, window, layers: [], ruler: ruler, isPrivate: isPrivate))
+        } else if let proposal {
+            capture(proposal.rect, isPrivate: isPrivate)
+        } else if mode == .capture || mode == .measure {
             captureDisplay(isPrivate: isPrivate)
         }
     }

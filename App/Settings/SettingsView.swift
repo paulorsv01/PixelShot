@@ -11,8 +11,9 @@ struct SettingsView: View {
             Tab("Thumbnail", systemImage: "rectangle.inset.bottomleft.filled") { ThumbnailSettings(preferences: model.preferences) }
             Tab("History", systemImage: "clock") { HistorySettings(model: model) }
             Tab("Shortcuts", systemImage: "command") { ShortcutSettings(model: model) }
+            Tab("Command Line", systemImage: "terminal") { CommandLineSettings(preferences: model.preferences) }
         }
-        .frame(width: 480)
+        .frame(width: 520)
         .onAppear { NSApp.activate() }
     }
 }
@@ -146,5 +147,67 @@ private struct ShortcutSettings: View {
             return "Used by another action"
         }
         return shortcut.isTakenBySystem ? "macOS uses this one. Turn it off there or pick another." : nil
+    }
+}
+
+private struct CommandLineSettings: View {
+    @Bindable var preferences: Preferences
+    @State private var isChoosingApp = false
+
+    private static let tool = Bundle.main.bundleURL.appending(path: "Contents/Helpers/pixelshot").path(percentEncoded: false)
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Use it in the Terminal") {
+                    Button("Copy Install Command") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString("sudo ln -sf '\(Self.tool)' /usr/local/bin/pixelshot", forType: .string)
+                    }
+                }
+            }
+            Section {
+                ForEach(preferences.unattendedApps, id: \.self) { identifier in
+                    HStack {
+                        AppLabel(identifier: identifier)
+                        Spacer()
+                        Button("Remove", systemImage: "minus.circle.fill") {
+                            preferences.unattendedApps.removeAll { $0 == identifier }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                    }
+                }
+                Button("Add App…") { isChoosingApp = true }
+            } header: {
+                Text("Capture without asking")
+            } footer: {
+                Text("Commands always wait for you to allow a capture, except for windows of these apps.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+        .fileImporter(isPresented: $isChoosingApp, allowedContentTypes: [.application]) { result in
+            guard case let .success(url) = result, let identifier = Bundle(url: url)?.bundleIdentifier,
+                  !preferences.unattendedApps.contains(identifier) else { return }
+            preferences.unattendedApps.append(identifier)
+        }
+    }
+}
+
+private struct AppLabel: View {
+    let identifier: String
+
+    var body: some View {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
+            Label {
+                Text(verbatim: FileManager.default.displayName(atPath: url.path(percentEncoded: false)))
+            } icon: {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path(percentEncoded: false))).resizable().frame(width: 20, height: 20)
+            }
+        } else {
+            Text(verbatim: identifier)
+        }
     }
 }

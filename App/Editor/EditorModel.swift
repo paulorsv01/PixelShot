@@ -288,9 +288,7 @@ final class EditorModel {
     }
 
     private func pixels(_ rect: CGRect) -> PixelRect? {
-        let whole = rect.integral
-        return PixelRect(x: Int(whole.minX), y: Int(whole.minY), width: Int(whole.width), height: Int(whole.height))
-            .intersection(PixelRect(x: 0, y: 0, width: image.width, height: image.height))
+        PixelRect(rect.integral).intersection(PixelRect(x: 0, y: 0, width: image.width, height: image.height))
     }
 
     private func insert(_ content: Layer.Content) { document.layers.append(Layer(content: content, style: style)) }

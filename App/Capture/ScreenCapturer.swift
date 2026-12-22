@@ -121,9 +121,7 @@ final class ScreenCapturer: ScreenCapturing {
                 width: bounds.width * scale, height: bounds.height * scale
             ).integral
             return FrozenWindow(
-                id: id,
-                frame: PixelRect(x: Int(local.minX), y: Int(local.minY), width: Int(local.width), height: Int(local.height)),
-                title: title, appName: appName, bundleIdentifier: bundleIdentifier
+                id: id, frame: PixelRect(local), title: title, appName: appName, bundleIdentifier: bundleIdentifier
             )
         }
     }

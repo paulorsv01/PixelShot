@@ -7,6 +7,30 @@ struct StageBar: View {
     let displayID: CGDirectDisplayID
 
     var body: some View {
+        VStack(spacing: Space.m) {
+            if let request = model.request { notice(request) }
+            bar
+        }
+        .padding(20)
+    }
+
+    /// Without this, a screen that freezes by itself would look like a fault.
+    private func notice(_ request: StageModel.Request) -> some View {
+        HStack(spacing: Space.l) {
+            Label(
+                request.proposal == nil ? "A command is waiting for a capture" : "A command wants to capture this",
+                systemImage: "terminal"
+            )
+            .font(.itemTitle)
+            if request.proposal != nil { KeyHint(key: "↩", title: "Allow") }
+            KeyHint(key: "⎋", title: "Refuse")
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.vertical, Space.m)
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    private var bar: some View {
         GlassEffectContainer(spacing: Space.s) {
             HStack(spacing: Space.s) {
                 HStack(spacing: 2) {
@@ -39,7 +63,6 @@ struct StageBar: View {
             }
             .fixedSize()
         }
-        .padding(20)
     }
 
     private func mode(_ title: LocalizedStringKey, symbol: String, key: String, _ mode: StageModel.Mode) -> some View {

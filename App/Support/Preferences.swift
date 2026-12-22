@@ -24,6 +24,8 @@ final class Preferences {
     /// Zero keeps captures until the space limit is reached.
     var historyDays: Int { didSet { defaults.set(historyDays, forKey: Key.historyDays) } }
     var historyGigabytes: Int { didSet { defaults.set(historyGigabytes, forKey: Key.historyGigabytes) } }
+    /// Bundle identifiers of apps whose windows commands may capture without asking.
+    var unattendedApps: [String] { didSet { defaults.set(unattendedApps, forKey: Key.unattendedApps) } }
     var shortcuts: [GlobalAction: Shortcut] { didSet { saveShortcuts() } }
 
     init(defaults: UserDefaults = .standard) {
@@ -41,6 +43,7 @@ final class Preferences {
             ?? URL.picturesDirectory.appending(path: "PixelShot", directoryHint: .isDirectory)
         historyDays = defaults.integer(forKey: Key.historyDays)
         historyGigabytes = defaults.integer(forKey: Key.historyGigabytes)
+        unattendedApps = defaults.stringArray(forKey: Key.unattendedApps) ?? []
         let saved = defaults.data(forKey: Key.shortcuts)
             .flatMap { try? JSONDecoder().decode([String: Shortcut?].self, from: $0) } ?? [:]
         shortcuts = GlobalAction.allCases.reduce(into: [:]) { result, action in
@@ -68,6 +71,7 @@ final class Preferences {
         static let exportFolder = "exportFolder"
         static let historyDays = "historyDays"
         static let historyGigabytes = "historyGigabytes"
+        static let unattendedApps = "unattendedApps"
         static let shortcuts = "shortcuts"
     }
 }

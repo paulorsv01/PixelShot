@@ -39,12 +39,13 @@ protocol ScreenCapturing: AnyObject {
 }
 
 enum CaptureError: LocalizedError {
-    case displayUnavailable, windowUnavailable
+    case displayUnavailable, windowUnavailable, areaOutsideDisplay
 
     var errorDescription: String? {
         switch self {
         case .displayUnavailable: String(localized: "That display is no longer connected.")
         case .windowUnavailable: String(localized: "That window is no longer open.")
+        case .areaOutsideDisplay: String(localized: "That area is outside the display.")
         }
     }
 }

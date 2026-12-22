@@ -11,8 +11,8 @@ struct StageModelTests {
 
     private let result = Result()
 
-    private func stage(_ mode: StageModel.Mode = .capture, displays: [FrozenDisplay] = [Screens.display()]) async -> StageModel {
-        let model = StageModel(displays: displays, mode: mode)
+    private func stage(_ mode: StageModel.Mode = .capture, request: StageModel.Request? = nil) async -> StageModel {
+        let model = StageModel(displays: [Screens.display()], mode: mode, request: request)
         model.onOutcome = { [result] in result.outcomes.append($0) }
         await model.prepare()
         return model
@@ -168,5 +168,15 @@ struct StageModelTests {
         model.press(.delete)
         #expect(model.reference == nil)
         #expect(model.mode == .capture)
+    }
+
+    @Test func onlyReturnAcceptsWhatACommandAsksFor() async {
+        let wanted = PixelRect(x: 30, y: 30, width: 60, height: 40)
+        let model = await stage(request: .init(proposal: .init(displayID: 1, rect: wanted)))
+        #expect(model.highlight == wanted)
+        drag(model, from: (50, 50), to: (50, 50))
+        #expect(result.outcomes.isEmpty)
+        model.press(.confirm)
+        #expect(area?.rect == wanted)
     }
 }
