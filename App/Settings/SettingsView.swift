@@ -103,7 +103,7 @@ private struct HistorySettings: View {
         .fixedSize(horizontal: false, vertical: true)
         .task(id: model.preferences.retention) {
             await model.library.prune(model.preferences.retention)
-            usedBytes = model.library.store.totalBytes()
+            usedBytes = model.library.store.totalBytes(of: model.library.records)
         }
     }
 }

@@ -1,0 +1,109 @@
+import AVFoundation
+import CoreGraphics
+
+public enum MovieFileError: LocalizedError {
+    case unreadable, exportFailed
+
+    public var errorDescription: String? {
+        switch self {
+        case .unreadable: "Can't read the recording."
+        case .exportFailed: "Can't write the recording."
+        }
+    }
+}
+
+/// Reads and rewrites recordings. Movies stay on disk, because they can be bigger than the free memory.
+public enum MovieFile {
+    public struct Details: Hashable, Sendable {
+        public let width: Int
+        public let height: Int
+        public let duration: TimeInterval
+    }
+
+    public static func details(_ url: URL) async throws -> Details {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw MovieFileError.unreadable }
+        let size = try await track.load(.naturalSize)
+        return try await Details(width: Int(size.width), height: Int(size.height), duration: asset.load(.duration).seconds)
+    }
+
+    /// The picture shown at a moment, exactly and not at the nearest key frame.
+    public static func frame(_ url: URL, at seconds: TimeInterval = 0) async throws -> CGImage {
+        try await generator(url).image(at: time(seconds)).image
+    }
+
+    /// Small pictures spread over the whole movie, for a filmstrip.
+    public static func filmstrip(_ url: URL, count: Int, height: Int) async throws -> [CGImage] {
+        let duration = try await details(url).duration
+        let generator = generator(url)
+        generator.maximumSize = CGSize(width: 0, height: height)
+        // Nobody can tell a few frames apart at this size, and key frames are much faster to read.
+        generator.requestedTimeToleranceBefore = .positiveInfinity
+        generator.requestedTimeToleranceAfter = .positiveInfinity
+        let times = (0 ..< count).map { time(duration * (Double($0) + 0.5) / Double(count)) }
+        var frames: [CGImage] = []
+        for await result in generator.images(for: times) {
+            if let image = try? result.image { frames.append(image) }
+        }
+        return frames
+    }
+
+    /// Joins what was recorded between pauses and leaves a single audio track, since many players only play the first.
+    public static func join(_ parts: [URL], to output: URL) async throws {
+        let composition = AVMutableComposition()
+        var end = CMTime.zero
+        for part in parts {
+            let asset = AVURLAsset(url: part)
+            let duration = try await asset.load(.duration)
+            try await composition.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: asset, at: end)
+            end = end + duration
+        }
+        let audio = composition.tracks(withMediaType: .audio)
+        guard audio.count > 1 else {
+            return try await export(composition, preset: AVAssetExportPresetPassthrough, to: output)
+        }
+        // Without a mix, the export keeps the tracks apart.
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = audio.map { AVMutableAudioMixInputParameters(track: $0) }
+        try await export(composition, preset: AVAssetExportPresetHighestQuality, mix: mix, to: output)
+    }
+
+    public static func audioTrackCount(_ url: URL) async throws -> Int {
+        try await AVURLAsset(url: url).loadTracks(withMediaType: .audio).count
+    }
+
+    /// Encodes the kept part again. Copying the compressed frames would be faster, but it leaves the seconds before
+    /// the cut inside the file, where whoever receives it can recover them.
+    public static func trim(_ url: URL, to range: ClosedRange<TimeInterval>, output: URL) async throws {
+        let asset = AVURLAsset(url: url)
+        try await export(
+            asset, preset: AVAssetExportPresetHighestQuality,
+            range: CMTimeRange(start: time(range.lowerBound), end: time(range.upperBound)),
+            // The preset alone still copies frames that are already compressed. A composition makes it draw them.
+            composition: AVVideoComposition.videoComposition(withPropertiesOf: asset), to: output
+        )
+    }
+
+    private static func export(
+        _ asset: AVAsset, preset: String, range: CMTimeRange? = nil, composition: AVVideoComposition? = nil,
+        mix: AVAudioMix? = nil, to output: URL
+    ) async throws {
+        guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw MovieFileError.exportFailed }
+        if let range { session.timeRange = range }
+        session.videoComposition = composition
+        session.audioMix = mix
+        session.shouldOptimizeForNetworkUse = true
+        try? FileManager.default.removeItem(at: output)
+        try await session.export(to: output, as: .mp4)
+    }
+
+    static func generator(_ url: URL) -> AVAssetImageGenerator {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        return generator
+    }
+
+    static func time(_ seconds: TimeInterval) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600) }
+}

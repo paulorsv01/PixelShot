@@ -35,15 +35,18 @@ struct HistoryCommand: ParsableCommand {
 
     struct Export: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Write a capture to a file, with its annotations.",
+            abstract: "Write a capture to a file, with its annotations or without what was trimmed.",
             discussion: "Example:\n  pixelshot history export --id 5C2F… --output shot.png"
         )
         @Option(help: "Capture identifier, from: pixelshot history list") var id: UUID
-        @Option(name: [.short, .long], help: "Where to write the PNG. Use - for stdout.") var output: String
+        @Option(name: [.short, .long], help: "Where to write the PNG, or the MP4 of a recording. Use - for stdout.") var output: String
 
         func run() throws {
             let record = try find(id)
-            try Console.write(ImageFile.png(Host.store.render(record), scale: record.scale), to: output)
+            let data = try record.isRecording
+                ? Data(contentsOf: Host.store.movieURL(record), options: .mappedIfSafe)
+                : ImageFile.png(Host.store.render(record), scale: record.scale)
+            try Console.write(data, to: output)
             if output != "-" { print("path: \(output)") }
         }
     }

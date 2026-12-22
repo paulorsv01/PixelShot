@@ -103,6 +103,8 @@ struct ShotSummary: Encodable {
     let width: Int
     let height: Int
     let scale: CGFloat
+    /// In seconds, only for recordings.
+    let duration: TimeInterval?
     let path: String?
 
     init(_ record: ShotRecord, path: String? = nil) {
@@ -115,6 +117,7 @@ struct ShotSummary: Encodable {
         width = record.pixelWidth
         height = record.pixelHeight
         scale = record.scale
+        duration = record.playedDuration
         self.path = path
     }
 }

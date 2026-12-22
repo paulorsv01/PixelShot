@@ -3,7 +3,7 @@ import Foundation
 
 public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Hashable, Sendable {
-        case area, window, display, scroll
+        case area, window, display, scroll, recording
     }
 
     public let id: UUID
@@ -18,13 +18,17 @@ public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
     public let pixelWidth: Int
     public let pixelHeight: Int
     public let scale: CGFloat
+    /// The length in seconds of a recording.
+    public let duration: TimeInterval?
+    /// The part of a recording to use, in seconds. Nil uses all of it.
+    public var trim: ClosedRange<TimeInterval>?
     public var document: ShotDocument
 
     public init(
         id: UUID = UUID(), createdAt: Date, kind: Kind, appName: String? = nil,
         bundleIdentifier: String? = nil, windowTitle: String? = nil, name: String? = nil,
         isFavorite: Bool = false, pixelWidth: Int, pixelHeight: Int, scale: CGFloat,
-        document: ShotDocument = ShotDocument()
+        duration: TimeInterval? = nil, trim: ClosedRange<TimeInterval>? = nil, document: ShotDocument = ShotDocument()
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -37,11 +41,18 @@ public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
         self.scale = scale
+        self.duration = duration
+        self.trim = trim
         self.document = document
     }
 
+    public var isRecording: Bool { kind == .recording }
+
+    /// How long a recording plays after trimming.
+    public var playedDuration: TimeInterval? { trim.map { $0.upperBound - $0.lowerBound } ?? duration }
+
     public var title: String {
-        [name, windowTitle, appName].compactMap(\.self).first { !$0.isEmpty } ?? "Screenshot"
+        [name, windowTitle, appName].compactMap(\.self).first { !$0.isEmpty } ?? (isRecording ? "Recording" : "Screenshot")
     }
 
     public func matches(_ query: String) -> Bool {
@@ -57,10 +68,13 @@ public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
 public struct RetentionPolicy: Hashable, Sendable {
     public var maxAge: TimeInterval?
     public var maxBytes: Int?
+    /// Recordings have their own limit, so that a long one never pushes screenshots out.
+    public var maxRecordingBytes: Int?
 
-    public init(maxAge: TimeInterval?, maxBytes: Int?) {
+    public init(maxAge: TimeInterval?, maxBytes: Int?, maxRecordingBytes: Int? = nil) {
         self.maxAge = maxAge
         self.maxBytes = maxBytes
+        self.maxRecordingBytes = maxRecordingBytes
     }
 }
 
@@ -74,6 +88,8 @@ public struct ShotStore: Sendable {
 
     private enum File {
         static let original = "original.png"
+        static let movie = "original.mp4"
+        static let trimmedMovie = "trimmed.mp4"
         static let record = "shot.json"
         static let thumbnail = "thumbnail.png"
         static let wallpaper = "wallpaper.png"
@@ -83,15 +99,22 @@ public struct ShotStore: Sendable {
     public func thumbnailURL(_ id: UUID) -> URL { folder(id).appending(path: File.thumbnail) }
 
     public func add(_ record: ShotRecord, image: CGImage) throws {
-        let folder = folder(record.id)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        do {
+        try create(record) {
             try ImageFile.png(image, scale: record.scale).write(to: originalURL(record.id), options: .atomic)
             try writeThumbnail(record, image: image, wallpaper: nil)
-            // The record goes last: a folder without one is an unfinished capture and is ignored.
-            try writeRecord(record)
+        }
+    }
+
+    /// Takes the movie from where it was recorded instead of copying it, since it can be bigger than the free memory.
+    public func add(_ record: ShotRecord, movie: URL, firstFrame: CGImage) throws {
+        try create(record) {
+            try ImageFile.thumbnail(firstFrame).write(to: thumbnailURL(record.id), options: .atomic)
+        }
+        // Moving comes last, so that whatever fails leaves the movie where it was.
+        do {
+            try FileManager.default.moveItem(at: movie, to: originalMovieURL(record.id))
         } catch {
-            try? FileManager.default.removeItem(at: folder)
+            try? delete(record.id)
             throw error
         }
     }
@@ -109,6 +132,24 @@ public struct ShotStore: Sendable {
             throw ImageFileError.encodingFailed
         }
         return output
+    }
+
+    /// Everything that was recorded, whatever was trimmed later.
+    public func originalMovieURL(_ id: UUID) -> URL { folder(id).appending(path: File.movie) }
+
+    /// The finished movie, exactly as it is copied, saved or dragged out.
+    public func movieURL(_ record: ShotRecord) -> URL {
+        record.trim == nil ? originalMovieURL(record.id) : trimmedMovieURL(record.id)
+    }
+
+    /// Keeps the trimmed movie next to the original, which stays as it was recorded.
+    /// Without a trim in the record, the original becomes the finished movie again.
+    public func saveTrim(_ record: ShotRecord, movie: URL?, firstFrame: CGImage) throws {
+        let trimmed = trimmedMovieURL(record.id)
+        try? FileManager.default.removeItem(at: trimmed)
+        if let movie { try FileManager.default.moveItem(at: movie, to: trimmed) }
+        try ImageFile.thumbnail(firstFrame).write(to: thumbnailURL(record.id), options: .atomic)
+        try writeRecord(record)
     }
 
     public func record(_ id: UUID) throws -> ShotRecord {
@@ -157,6 +198,7 @@ public struct ShotStore: Sendable {
     public func delete(_ id: UUID) throws { try FileManager.default.removeItem(at: folder(id)) }
 
     /// Removes captures that are too old, then the oldest ones until the rest fits. Favourites stay.
+    /// Recordings and screenshots fill separate limits.
     @discardableResult
     public func prune(_ policy: RetentionPolicy, now: Date = .now) -> [UUID] {
         var removed: [UUID] = []
@@ -168,9 +210,17 @@ public struct ShotStore: Sendable {
                 kept.append(record)
             }
         }
-        guard let maxBytes = policy.maxBytes else { return removed }
-        var total = kept.reduce(0) { $0 + byteCount($1.id) }
-        for record in kept.reversed() where total > maxBytes && !record.isFavorite {
+        removed += shrink(kept.filter { !$0.isRecording }, to: policy.maxBytes)
+        removed += shrink(kept.filter(\.isRecording), to: policy.maxRecordingBytes)
+        return removed
+    }
+
+    /// Deletes from the end of a list that starts with the newest.
+    private func shrink(_ records: [ShotRecord], to maxBytes: Int?) -> [UUID] {
+        guard let maxBytes else { return [] }
+        var removed: [UUID] = []
+        var total = totalBytes(of: records)
+        for record in records.reversed() where total > maxBytes && !record.isFavorite {
             let size = byteCount(record.id)
             guard (try? delete(record.id)) != nil else { continue }
             total -= size
@@ -179,17 +229,28 @@ public struct ShotStore: Sendable {
         return removed
     }
 
-    public func totalBytes() -> Int {
-        folders().reduce(0) { total, url in
-            UUID(uuidString: url.lastPathComponent).map { total + byteCount($0) } ?? total
-        }
-    }
+    public func totalBytes(of records: [ShotRecord]) -> Int { records.reduce(0) { $0 + byteCount($1.id) } }
 
     // MARK: - Files
 
     private func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
 
     private func wallpaperURL(_ id: UUID) -> URL { folder(id).appending(path: File.wallpaper) }
+
+    private func trimmedMovieURL(_ id: UUID) -> URL { folder(id).appending(path: File.trimmedMovie) }
+
+    private func create(_ record: ShotRecord, writeFiles: () throws -> Void) throws {
+        let folder = folder(record.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        do {
+            try writeFiles()
+            // The record goes last: a folder without one is an unfinished capture and is ignored.
+            try writeRecord(record)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
 
     private func folders() -> [URL] {
         (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []

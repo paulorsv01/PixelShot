@@ -70,7 +70,7 @@ import Testing
         let store = ShotStore(root: folder.url)
         let shots = (0 ..< 3).map { record(age: Double($0) * day) }
         for shot in shots { try store.add(shot, image: secretImage()) }
-        let budget = store.totalBytes() * 2 / 3
+        let budget = store.totalBytes(of: shots) * 2 / 3
         #expect(store.prune(RetentionPolicy(maxAge: nil, maxBytes: budget), now: now) == [shots[2].id])
     }
 
@@ -108,5 +108,79 @@ import Testing
         record.document.backdrop.fill = .none
         try store.saveEdits(record)
         #expect(store.wallpaper(record.id) == nil)
+    }
+
+    // MARK: - Recordings
+
+    private func recording(age: TimeInterval = 0, favorite: Bool = false) -> ShotRecord {
+        ShotRecord(
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000 - age), kind: .recording, appName: "Safari",
+            isFavorite: favorite, pixelWidth: 80, pixelHeight: 60, scale: 1, duration: 12.5
+        )
+    }
+
+    /// The store never looks inside, so any bytes will do.
+    private func movie(in folder: URL, bytes: Int = 200_000) throws -> URL {
+        let url = folder.appending(path: "\(UUID().uuidString).mp4")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: bytes).write(to: url)
+        return url
+    }
+
+    @Test func aRecordingIsMovedIntoTheHistory() throws {
+        let folder = TemporaryFolder()
+        let store = ShotStore(root: folder.url.appending(path: "History"))
+        let source = try movie(in: folder.url)
+        let shot = recording()
+        try store.add(shot, movie: source, firstFrame: secretImage())
+        #expect(store.records() == [shot])
+        #expect(try Data(contentsOf: store.movieURL(shot)).count == 200_000)
+        #expect(!FileManager.default.fileExists(atPath: source.path(percentEncoded: false)))
+        #expect(try ImageFile.read(store.thumbnailURL(shot.id)).width == 80)
+    }
+
+    @Test func aRecordingThatCannotBeStoredStaysWhereItWas() throws {
+        let folder = TemporaryFolder()
+        let store = ShotStore(root: folder.url.appending(path: "History"))
+        let source = try movie(in: folder.url)
+        let shot = recording()
+        try store.add(shot, movie: source, firstFrame: secretImage())
+        let second = try movie(in: folder.url)
+        #expect(throws: (any Error).self) { try store.add(shot, movie: second, firstFrame: secretImage()) }
+        #expect(FileManager.default.fileExists(atPath: second.path(percentEncoded: false)))
+    }
+
+    @Test func recordingsNeverPushScreenshotsOut() throws {
+        let folder = TemporaryFolder()
+        let store = ShotStore(root: folder.url.appending(path: "History"))
+        let screenshot = record(age: 20 * day)
+        try store.add(screenshot, image: secretImage())
+        let recordings = try (0 ..< 3).map { index in
+            let shot = recording(age: Double(index) * day)
+            try store.add(shot, movie: movie(in: folder.url), firstFrame: secretImage())
+            return shot
+        }
+        let policy = RetentionPolicy(maxAge: nil, maxBytes: 100_000, maxRecordingBytes: 500_000)
+        #expect(store.prune(policy, now: now) == [recordings[2].id])
+        #expect(store.records().map(\.id) == [recordings[0].id, recordings[1].id, screenshot.id])
+    }
+
+    @Test func trimmingKeepsTheOriginalAndCanBeUndone() throws {
+        let folder = TemporaryFolder()
+        let store = ShotStore(root: folder.url.appending(path: "History"))
+        var shot = recording()
+        try store.add(shot, movie: movie(in: folder.url), firstFrame: secretImage())
+
+        shot.trim = 2 ... 5
+        try store.saveTrim(shot, movie: movie(in: folder.url, bytes: 500), firstFrame: secretImage())
+        let saved = try store.record(shot.id)
+        #expect(saved.playedDuration == 3)
+        #expect(try Data(contentsOf: store.movieURL(saved)).count == 500)
+        #expect(try Data(contentsOf: store.originalMovieURL(shot.id)).count == 200_000)
+
+        shot.trim = nil
+        try store.saveTrim(shot, movie: nil, firstFrame: secretImage())
+        #expect(try Data(contentsOf: store.movieURL(store.record(shot.id))).count == 200_000)
+        #expect(store.totalBytes(of: [shot]) < 250_000)
     }
 }

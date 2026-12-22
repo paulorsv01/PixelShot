@@ -66,7 +66,7 @@ enum Console {
     static func write(_ data: Data, to path: String) throws {
         if path == "-" {
             guard isatty(STDOUT_FILENO) == 0 else {
-                throw Failure("Not printing an image to the terminal. Pass a file with --output, or pipe the result.")
+                throw Failure("Not printing a file to the terminal. Pass a file with --output, or pipe the result.")
             }
             try FileHandle.standardOutput.write(contentsOf: data)
         } else {
