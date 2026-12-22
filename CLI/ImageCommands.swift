@@ -97,7 +97,8 @@ struct ImageCommand: ParsableCommand {
             abstract: "Draw annotations on an image.",
             discussion: """
             Example:
-              echo '[{"type": "arrow", "to": [80, 40], "label": "Cut off"}]' |
+              echo '[{"id": "save", "type": "rectangle", "rect": [60, 20, 90, 30]},
+                     {"type": "arrow", "to": "save", "label": "Cut off"}]' |
                 pixelshot image annotate --input shot.png --annotations - --output out.png
 
             Annotations are a JSON list. Each one has a "type" and its fields:

@@ -8,7 +8,8 @@ struct ShowCommand: AsyncParsableCommand {
         abstract: "Open a picture in the editor with annotations on it, for a person to see.",
         discussion: """
         Examples:
-          echo '[{"type": "arrow", "to": [212, 330], "label": "Says nothing"}]' |
+          echo '[{"id": "save", "type": "rectangle", "rect": [60, 20, 90, 30]},
+                 {"type": "arrow", "to": "save", "label": "Cut off"}]' |
             pixelshot show --input shot.png --annotations -
           pixelshot show --capture 5C2F… --annotations more.json --output seen.png
           pixelshot show --input shot.png --wait --json

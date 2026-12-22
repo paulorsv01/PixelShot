@@ -69,10 +69,20 @@ Annotations say *where*; use them whenever the answer is about something the use
 Steps:
 
 1. **Look at the picture** and list what you want to say, most important first. Five notes are read, fifteen are not.
-2. **Find the coordinates** with `image measure --around`. A guess from a scaled preview lands beside its target.
-3. **Write each point as an arrow with a `label` and no `from`.** It looks for a calm place by itself. To name an
-   area, give a `rectangle` an `id` and point the arrow at it. Say what is wrong and what would fix it, in one
-   sentence and in the user's language. Keep one colour per meaning, such as red for problems and green for what works.
+2. **Find what each one is about** with `image measure --around`. A guess from a scaled preview lands beside its target.
+3. **Frame it and point at the frame:** a `rectangle` with an `id`, a few pixels bigger than what it holds, and an arrow
+   with a `label` and that `id` in `to`. The arrow stops at the frame instead of covering the words inside, and without
+   a `from` its note looks for a calm place by itself. Point at a coordinate only when there is nothing to frame.
+
+   ```json
+   [
+     {"id": "list", "type": "rectangle", "rect": [448, 822, 716, 130], "lineWidth": 2, "color": "red"},
+     {"type": "arrow", "to": "list", "label": "Repeats the sidebar. Remove it.", "color": "red"}
+   ]
+   ```
+
+   Say what is wrong and what would fix it, in one sentence and in the user's language. Keep one colour per meaning,
+   such as red for problems and green for what works.
 4. **Look at the copy before you talk about it.** Fix what covers something important, and whatever a `Warning:`
    names, by sending that annotation again with the same `id`. Done when every note reads on its own and points at
    the right thing.
