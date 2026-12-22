@@ -341,7 +341,7 @@
 				SDKROOT = macosx;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PixelShot.app/Contents/MacOS/PixelShot";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PixelShot Debug.app/Contents/MacOS/PixelShot Debug";
 			};
 			name = Debug;
 		};
@@ -547,7 +547,7 @@
 		F98470C1536C550BF7361DA2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconDebug;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/PixelShot.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -563,6 +563,8 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(PRODUCT_BUNDLE_IDENTIFIER_BASE).debug";
+				PRODUCT_MODULE_NAME = PixelShot;
+				PRODUCT_NAME = "$(TARGET_NAME) Debug";
 				SDKROOT = macosx;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;

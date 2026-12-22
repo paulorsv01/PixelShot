@@ -70,21 +70,30 @@ private struct MenuContent: View {
 }
 
 private extension NSImage {
-    /// With a dot when there is something new, since the menu may stay closed for weeks.
+    /// With a dot when there is something new, since the menu may stay closed for weeks. A debug build is purple, like
+    /// its icon, because it often runs next to the released one.
     static func menuBarIcon(hasNews: Bool) -> NSImage {
-        guard let icon = NSImage(named: "MenuBarIcon"), hasNews else { return NSImage(named: "MenuBarIcon") ?? NSImage() }
+        guard let icon = NSImage(named: "MenuBarIcon") else { return NSImage() }
         let image = NSImage(size: icon.size, flipped: false) { bounds in
             icon.draw(in: bounds)
-            let dot = NSRect(x: bounds.maxX - 6, y: bounds.maxY - 6, width: 6, height: 6)
-            NSColor.clear.setFill()
-            NSGraphicsContext.current?.compositingOperation = .copy
-            NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
-            NSGraphicsContext.current?.compositingOperation = .sourceOver
-            NSColor.black.setFill()
-            NSBezierPath(ovalIn: dot).fill()
+            if hasNews {
+                let dot = NSRect(x: bounds.maxX - 6, y: bounds.maxY - 6, width: 6, height: 6)
+                NSColor.clear.setFill()
+                NSGraphicsContext.current?.compositingOperation = .copy
+                NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
+                NSColor.black.setFill()
+                NSBezierPath(ovalIn: dot).fill()
+            }
+            #if DEBUG
+            NSColor.systemPurple.set()
+            bounds.fill(using: .sourceIn)
+            #endif
             return true
         }
+        #if !DEBUG
         image.isTemplate = true
+        #endif
         return image
     }
 }
