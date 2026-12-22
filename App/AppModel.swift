@@ -10,6 +10,8 @@ final class AppModel {
     let hotKeys = HotKeyCenter()
     let updater = Updater()
     private(set) var history: HistoryController!
+    private var introduction: Introduction?
+    private let screenAccess: ScreenAccessGuide
 
     private let capturer: any ScreenCapturing
     private let exporter: ShotExporter
@@ -34,6 +36,7 @@ final class AppModel {
     ) {
         self.preferences = preferences
         self.capturer = capturer
+        screenAccess = ScreenAccessGuide { capturer.isAuthorized }
         library = ShotLibrary(store: store)
         exporter = ShotExporter(preferences: preferences)
         stage = StageController(preferences: preferences)
@@ -57,14 +60,14 @@ final class AppModel {
 
     func start() {
         exporter.removeDragFiles()
-        updater?.start()
         hotKeys.onAction = { [weak self] in self?.perform($0) }
         hotKeys.register(preferences.shortcuts)
         Task {
             await library.load()
             await library.prune(preferences.retention)
         }
-        if !capturer.isAuthorized { capturer.requestAccess() }
+        // The introduction asks for everything in its own time, whether to look for updates included.
+        if preferences.introductionStep == nil { updater?.start() } else { showIntroduction() }
         let server = CaptureServer(url: CaptureRequest.socketURL(bundleIdentifier: Self.bundleIdentifier)) { [unowned self] in
             await respond(to: $0)
         }
@@ -73,6 +76,34 @@ final class AppModel {
     }
 
     func stop() { server?.stop() }
+
+    /// Opening the app again while it runs brings up what was left open, or the history.
+    func reopen() { preferences.introductionStep == nil ? history.toggle() : showIntroduction() }
+
+    // MARK: - Introduction
+
+    private static let introductionID = UUID()
+
+    func showIntroduction() {
+        guard !windows.focus(Self.introductionID) else { return }
+        let introduction = Introduction(preferences: preferences, updater: updater, system: .init(
+            canSeeScreen: { [capturer] in capturer.isAuthorized },
+            askToSeeScreen: { [screenAccess] in screenAccess.show(from: NSApp.keyWindow?.frame) },
+            stopAsking: { [screenAccess] in screenAccess.close() },
+            use: { [hotKeys] in hotKeys.register($0) },
+            perform: { [unowned self] in perform($0) }
+        ))
+        introduction.onFinish = { [unowned self] in windows.finish(Self.introductionID) }
+        self.introduction = introduction
+        windows.open(.init(
+            id: Self.introductionID, title: String(localized: "Welcome to PixelShot"), isImmersive: true,
+            size: IntroductionView.size, view: AnyView(IntroductionView(introduction: introduction)),
+            didClose: { [unowned self] in
+                introduction.end()
+                self.introduction = nil
+            }
+        ))
+    }
 
     var isRecording: Bool { recorder.isRunning }
 
@@ -104,7 +135,9 @@ final class AppModel {
         case .record: capture(.area, medium: .video)
         case .measure: capture(.measure)
         case .captureScreen: captureScreen()
-        case .history: history.toggle()
+        case .history:
+            history.toggle()
+            introduction?.complete(.history)
         }
     }
 
@@ -124,6 +157,7 @@ final class AppModel {
     func capture(_ mode: StageModel.Mode, medium: StageModel.Medium = .photo) {
         freeze { displays in
             let outcome = await self.stage.run(displays, mode: mode, medium: medium)
+            if self.stage.hasMeasured { self.introduction?.complete(.measure) }
             let isDelayed = self.preferences.delay > 0
             _ = try await self.handle(self.afterDelay(outcome), showsPointer: isDelayed && self.preferences.showsPointer)
         }
@@ -231,6 +265,7 @@ final class AppModel {
         if isPrivate || preferences.copiesAutomatically { try exporter.copy(finished, scale: record.scale) }
         guard !isPrivate else { return nil }
         try await library.add(record, image: image)
+        introduction?.complete(.capture)
         if preferences.savesAutomatically { try exporter.save(finished, of: record) }
         await showInCorner(record, of: display)
         return record.id
@@ -313,7 +348,7 @@ final class AppModel {
         switch alert.runModal() {
         case .alertThirdButtonReturn: return true
         case .alertFirstButtonReturn:
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+            SystemSettings.microphone.open()
         default: break
         }
         return false
@@ -544,11 +579,10 @@ final class AppModel {
         NSApp.activate()
         let alert = NSAlert()
         alert.messageText = String(localized: "PixelShot needs to see the screen")
-        alert.informativeText = String(localized: "Turn on PixelShot in Screen & System Audio Recording, then open the app again. Nothing leaves this Mac.")
+        alert.informativeText = String(localized: "Add it to the apps that can in System Settings, then open it again. Nothing leaves this Mac.")
         alert.addButton(withTitle: String(localized: "Open System Settings"))
         alert.addButton(withTitle: String(localized: "Not Now"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        capturer.requestAccess()
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        screenAccess.show(from: nil)
     }
 }

@@ -1,18 +1,21 @@
 import AppKit
 import SwiftUI
 
-/// Windows that work on one capture each, such as the editor. A capture is open in one of them at most.
+/// The windows of the app: the ones that work on one capture each, such as the editor, and the introduction. A capture
+/// is open in one of them at most.
 final class CaptureWindows: NSObject, NSWindowDelegate {
     struct Content {
         let id: UUID
         let title: String
+        /// Without a title bar, and dark in every appearance.
+        var isImmersive = false
         let size: CGSize
         let view: AnyView
         /// Whether closing the window would lose something.
-        let hasChanges: () -> Bool
-        let warning: String
+        var hasChanges: () -> Bool = { false }
+        var warning = ""
         /// Stores the changes. Returns whether it worked.
-        let commit: () async -> Bool
+        var commit: () async -> Bool = { true }
         var didClose: () -> Void = {}
     }
 
@@ -36,6 +39,16 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
         let window = NSWindow(contentViewController: host)
         window.styleMask.insert(.fullSizeContentView)
         window.title = content.title
+        if content.isImmersive {
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isMovableByWindowBackground = true
+            window.appearance = NSAppearance(named: .darkAqua)
+            for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                window.standardWindowButton(button)?.isHidden = true
+            }
+            host.safeAreaRegions = []
+        }
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed

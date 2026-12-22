@@ -6,6 +6,8 @@ final class StageController {
     private let preferences: Preferences
     private var panels: [StagePanel] = []
     private(set) var model: StageModel?
+    /// Whether something was measured the last time.
+    private(set) var hasMeasured = false
 
     init(preferences: Preferences) {
         self.preferences = preferences
@@ -42,6 +44,7 @@ final class StageController {
             Task { @MainActor in self.cancel() }
         }
         preparation.cancel()
+        hasMeasured = model.layers.values.contains { !$0.isEmpty }
         close()
         return outcome
     }

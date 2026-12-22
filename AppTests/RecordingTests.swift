@@ -60,9 +60,8 @@ import Testing
 }
 
 @MainActor struct PreferencesTests {
-    @Test func `No two actions start with the same shortcut`() {
-        let shortcuts = GlobalAction.allCases.compactMap(\.defaultShortcut)
-        #expect(Set(shortcuts).count == GlobalAction.allCases.count)
+    @Test(arguments: [ShortcutSet.macOS, .separate]) func `No two actions start with the same shortcut`(set: ShortcutSet) {
+        #expect(Set(set.shortcuts.values).count == GlobalAction.allCases.count)
     }
 
     @Test func `Recording choices survive a restart`() {

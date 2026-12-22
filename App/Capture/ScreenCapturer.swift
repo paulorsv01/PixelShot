@@ -7,8 +7,6 @@ import VideoToolbox
 final class ScreenCapturer: ScreenCapturing {
     var isAuthorized: Bool { CGPreflightScreenCaptureAccess() }
 
-    func requestAccess() { CGRequestScreenCaptureAccess() }
-
     func freeze(excluding excluded: [CGWindowID], showsPointer: Bool) async throws -> [FrozenDisplay] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let hidden = content.windows.filter { excluded.contains($0.windowID) }

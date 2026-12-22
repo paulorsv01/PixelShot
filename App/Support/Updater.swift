@@ -23,6 +23,7 @@ final class Updater: NSObject {
     }
 
     func start() {
+        guard controller == nil else { return }
         let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
         self.controller = controller
         checksAutomatically = controller.updater.automaticallyChecksForUpdates

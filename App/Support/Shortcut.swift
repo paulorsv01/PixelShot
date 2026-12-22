@@ -4,15 +4,14 @@ import Carbon.HIToolbox
 enum GlobalAction: String, CaseIterable, Codable {
     case captureScreen, openStage, record, measure, history
 
-    var defaultShortcut: Shortcut {
-        // What macOS also does keeps the shortcut it has there: 3, 4 and 5. The rest sits around them.
-        let modifiers = UInt32(cmdKey | shiftKey)
-        return switch self {
-        case .captureScreen: Shortcut(keyCode: UInt32(kVK_ANSI_3), modifiers: modifiers)
-        case .openStage: Shortcut(keyCode: UInt32(kVK_ANSI_4), modifiers: modifiers)
-        case .record: Shortcut(keyCode: UInt32(kVK_ANSI_5), modifiers: modifiers)
-        case .measure: Shortcut(keyCode: UInt32(kVK_ANSI_2), modifiers: modifiers)
-        case .history: Shortcut(keyCode: UInt32(kVK_ANSI_6), modifiers: modifiers)
+    /// What macOS also does keeps the number it has there: 3, 4 and 5. The rest sits around them.
+    fileprivate var keyCode: Int {
+        switch self {
+        case .measure: kVK_ANSI_2
+        case .captureScreen: kVK_ANSI_3
+        case .openStage: kVK_ANSI_4
+        case .record: kVK_ANSI_5
+        case .history: kVK_ANSI_6
         }
     }
 
@@ -23,6 +22,27 @@ enum GlobalAction: String, CaseIterable, Codable {
         case .record: "Record"
         case .measure: "Measure"
         case .history: "History"
+        }
+    }
+}
+
+/// The shortcuts someone can start with. The app takes none before one of these is chosen.
+enum ShortcutSet: CaseIterable {
+    /// The ones of macOS, which has to let go of them.
+    case macOS
+    /// The same numbers with other modifiers, next to the ones of macOS.
+    case separate
+    case none
+
+    var shortcuts: [GlobalAction: Shortcut] {
+        let modifiers = switch self {
+        case .macOS: cmdKey | shiftKey
+        case .separate: controlKey | shiftKey
+        case .none: 0
+        }
+        guard modifiers != 0 else { return [:] }
+        return GlobalAction.allCases.reduce(into: [:]) {
+            $0[$1] = Shortcut(keyCode: UInt32($1.keyCode), modifiers: UInt32(modifiers))
         }
     }
 }
@@ -94,7 +114,7 @@ struct Shortcut: Codable, Hashable {
 
     static func keyName(_ keyCode: UInt32) -> String {
         let named: [Int: String] = [
-            kVK_Return: "↩", kVK_Space: "Space", kVK_Tab: "⇥", kVK_Delete: "⌫", kVK_Escape: "⎋",
+            kVK_Return: "↩", kVK_Space: String(localized: "Space"), kVK_Tab: "⇥", kVK_Delete: "⌫", kVK_Escape: "⎋",
             kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
             kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
             kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",

@@ -27,7 +27,6 @@ struct FrozenWindow: Identifiable, Hashable {
 /// The part of the system that sees the screen. Tests replace it with synthetic images.
 protocol ScreenCapturing: AnyObject {
     var isAuthorized: Bool { get }
-    func requestAccess()
     /// Captures every display at once, leaving out the given windows of this app.
     func freeze(excluding windows: [CGWindowID], showsPointer: Bool) async throws -> [FrozenDisplay]
     /// Captures a window on its own, without whatever covers it.

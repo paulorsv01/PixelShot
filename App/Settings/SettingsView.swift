@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -7,7 +6,7 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettings(preferences: model.preferences, updater: model.updater) }
+            Tab("General", systemImage: "gearshape") { GeneralSettings(model: model) }
             Tab("Recording", systemImage: "video") { RecordingSettings(preferences: model.preferences) }
             Tab("Thumbnail", systemImage: "rectangle.inset.bottomleft.filled") { ThumbnailSettings(preferences: model.preferences) }
             Tab("History", systemImage: "clock") { HistorySettings(model: model) }
@@ -20,12 +19,11 @@ struct SettingsView: View {
 }
 
 private struct GeneralSettings: View {
-    @Bindable var preferences: Preferences
-    let updater: Updater?
-    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    let model: AppModel
     @State private var isChoosingFolder = false
 
     var body: some View {
+        @Bindable var preferences = model.preferences
         Form {
             LabeledContent("Save to") {
                 HStack {
@@ -41,21 +39,16 @@ private struct GeneralSettings: View {
                 Text("Show pointer in screenshots")
                 Text("When capturing the screen or using the timer.")
             }
-            Toggle("Open at login", isOn: $opensAtLogin)
-            if let updater { UpdateSettings(updater: updater) }
+            LoginToggle()
+            LabeledContent("Permission, shortcuts and a first try") {
+                Button("Show Introduction") { model.showIntroduction() }
+            }
+            if let updater = model.updater { UpdateSettings(updater: updater) }
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             if case let .success(folder) = result { preferences.exportFolder = folder }
-        }
-        .onChange(of: opensAtLogin) { _, isOn in
-            do {
-                try isOn ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
-            } catch {
-                opensAtLogin = SMAppService.mainApp.status == .enabled
-                NSApp.presentError(error)
-            }
         }
     }
 }
@@ -184,9 +177,7 @@ private struct ShortcutSettings: View {
                 }
             }
             LabeledContent("macOS shortcuts") {
-                Button("Open Keyboard Settings") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts")!)
-                }
+                Button("Open Keyboard Settings") { SystemSettings.keyboardShortcuts.open() }
             }
         }
         .formStyle(.grouped)

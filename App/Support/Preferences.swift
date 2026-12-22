@@ -35,7 +35,10 @@ final class Preferences {
     var recordingGigabytes: Int { didSet { defaults.set(recordingGigabytes, forKey: Key.recordingGigabytes) } }
     /// Bundle identifiers of apps whose windows commands may capture without asking.
     var unattendedApps: [String] { didSet { defaults.set(unattendedApps, forKey: Key.unattendedApps) } }
+    /// Empty until the user chooses some, because they could take over the ones of macOS or of another app.
     var shortcuts: [GlobalAction: Shortcut] { didSet { saveShortcuts() } }
+    /// Where the introduction goes on when the app opens again. Nil once it is over.
+    var introductionStep: Int? { didSet { defaults.set(introductionStep ?? -1, forKey: Key.introductionStep) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -62,12 +65,12 @@ final class Preferences {
         historyGigabytes = defaults.integer(forKey: Key.historyGigabytes)
         recordingGigabytes = defaults.integer(forKey: Key.recordingGigabytes)
         unattendedApps = defaults.stringArray(forKey: Key.unattendedApps) ?? []
-        let saved = defaults.data(forKey: Key.shortcuts)
-            .flatMap { try? JSONDecoder().decode([String: Shortcut?].self, from: $0) } ?? [:]
-        shortcuts = GlobalAction.allCases.reduce(into: [:]) { result, action in
-            // A stored null means the user removed the shortcut; a missing key means it was never changed.
-            result[action] = saved[action.rawValue] ?? action.defaultShortcut
+        let saved = defaults.data(forKey: Key.shortcuts).flatMap { try? JSONDecoder().decode([String: Shortcut?].self, from: $0) }
+        shortcuts = (saved ?? [:]).reduce(into: [:]) { result, entry in
+            if let action = GlobalAction(rawValue: entry.key), let shortcut = entry.value { result[action] = shortcut }
         }
+        let step = defaults.integer(forKey: Key.introductionStep)
+        introductionStep = step < 0 ? nil : step
     }
 
     var retention: RetentionPolicy {
@@ -79,7 +82,7 @@ final class Preferences {
     }
 
     private func saveShortcuts() {
-        let all = GlobalAction.allCases.reduce(into: [String: Shortcut?]()) { $0[$1.rawValue] = .some(shortcuts[$1]) }
+        let all = Dictionary(uniqueKeysWithValues: shortcuts.map { ($0.key.rawValue, $0.value) })
         defaults.set(try? JSONEncoder().encode(all), forKey: Key.shortcuts)
     }
 
@@ -98,5 +101,6 @@ final class Preferences {
         static let recordingGigabytes = "recordingGigabytes"
         static let unattendedApps = "unattendedApps"
         static let shortcuts = "shortcuts"
+        static let introductionStep = "introductionStep"
     }
 }
