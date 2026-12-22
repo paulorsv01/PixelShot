@@ -63,6 +63,21 @@ struct ScrollStitcherTests {
         #expect(stitcher.add(frame(page, at: 150)) == .appended(rows: 50))
     }
 
+    /// The pointer highlights what it passes over and a caret blinks. Neither means that the page moved.
+    @Test func changesInPlaceAreNotTakenForAJump() throws {
+        let page = page(height: 600)
+        func highlighted(_ y: Int, at top: Int) -> CGImage {
+            let canvas = Canvas(width: page.width, height: page.height)
+            canvas.context.draw(page.makeImage(colorSpace: nil)!, in: CGRect(x: 0, y: 0, width: page.width, height: page.height))
+            canvas.fill(PixelRect(x: 0, y: y, width: 6, height: 20), .blue)
+            return frame(canvas.buffer, at: top)
+        }
+        var stitcher = try #require(ScrollStitcher(frame(page, at: 0)))
+        #expect(stitcher.add(highlighted(60, at: 0)) == .unchanged)
+        #expect(stitcher.add(highlighted(120, at: 0)) == .unchanged)
+        #expect(stitcher.add(highlighted(120, at: 50)) == .appended(rows: 50))
+    }
+
     /// Inside a plain block every row is the same, so only its edges tell how far it moved.
     @Test func joinsPagesMadeOfPlainBlocks() throws {
         let canvas = Canvas(width: 120, height: 600)

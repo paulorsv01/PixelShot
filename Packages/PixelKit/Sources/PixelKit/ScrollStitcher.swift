@@ -128,9 +128,13 @@ public struct ScrollStitcher: Sendable {
             guard let edge = after[row], let matches = positions[edge], matches.count <= 8 else { continue }
             for match in matches { votes[match - row, default: 0] += 1 }
         }
+        // Almost everything where it was means that only a part changed in place, such as a row under the pointer.
+        let stayed = after.indices.count { after[$0] != nil && before[$0] == after[$0] }
+        let changed = moved.count { after[$0] != nil }
+        let inPlace = stayed >= changed * 3
         let ranking = votes.sorted { $0.value > $1.value }
-        guard let best = ranking.first, best.value >= 8 else { return .missing }
-        if ranking.count > 1, ranking[1].value * 5 >= best.value * 3 { return .ambiguous }
+        guard let best = ranking.first, best.value >= 8 else { return inPlace ? .none : .missing }
+        if ranking.count > 1, ranking[1].value * 5 >= best.value * 3 { return inPlace ? .none : .ambiguous }
         return .by(best.key)
     }
 
