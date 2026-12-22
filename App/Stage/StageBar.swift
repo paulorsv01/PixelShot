@@ -36,7 +36,8 @@ struct StageBar: View {
         GlassEffectContainer(spacing: Space.s) {
             HStack(spacing: Space.s) {
                 HStack(spacing: 2) {
-                    mode("Capture", symbol: "viewfinder", key: "Drag or click", .capture)
+                    mode("Area", symbol: "rectangle.dashed", key: "Drag to select", .area)
+                    mode("Window", symbol: "macwindow", key: "Space", .window)
                     StageBarButton(title: "Screen", symbol: "display", help: "Return") { model.captureDisplay() }
                     mode("Scrolling", symbol: "arrow.up.and.down.text.horizontal", key: "S", .scroll)
                     mode("Measure", symbol: "ruler", key: "M", .measure)
@@ -52,7 +53,7 @@ struct StageBar: View {
                     Button("Close", systemImage: "xmark") { model.press(.escape) }
                         .labelStyle(.iconOnly)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary.opacity(0.7))
                         .buttonStyle(.plain)
                         .frame(width: 34, height: 34)
                         .contentShape(.rect)
@@ -93,12 +94,23 @@ struct StageBar: View {
             }
         case .reference:
             if let reference = model.reference { ReferenceControls(reference: reference, model: model) }
-        case .capture, .scroll:
-            let rect = model.highlight
-            Text(verbatim: "\(rect?.width ?? 0) × \(rect?.height ?? 0)")
-                .font(.readout)
-                .foregroundStyle(rect == nil ? .secondary : .primary)
-                .frame(minWidth: 104)
+        case .area, .window, .scroll:
+            Group {
+                if let rect = model.highlight {
+                    Text(verbatim: "\(rect.width) × \(rect.height)").font(.readout)
+                } else {
+                    Text(hint).font(.itemDetail).foregroundStyle(.primary.opacity(0.7))
+                }
+            }
+            .frame(minWidth: 128)
+        }
+    }
+
+    private var hint: LocalizedStringKey {
+        switch model.mode {
+        case .window: "Click a window"
+        case .scroll: "Drag over what scrolls"
+        default: "Drag to select"
         }
     }
 
@@ -159,16 +171,13 @@ private struct StageBarButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: Space.xs) {
-                Image(systemName: symbol).font(.title2.weight(.medium)).frame(height: 22)
-                Text(title).font(.subheadline.weight(.medium))
+                Image(systemName: symbol).font(.title3).frame(height: 20)
+                Text(title).font(.subheadline)
             }
-            .frame(minWidth: 68)
+            .frame(minWidth: 62)
             .padding(.vertical, Space.s)
-            .foregroundStyle(isSelected ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
-            .background(
-                isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(isHovered ? 0.1 : 0)),
-                in: .rect(cornerRadius: Radius.card)
-            )
+            .foregroundStyle(.primary.opacity(isSelected ? 1 : 0.8))
+            .background(.primary.opacity(isSelected ? 0.28 : isHovered ? 0.12 : 0), in: .rect(cornerRadius: Radius.card))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

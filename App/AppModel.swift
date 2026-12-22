@@ -73,7 +73,7 @@ final class AppModel {
         }
         if let model = stage.model {
             switch action {
-            case .openStage: model.select(.capture)
+            case .openStage: model.select(.area)
             case .measure: model.select(.measure)
             case .captureScreen: model.captureDisplay()
             case .history: stage.cancel()
@@ -81,7 +81,7 @@ final class AppModel {
             return
         }
         switch action {
-        case .openStage: capture(.capture)
+        case .openStage: capture(.area)
         case .measure: capture(.measure)
         case .captureScreen: captureScreen()
         case .history: history.toggle()
@@ -187,7 +187,9 @@ final class AppModel {
                 let image = try await capturer.captureWindow(window.id, scale: display.scale)
                 return try await keep(image, from: display, kind: .window, window: window).map(CaptureResponse.captured) ?? .cancelled
             }
-            let outcome = await stage.run(displays, mode: .capture, request: StageModel.Request(proposal: proposal))
+            let outcome = await stage.run(
+                displays, mode: proposal?.window == nil ? .area : .window, request: StageModel.Request(proposal: proposal)
+            )
             return try await handle(outcome).map(CaptureResponse.captured) ?? .cancelled
         } catch {
             return .failed(message: error.localizedDescription)

@@ -7,7 +7,7 @@ import PixelKit
 @Observable
 final class StageModel {
     enum Mode: Equatable {
-        case capture, measure, scroll, reference
+        case area, window, scroll, measure, reference
     }
 
     /// A picture laid over the frozen screen to compare the two, such as an exported design.
@@ -130,12 +130,14 @@ final class StageModel {
     }
 
     private var proposal: Request.Proposal? {
-        guard mode == .capture, let proposal = request?.proposal, proposal.displayID == activeID else { return nil }
+        guard mode == .area || mode == .window, let proposal = request?.proposal, proposal.displayID == activeID else {
+            return nil
+        }
         return proposal
     }
 
     var hoveredWindow: FrozenWindow? {
-        guard mode == .capture, proposal == nil, drag == nil, let pointer, let active else { return nil }
+        guard mode == .window, proposal == nil, drag == nil, let pointer, let active else { return nil }
         return active.windows.first { $0.frame.contains(pointer) }
     }
 
@@ -226,7 +228,7 @@ final class StageModel {
         guard press != nil, let active else { return }
         let isPrivate = modifiers.contains(.control)
         switch mode {
-        case .capture:
+        case .area, .window:
             if let rect = drag?.rect.intersection(active.bounds) {
                 capture(rect, isPrivate: isPrivate)
             } else if drag == nil, let window = hoveredWindow {
@@ -240,10 +242,14 @@ final class StageModel {
         }
     }
 
-    func setMovesSelection(_ moves: Bool) {
-        guard var drag else { return }
-        drag.grip = moves ? drag.end : nil
-        self.drag = drag
+    /// While dragging, Space moves the selection. Otherwise it goes from areas to windows and back.
+    func holdSpace(_ isDown: Bool) {
+        if var drag {
+            drag.grip = isDown ? drag.end : nil
+            self.drag = drag
+        } else if isDown, press == nil {
+            select(mode == .window ? .area : .window)
+        }
     }
 
     // MARK: - Keyboard and bar
@@ -254,8 +260,8 @@ final class StageModel {
         case .confirm: confirm(isPrivate: modifiers.contains(.control))
         case .delete: mode == .reference ? removeReference() : removeLastLayer()
         case let .arrow(dx, dy): nudge(dx: dx, dy: dy)
-        case .character("m"): select(mode == .measure ? .capture : .measure)
-        case .character("s"): select(mode == .scroll ? .capture : .scroll)
+        case .character("m"): select(mode == .measure ? .area : .measure)
+        case .character("s"): select(mode == .scroll ? .area : .scroll)
         case .character("r"): repeatLastArea(isPrivate: modifiers.contains(.control))
         case .character("u"): changeUnit()
         case .character("h"): addGuide(.horizontal)
@@ -303,7 +309,7 @@ final class StageModel {
 
     func removeReference() {
         reference = nil
-        if mode == .reference { select(.capture) }
+        if mode == .reference { select(.area) }
     }
 
     func select(_ mode: Mode) {
@@ -328,7 +334,7 @@ final class StageModel {
             onOutcome?(.window(active, window, layers: [], ruler: ruler, isPrivate: isPrivate))
         } else if let proposal {
             capture(proposal.rect, isPrivate: isPrivate)
-        } else if mode == .capture || mode == .measure {
+        } else if mode == .area || mode == .window || mode == .measure {
             captureDisplay(isPrivate: isPrivate)
         }
     }

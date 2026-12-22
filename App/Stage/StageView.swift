@@ -159,7 +159,7 @@ final class StageView: NSView {
         case kVK_RightArrow: model.press(.arrow(dx: step, dy: 0))
         case kVK_UpArrow: model.press(.arrow(dx: 0, dy: -step))
         case kVK_DownArrow: model.press(.arrow(dx: 0, dy: step))
-        case kVK_Space: if !event.isARepeat { model.setMovesSelection(true) }
+        case kVK_Space: if !event.isARepeat { model.holdSpace(true) }
         default:
             guard event.modifierFlags.isDisjoint(with: [.command, .option]),
                   let character = event.charactersIgnoringModifiers?.lowercased().first else { return }
@@ -190,7 +190,7 @@ final class StageView: NSView {
     }
 
     override func keyUp(with event: NSEvent) {
-        if Int(event.keyCode) == kVK_Space { model.setMovesSelection(false) }
+        if Int(event.keyCode) == kVK_Space { model.holdSpace(false) }
     }
 }
 

@@ -11,7 +11,7 @@ struct StageModelTests {
 
     private let result = Result()
 
-    private func stage(_ mode: StageModel.Mode = .capture, request: StageModel.Request? = nil) async -> StageModel {
+    private func stage(_ mode: StageModel.Mode = .area, request: StageModel.Request? = nil) async -> StageModel {
         let model = StageModel(displays: [Screens.display()], mode: mode, request: request)
         model.onOutcome = { [result] in result.outcomes.append($0) }
         await model.prepare()
@@ -44,8 +44,27 @@ struct StageModelTests {
         #expect(area?.rect == PixelRect(x: 300, y: 200, width: 100, height: 100))
     }
 
-    @Test func clickingPicksTheFrontmostWindowEvenWithAShakyHand() async throws {
+    /// Only a drag selects an area. A window under the pointer is neither offered nor taken.
+    @Test func aStrayClickCapturesNothing() async {
         let model = await stage()
+        model.pointerMoved(to: CGPoint(x: 150, y: 100), on: 1)
+        #expect(model.highlight == nil)
+        drag(model, from: (150, 100), to: (152, 101))
+        #expect(result.outcomes.isEmpty)
+    }
+
+    @Test func spaceGoesFromAreasToWindowsAndBack() async {
+        let model = await stage()
+        model.pointerMoved(to: CGPoint(x: 150, y: 100), on: 1)
+        model.holdSpace(true)
+        model.holdSpace(false)
+        #expect(model.highlight == Screens.front.frame)
+        model.holdSpace(true)
+        #expect(model.mode == .area)
+    }
+
+    @Test func clickingPicksTheFrontmostWindowEvenWithAShakyHand() async throws {
+        let model = await stage(.window)
         drag(model, from: (150, 100), to: (152, 101))
         guard case let .window(_, window, _, _, _) = result.outcomes.last else {
             Issue.record("Expected a window capture")
@@ -87,7 +106,7 @@ struct StageModelTests {
         let model = await stage()
         model.pointerDown(at: CGPoint(x: 10, y: 10), on: 1, modifiers: [])
         model.pointerDragged(to: CGPoint(x: 110, y: 60), modifiers: [])
-        model.setMovesSelection(true)
+        model.holdSpace(true)
         model.pointerDragged(to: CGPoint(x: 140, y: 80), modifiers: [])
         #expect(model.highlight == PixelRect(x: 40, y: 30, width: 100, height: 50))
         // Pushing against the edge must not shrink it either.
@@ -178,7 +197,7 @@ struct StageModelTests {
     @Test func aPastedReferenceMovesWithoutTouchingTheCapture() async throws {
         let model = await stage()
         model.select(.reference)
-        #expect(model.mode == .capture)
+        #expect(model.mode == .area)
 
         model.paste(Screens.image(width: 100, height: 50, boxes: []))
         #expect(model.reference?.frame == PixelRect(x: 150, y: 125, width: 100, height: 50))
@@ -191,7 +210,7 @@ struct StageModelTests {
 
         model.press(.delete)
         #expect(model.reference == nil)
-        #expect(model.mode == .capture)
+        #expect(model.mode == .area)
     }
 
     @Test func onlyReturnAcceptsWhatACommandAsksFor() async {
