@@ -76,9 +76,10 @@ public struct ShotRenderer: Sendable {
     }
 
     /// Expects a context whose origin is the top-left corner of the image. `background` is that image, which
-    /// decides the colour of the measurements.
+    /// decides the colour of the measurements. The words of the layer that is `writing` are left to whoever is
+    /// showing them being typed.
     public func drawLayers(
-        _ layers: [Layer], ruler: Ruler, canvas: CGRect, over background: PixelBuffer?, in context: CGContext
+        _ layers: [Layer], ruler: Ruler, canvas: CGRect, over background: PixelBuffer?, writing: Layer.ID? = nil, in context: CGContext
     ) {
         for layer in layers {
             if case let .redaction(rect) = layer.content {
@@ -88,13 +89,28 @@ public struct ShotRenderer: Sendable {
         }
         drawSpotlights(layers, canvas: canvas, in: context)
         for layer in layers {
-            draw(layer, canvas: canvas, over: background, in: context)
+            draw(layer, canvas: canvas, over: background, isWriting: layer.id == writing, in: context)
         }
-        // Labels go on top of every line, each in its own place, so no number is ever covered.
-        var taken: [CGRect] = []
+        // Words go on top of every line, each in its own place, so nothing that is written is ever covered.
+        let notes = noteFrames(of: layers, ruler: ruler, canvas: canvas)
         for layer in layers {
-            guard let label = label(for: layer, ruler: ruler) else { continue }
-            taken.append(drawLabel(label.text, center: label.center, canvas: canvas, avoiding: taken, in: context))
+            guard let frame = notes[layer.id], let label = layer.label else { continue }
+            drawNote(
+                layer.id == writing ? nil : noteBlock(label, style: layer.style, canvas: canvas),
+                in: frame, textSize: noteTextSize(for: layer.style), of: layer, in: context
+            )
+        }
+        for readout in readouts(of: layers, ruler: ruler, canvas: canvas) {
+            drawLabel(readout.text, in: readout.frame, context: context)
+        }
+    }
+
+    /// The numbers of the measurements, each in its own place.
+    func readouts(of layers: [Layer], ruler: Ruler, canvas: CGRect) -> [(text: String, frame: CGRect)] {
+        layers.reduce(into: []) { readouts, layer in
+            guard let label = label(for: layer, ruler: ruler, canvas: canvas) else { return }
+            let frame = labelFrame(label.text, center: label.center, canvas: canvas, avoiding: readouts.map(\.frame))
+            readouts.append((label.text, frame))
         }
     }
 
@@ -118,7 +134,9 @@ public struct ShotRenderer: Sendable {
         context.restoreGState()
     }
 
-    private func draw(_ layer: Layer, canvas: CGRect, over background: PixelBuffer?, in context: CGContext) {
+    private func draw(
+        _ layer: Layer, canvas: CGRect, over background: PixelBuffer?, isWriting: Bool, in context: CGContext
+    ) {
         let width = layer.style.lineWidth * scale
         context.saveGState()
         defer { context.restoreGState() }
@@ -127,30 +145,48 @@ public struct ShotRenderer: Sendable {
         context.setLineWidth(width)
         context.setStrokeColor(layer.style.color.cgColor)
         context.setFillColor(layer.style.color.cgColor)
+        let hand = layer.style.isHandDrawn ? HandDrawing(id: layer.id, width: width) : nil
 
         switch layer.content {
         case .redaction, .spotlight:
             break
         case let .line(from, to):
-            context.strokeLineSegments(between: [from, to])
+            context.addLines(between: hand?.line(from: from, to: to) ?? [from, to])
+            context.strokePath()
         case let .arrow(from, to):
-            drawArrow(from: from, to: to, width: width, in: context)
+            if let hand {
+                drawArrow(from: from, to: to, width: width, by: hand, in: context)
+            } else {
+                drawArrow(from: from, to: to, width: width, in: context)
+            }
         case let .rectangle(rect):
-            context.addPath(roundedPath(rect.standardized, radius: 4 * scale))
-            layer.style.isFilled ? context.fillPath() : context.strokePath()
+            let rect = rect.standardized
+            let isFilled = layer.style.isFilled
+            context.addPath(hand.map { isFilled ? $0.area(of: rect) : $0.outline(of: rect) } ?? roundedPath(rect, radius: 4 * scale))
+            isFilled ? context.fillPath() : context.strokePath()
         case let .ellipse(rect):
-            context.addEllipse(in: rect.standardized)
-            layer.style.isFilled ? context.fillPath() : context.strokePath()
+            let rect = rect.standardized
+            let isFilled = layer.style.isFilled
+            context.addPath(hand.map { isFilled ? $0.area(ofEllipseIn: rect) : $0.outline(ofEllipseIn: rect) }
+                ?? CGPath(ellipseIn: rect, transform: nil))
+            isFilled ? context.fillPath() : context.strokePath()
         case let .highlight(rect):
             context.setBlendMode(.multiply)
             context.setFillColor(layer.style.color.cgColor.copy(alpha: 0.45) ?? layer.style.color.cgColor)
             context.fill(rect.standardized)
         case let .freehand(points):
-            context.addPath(Self.smoothPath(points))
-            context.strokePath()
+            context.addPath(HandDrawing.pencil(through: points, width: width))
+            context.fillPath()
         case let .text(string, origin):
-            let line = textLine(string, size: textSize(for: layer.style), color: layer.style.color)
-            drawText(line, topLeft: origin, in: context)
+            let block = isWriting ? nil : textBlock(string, style: layer.style, width: layer.width)
+            if layer.style.isFilled {
+                drawNote(
+                    block, in: textFrame(string, origin: origin, style: layer.style, width: layer.width),
+                    textSize: textSize(for: layer.style), of: layer, in: context
+                )
+            } else {
+                block?.draw(at: origin, in: context)
+            }
         case let .counter(center, number):
             drawCounter(number, center: center, style: layer.style, in: context)
         case .distance, .bounds, .guide:
@@ -176,11 +212,29 @@ public struct ShotRenderer: Sendable {
         context.drawPath(using: .fillStroke)
     }
 
+    /// Two quick strokes for the head, open like the ones people draw.
+    private func drawArrow(from: CGPoint, to: CGPoint, width: CGFloat, by hand: HandDrawing, in context: CGContext) {
+        let length = hypot(to.x - from.x, to.y - from.y)
+        guard length > 0 else { return }
+        let shaft = hand.line(from: from, to: to)
+        let before = shaft[shaft.count * 4 / 5]
+        let angle = atan2(to.y - before.y, to.x - before.x)
+        let head = min(length * 0.6, width * 5.5)
+        context.addLines(between: shaft)
+        for (index, side) in [-1.0, 1.0].enumerated() {
+            let corner = angle + .pi + side * 0.52
+            context.addLines(between: hand.line(
+                from: CGPoint(x: to.x + cos(corner) * head, y: to.y + sin(corner) * head), to: to, index: index + 1
+            ))
+        }
+        context.strokePath()
+    }
+
     private func drawCounter(_ number: Int, center: CGPoint, style: Layer.Style, in context: CGContext) {
         let radius = counterRadius(for: style)
         context.fillEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-        let line = textLine("\(number)", size: radius * 1.15, color: style.color.contrasting)
-        drawText(line, center: center, in: context)
+        textLine("\(number)", size: radius * 1.15, color: style.color.contrasting, isHandDrawn: style.isHandDrawn)
+            .draw(center: center, in: context)
     }
 
     // MARK: - Measurements
@@ -252,73 +306,88 @@ public struct ShotRenderer: Sendable {
         abs(to.x - from.x) >= abs(to.y - from.y)
     }
 
-    private func label(for layer: Layer, ruler: Ruler) -> (text: String, center: CGPoint)? {
+    private func label(for layer: Layer, ruler: Ruler, canvas: CGRect) -> (text: String, center: CGPoint)? {
         switch layer.content {
         case let .bounds(rect):
             return (
-                ruler.label(width: rect.width, height: rect.height),
+                Self.readout(ruler.label(width: rect.width, height: rect.height), layer.label),
                 CGPoint(x: rect.cgRect.midX, y: rect.cgRect.maxY + 14 * scale)
             )
         case let .distance(from, to):
-            let text = ruler.label(Int(max(abs(to.x - from.x), abs(to.y - from.y)).rounded()))
+            let text = Self.readout(ruler.label(Int(max(abs(to.x - from.x), abs(to.y - from.y)).rounded())), layer.label)
             let middle = CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
             let size = labelSize(text)
             let gap = (Self.tick + 3) * scale
             return (text, Self.isHorizontal(from, to)
                 ? CGPoint(x: middle.x, y: middle.y - size.height / 2 - gap)
                 : CGPoint(x: middle.x + size.width / 2 + gap, y: middle.y))
+        case let .guide(axis, position):
+            guard let label = layer.label, !label.isEmpty else { return nil }
+            let size = labelSize(label)
+            let gap = 8 * scale
+            return (label, axis == .horizontal
+                ? CGPoint(x: canvas.minX + size.width / 2 + gap, y: CGFloat(position) - size.height / 2 - gap / 2)
+                : CGPoint(x: CGFloat(position) + size.width / 2 + gap / 2, y: canvas.minY + size.height / 2 + gap))
         default:
             return nil
         }
     }
 
+    private static func readout(_ number: String, _ label: String?) -> String {
+        [number, label].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     // MARK: - Text
+
+    /// The font of everything written on a picture.
+    func font(size: CGFloat, isHandDrawn: Bool) -> CTFont {
+        if isHandDrawn { return CTFontCreateWithName("ChalkboardSE-Bold" as CFString, size, nil) }
+        return CTFontCreateUIFontForLanguage(.emphasizedSystem, size, nil)
+            ?? CTFontCreateWithName("Helvetica-Bold" as CFString, size, nil)
+    }
 
     public func textSize(for style: Layer.Style) -> CGFloat { (10 + style.lineWidth * 3) * scale }
 
     public func counterRadius(for style: Layer.Style) -> CGFloat { (8 + style.lineWidth * 1.5) * scale }
 
-    public func textBounds(_ string: String, origin: CGPoint, style: Layer.Style) -> CGRect {
-        let size = measure(textLine(string, size: textSize(for: style), color: style.color))
-        return CGRect(origin: origin, size: size)
+    /// Around the words, with the colour behind them when the text is filled.
+    public func textFrame(_ string: String, origin: CGPoint, style: Layer.Style, width: CGFloat? = nil) -> CGRect {
+        let padding = textPadding(for: style)
+        let size = textBlock(string, style: style, width: width).size
+        return CGRect(
+            origin: origin,
+            size: CGSize(width: width ?? size.width + padding.width * 2, height: size.height + padding.height * 2)
+        )
     }
 
-    private func textLine(_ string: String, size: CGFloat, color: LayerColor) -> CTLine {
-        let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, size, nil)
-            ?? CTFontCreateWithName("Helvetica-Bold" as CFString, size, nil)
-        let attributes: [NSAttributedString.Key: Any] = [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.cgColor,
-        ]
-        return CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: attributes))
+    func textPadding(for style: Layer.Style) -> CGSize {
+        style.isFilled ? notePadding(textSize: textSize(for: style)) : .zero
     }
 
-    private func measure(_ line: CTLine) -> CGSize {
-        var ascent: CGFloat = 0
-        var descent: CGFloat = 0
-        let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-        return CGSize(width: ceil(width), height: ceil(ascent + descent))
+    private func textBlock(_ string: String, style: Layer.Style, width: CGFloat?) -> TextBlock {
+        TextBlock(
+            string, font: font(size: textSize(for: style), isHandDrawn: style.isHandDrawn),
+            color: style.isFilled ? style.color.contrasting : style.color,
+            width: width.map { $0 - textPadding(for: style).width * 2 }
+        )
     }
 
-    private func drawText(_ line: CTLine, topLeft: CGPoint, in context: CGContext) {
-        var ascent: CGFloat = 0
-        CTLineGetTypographicBounds(line, &ascent, nil, nil)
-        context.saveGState()
-        context.translateBy(x: topLeft.x, y: topLeft.y + ascent)
-        context.scaleBy(x: 1, y: -1)
-        context.textMatrix = .identity
-        context.textPosition = .zero
-        CTLineDraw(line, context)
-        context.restoreGState()
+    private func drawNote(_ block: TextBlock?, in frame: CGRect, textSize: CGFloat, of layer: Layer, in context: CGContext) {
+        context.setFillColor(layer.style.color.cgColor)
+        context.addPath(layer.style.isHandDrawn
+            ? HandDrawing(id: layer.id, width: layer.style.lineWidth * scale).area(of: frame)
+            : roundedPath(frame, radius: textSize * 0.45))
+        context.fillPath()
+        let padding = notePadding(textSize: textSize)
+        block?.draw(at: CGPoint(x: frame.minX + padding.width, y: frame.minY + padding.height), in: context)
     }
 
-    private func drawText(_ line: CTLine, center: CGPoint, in context: CGContext) {
-        let size = measure(line)
-        drawText(line, topLeft: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2), in: context)
+    private func textLine(_ string: String, size: CGFloat, color: LayerColor, isHandDrawn: Bool = false) -> TextBlock {
+        TextBlock(string, font: font(size: size, isHandDrawn: isHandDrawn), color: color)
     }
 
     private func labelSize(_ text: String) -> CGSize {
-        let size = measure(textLine(text, size: 11 * scale, color: .white))
+        let size = textLine(text, size: 11 * scale, color: .white).size
         return CGSize(width: size.width + 12 * scale, height: size.height + 4 * scale)
     }
 
@@ -332,7 +401,7 @@ public struct ShotRenderer: Sendable {
             x: fitsRight ? pointer.x + gap + size.width / 2 : pointer.x - gap - size.width / 2,
             y: fitsBelow ? pointer.y + gap + size.height / 2 : pointer.y - gap - size.height / 2
         )
-        _ = drawLabel(text, center: center, canvas: canvas, avoiding: [], in: context)
+        drawLabel(text, in: labelFrame(text, center: center, canvas: canvas, avoiding: []), context: context)
     }
 
     /// Over the top-left corner of a rectangle, or inside of it when there is no room above.
@@ -344,28 +413,24 @@ public struct ShotRenderer: Sendable {
             x: rect.minX + size.width / 2 + (fitsAbove ? 0 : gap),
             y: fitsAbove ? rect.minY - gap - size.height / 2 : rect.minY + gap + size.height / 2
         )
-        _ = drawLabel(text, center: center, canvas: canvas, avoiding: [], in: context)
+        drawLabel(text, in: labelFrame(text, center: center, canvas: canvas, avoiding: []), context: context)
     }
 
-    private func drawLabel(
-        _ text: String, center: CGPoint, canvas: CGRect, avoiding taken: [CGRect], in context: CGContext
-    ) -> CGRect {
+    private func labelFrame(_ text: String, center: CGPoint, canvas: CGRect, avoiding taken: [CGRect]) -> CGRect {
         let size = labelSize(text)
         var frame = CGRect(
             x: center.x - size.width / 2, y: center.y - size.height / 2,
             width: size.width, height: size.height
         )
         while let other = taken.first(where: { $0.intersects(frame) }) { frame.origin.y = other.maxY + 2 * scale }
-        frame.origin.x = max(canvas.minX, min(frame.minX, canvas.maxX - size.width))
-        frame.origin.y = max(canvas.minY, min(frame.minY, canvas.maxY - size.height))
+        return frame.kept(inside: canvas)
+    }
+
+    private func drawLabel(_ text: String, in frame: CGRect, context: CGContext) {
         context.setFillColor(LayerColor.black.cgColor.copy(alpha: 0.86) ?? LayerColor.black.cgColor)
-        context.addPath(roundedPath(frame, radius: size.height / 2))
+        context.addPath(roundedPath(frame, radius: frame.height / 2))
         context.fillPath()
-        drawText(
-            textLine(text, size: 11 * scale, color: .white),
-            center: CGPoint(x: frame.midX, y: frame.midY), in: context
-        )
-        return frame
+        textLine(text, size: 11 * scale, color: .white).draw(center: CGPoint(x: frame.midX, y: frame.midY), in: context)
     }
 
     // MARK: - Backdrop

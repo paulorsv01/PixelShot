@@ -31,6 +31,14 @@ import Testing
         #expect(try store.image(shot.id).width == 80)
     }
 
+    /// The style as 0.1 stored it. Failing to read it would lose the capture from the history.
+    @Test func readsTheLayersOfTheFirstVersions() throws {
+        let json = #"{"id": "6F2B1A34-0F0C-4C0E-9D5B-0D6B1D0F5A11", "content": {"guide": {"_0": "vertical", "position": 5}}, "style": {"color": "blue", "lineWidth": 6, "isFilled": false}}"#
+        let layer = try JSONDecoder().decode(Layer.self, from: Data(json.utf8))
+        #expect(layer.content == .guide(.vertical, position: 5))
+        #expect(layer.style == Layer.Style(color: .blue, lineWidth: 6))
+    }
+
     @Test func redactedPixelsNoLongerExistInAnyStoredFile() throws {
         let folder = TemporaryFolder()
         let store = ShotStore(root: folder.url)

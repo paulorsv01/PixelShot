@@ -80,12 +80,12 @@ private final class CenteringClipView: NSClipView {
     }
 }
 
-final class EditorCanvasView: NSView, NSTextFieldDelegate {
+final class EditorCanvasView: NSView {
     var onResize: (() -> Void)?
     private let session: EditorSession
     private var model: EditorModel { session.model }
     private var scale: CGFloat { model.renderer.scale }
-    private var textField: NSTextField?
+    private var writer: LayerWriter?
     private var base: (key: BaseKey, image: CGImage)?
 
     /// Everything the picture under the layers depends on.
@@ -111,13 +111,13 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
     private func refresh() {
         withObservationTracking {
             let size = layout.canvas
-            _ = (model.document, model.selectedID, model.editingID, model.tool, session.wallpaper)
+            _ = (model.document, model.selection, model.selectionArea, model.attachingID, model.editingID, model.tool, session.wallpaper)
             let frame = CGSize(width: size.width / scale, height: size.height / scale)
             if self.frame.size != frame {
                 setFrameSize(frame)
                 onResize?()
             }
-            updateTextField()
+            updateWriter()
             needsDisplay = true
             window?.invalidateCursorRects(for: self)
         } onChange: { [weak self] in
@@ -176,35 +176,54 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         context.addPath(CGPath(roundedRect: layout.content, cornerWidth: radius, cornerHeight: radius, transform: nil))
         context.clip()
         context.translateBy(x: offset.x, y: offset.y)
-        let layers = model.document.layers.filter { $0.id != model.editingID }
+        let layers = model.document.layers
         let background = layers.contains(where: \.isMeasurement) ? model.pixels : nil
-        model.renderer.drawLayers(layers, ruler: model.document.ruler, canvas: model.canvas, over: background, in: context)
+        model.renderer.drawLayers(
+            layers, ruler: model.document.ruler, canvas: model.canvas, over: background, writing: model.editingID, in: context
+        )
         context.restoreGState()
 
         context.translateBy(x: offset.x, y: offset.y)
         if isCropping { drawCrop(context) }
-        if let selected = model.selected { drawSelection(selected, context) }
+        drawSelection(context)
         context.restoreGState()
     }
 
     /// One screen point, whatever the zoom.
     private var hairline: CGFloat { scale / max(enclosingScrollView?.magnification ?? 1, 0.05) }
 
-    private func drawSelection(_ layer: Layer, _ context: CGContext) {
+    private func drawSelection(_ context: CGContext) {
         let unit = hairline
-        let frame = layer.frame(renderer: model.renderer, canvas: model.canvas)
-        if layer.handles.isEmpty {
-            context.setStrokeColor(LayerColor.yellow.cgColor)
-            context.setLineWidth(1.5 * unit)
-            context.stroke(frame.insetBy(dx: -4 * unit, dy: -4 * unit))
+        func outline(_ layer: Layer, distance: CGFloat) {
+            let frame = layer.frame(renderer: model.renderer, canvas: model.canvas).insetBy(dx: -distance * unit, dy: -distance * unit)
+            context.addPath(CGPath(roundedRect: frame, cornerWidth: 3 * unit, cornerHeight: 3 * unit, transform: nil))
+            context.strokePath()
         }
-        for handle in layer.handles {
+        context.setStrokeColor(LayerColor.yellow.cgColor)
+        context.setLineWidth(1.5 * unit)
+        let layers = model.selectedLayers
+        let handles = layers.count == 1 ? layers[0].handles(renderer: model.renderer) : []
+        // The corners or the ends already show where a shape is.
+        for layer in layers where handles.count < 2 { outline(layer, distance: 4) }
+        for handle in handles {
             let circle = CGRect(x: handle.x - 5 * unit, y: handle.y - 5 * unit, width: 10 * unit, height: 10 * unit)
+                .offsetBy(dx: handles.count == 1 ? 4 * unit : 0, dy: 0)
             context.setFillColor(LayerColor.yellow.cgColor)
             context.fillEllipse(in: circle)
             context.setStrokeColor(LayerColor.black.cgColor)
-            context.setLineWidth(1.5 * unit)
             context.strokeEllipse(in: circle)
+        }
+        if let target = model.document.layers.first(where: { $0.id == model.attachingID }) {
+            context.setStrokeColor(LayerColor.yellow.cgColor)
+            context.setLineWidth(2.5 * unit)
+            outline(target, distance: 5)
+        }
+        if let area = model.selectionArea {
+            context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: 0.12) ?? LayerColor.yellow.cgColor)
+            context.fill(area)
+            context.setStrokeColor(LayerColor.yellow.cgColor)
+            context.setLineWidth(unit)
+            context.stroke(area)
         }
     }
 
@@ -241,21 +260,71 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // The click that ends a text only does that, and the pointer is free to pick what comes next.
+        let wasWriting = model.editingID != nil
         window?.makeFirstResponder(self)
+        if wasWriting { finishWriting() }
         let point = location(event)
-        if event.clickCount == 2, let id = model.selectedID {
-            model.editText(id)
-            if model.editingID != nil { return }
-        }
-        model.begin(at: point)
+        if event.clickCount == 2, model.tool == .select { return write(at: point) }
+        model.begin(at: point, extending: event.modifierFlags.contains(.shift))
+    }
+
+    /// On a layer, its text or its note. Anywhere else, a new text.
+    private func write(at point: CGPoint) {
+        guard let layer = model.layer(at: point) else { return model.writeText(at: point) }
+        model.write(layer.id)
     }
 
     override func mouseDragged(with event: NSEvent) {
-        model.drag(to: location(event), constrained: event.modifierFlags.contains(.shift))
+        model.drag(
+            to: location(event), constrained: event.modifierFlags.contains(.shift),
+            attaching: !event.modifierFlags.contains(.command)
+        )
         autoscroll(with: event)
     }
 
     override func mouseUp(with event: NSEvent) { model.end(constrained: event.modifierFlags.contains(.shift)) }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard !isCropping, let layer = model.layer(at: location(event)) else { return nil }
+        if model.editingID != nil { finishWriting() }
+        if !model.selection.contains(layer.id) {
+            model.tool = .select
+            model.begin(at: location(event))
+            model.end()
+        }
+        let menu = NSMenu()
+        // The keys teach the shortcuts, which the canvas handles by itself.
+        func add(_ title: String, _ action: Selector, _ key: String, _ modifiers: NSEvent.ModifierFlags = .command) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            item.target = self
+            menu.addItem(item)
+        }
+        if let noteTitle {
+            add(noteTitle, #selector(writeOnSelected), "\r", [])
+            menu.addItem(.separator())
+        }
+        add(String(localized: "Duplicate"), #selector(duplicateSelected), "d")
+        add(String(localized: "Bring to Front"), #selector(bringSelectedToFront), "]")
+        add(String(localized: "Send to Back"), #selector(sendSelectedToBack), "[")
+        menu.addItem(.separator())
+        add(String(localized: "Delete"), #selector(deleteSelected), "\u{8}", [])
+        return menu
+    }
+
+    @objc private func writeOnSelected() { model.selected.map { model.write($0.id) } }
+    @objc private func duplicateSelected() { model.duplicateSelected() }
+    @objc private func bringSelectedToFront() { model.arrangeSelected(inFront: true) }
+    @objc private func sendSelectedToBack() { model.arrangeSelected(inFront: false) }
+    @objc private func deleteSelected() { model.deleteSelected() }
+
+    private var noteTitle: String? {
+        guard let selected = model.selected else { return nil }
+        if case .text = selected.content { return String(localized: "Edit Text") }
+        guard selected.takesNote else { return nil }
+        return selected.label == nil ? String(localized: "Add Note") : String(localized: "Edit Note")
+    }
 
     override func resetCursorRects() {
         addCursorRect(visibleRect, cursor: model.tool == .select ? .arrow : model.tool == .text ? .iBeam : .crosshair)
@@ -267,12 +336,13 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         let step = event.modifierFlags.contains(.shift) ? 10 : 1
         switch Int(event.keyCode) {
         case kVK_Delete, kVK_ForwardDelete: model.deleteSelected()
-        case kVK_Escape: model.selectedID == nil ? (model.tool = .select) : model.clearSelection()
+        case kVK_Escape: model.selection.isEmpty ? (model.tool = .select) : model.clearSelection()
         case kVK_LeftArrow: model.nudgeSelected(dx: -step, dy: 0)
         case kVK_RightArrow: model.nudgeSelected(dx: step, dy: 0)
         case kVK_UpArrow: model.nudgeSelected(dx: 0, dy: -step)
         case kVK_DownArrow: model.nudgeSelected(dx: 0, dy: step)
         case kVK_Return where isCropping: model.tool = .select
+        case kVK_Return: model.selected.map { model.write($0.id) }
         default:
             let key = event.charactersIgnoringModifiers?.lowercased().first
             if event.modifierFlags.isDisjoint(with: [.command, .control, .option]) {
@@ -290,6 +360,10 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         case "z": event.modifierFlags.contains(.shift) ? model.redo() : model.undo()
         case "c": session.copy()
         case "s": session.save()
+        case "a": model.selectAll()
+        case "d": model.duplicateSelected()
+        case "]": model.arrangeSelected(inFront: true)
+        case "[": model.arrangeSelected(inFront: false)
         case "=", "+": zoom(by: 1.25)
         case "-": zoom(by: 0.8)
         case "0": enclosingScrollView?.animator().magnification = 1
@@ -305,56 +379,33 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
 
     // MARK: - Text
 
-    private func updateTextField() {
-        guard let layer = model.editing, case let .text(string, origin) = layer.content else {
-            if let textField {
-                self.textField = nil
-                textField.removeFromSuperview()
-                window?.makeFirstResponder(self)
-            }
+    private func updateWriter() {
+        guard let area = model.writingArea else {
+            guard let writer else { return }
+            self.writer = nil
+            let hadKeyboard = writer.hasKeyboard
+            writer.removeFromSuperview()
+            if hadKeyboard { window?.makeFirstResponder(self) }
             return
         }
-        let field = textField ?? makeTextField(string)
-        let size = model.renderer.textSize(for: layer.style) / scale
-        field.font = .systemFont(ofSize: size, weight: .bold)
-        field.textColor = NSColor(cgColor: layer.style.color.cgColor)
-        let position = CGPoint(x: (origin.x + offset.x) / scale, y: (origin.y + offset.y) / scale)
-        let width = max(field.intrinsicContentSize.width + size, size * 4)
-        // The cell draws its text two points in from the edge of the field.
-        field.frame = CGRect(x: position.x - 2, y: position.y, width: width, height: field.intrinsicContentSize.height)
-        if textField == nil {
-            textField = field
-            addSubview(field)
-            window?.makeFirstResponder(field)
+        let origin = CGPoint(x: (area.frame.minX + offset.x) / scale, y: (area.frame.minY + offset.y) / scale)
+        if let writer { return writer.show(area, at: origin, scale: scale) }
+        let writer = LayerWriter(model.writtenText)
+        writer.onChange = { [weak self] string in
+            self?.model.updateText(string)
+            // Right away, or each new letter would be cut for a moment.
+            self?.updateWriter()
         }
+        writer.onFinish = { [weak self] in self?.finishWriting() }
+        self.writer = writer
+        addSubview(writer)
+        writer.show(area, at: origin, scale: scale)
+        writer.takeKeyboard()
     }
 
-    private func makeTextField(_ string: String) -> NSTextField {
-        let field = NSTextField(string: string)
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.usesSingleLineMode = true
-        field.cell?.isScrollable = true
-        field.delegate = self
-        field.setAccessibilityLabel(String(localized: "Text on the screenshot"))
-        return field
-    }
-
-    func controlTextDidChange(_: Notification) {
-        guard let textField else { return }
-        model.updateText(textField.stringValue)
-    }
-
-    func controlTextDidEndEditing(_: Notification) {
-        guard textField != nil else { return }
+    private func finishWriting() {
         model.endText()
-        model.tool = .select
-    }
-
-    func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard selector == #selector(cancelOperation) else { return false }
-        window?.makeFirstResponder(self)
-        return true
+        // Changing the tool would drop the selection, and what was just written is what people adjust next.
+        if model.tool != .select { model.tool = .select }
     }
 }

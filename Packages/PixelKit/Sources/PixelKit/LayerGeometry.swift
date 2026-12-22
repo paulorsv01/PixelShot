@@ -8,6 +8,12 @@ public extension Layer {
         }
     }
 
+    /// Whether people can write a note next to it. A text is one already and a measurement has its number.
+    var takesNote: Bool {
+        if case .text = content { return false }
+        return !isMeasurement
+    }
+
     /// Where the layer sits, without its line width or label.
     func frame(renderer: ShotRenderer, canvas: CGRect) -> CGRect {
         switch content {
@@ -16,7 +22,7 @@ public extension Layer {
         case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
             rect.standardized
         case let .text(string, origin):
-            renderer.textBounds(string, origin: origin, style: style)
+            renderer.textFrame(string, origin: origin, style: style, width: width)
         case let .counter(center, _):
             CGRect(origin: center, size: .zero).insetBy(
                 dx: -renderer.counterRadius(for: style), dy: -renderer.counterRadius(for: style)
@@ -84,18 +90,20 @@ public extension Layer {
         return layer
     }
 
-    /// Points the user can drag to reshape the layer.
-    var handles: [CGPoint] {
+    /// Points the user can drag to reshape the layer. The one of a text sets where its lines break.
+    func handles(renderer: ShotRenderer) -> [CGPoint] {
         switch content {
         case let .arrow(from, to), let .line(from, to), let .distance(from, to): [from, to]
         case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
             rect.corners
         case let .bounds(rect): rect.cgRect.corners
-        case .text, .counter, .freehand, .guide: []
+        case let .text(string, origin):
+            [renderer.textFrame(string, origin: origin, style: style, width: width)].map { CGPoint(x: $0.maxX, y: $0.midY) }
+        case .counter, .freehand, .guide: []
         }
     }
 
-    func movingHandle(_ index: Int, to point: CGPoint) -> Layer {
+    func movingHandle(_ index: Int, to point: CGPoint, renderer: ShotRenderer) -> Layer {
         var layer = self
         func resized(_ rect: CGRect) -> CGRect { CGRect(from: rect.corners[(index + 2) % 4], to: point) }
         switch content {
@@ -114,7 +122,9 @@ public extension Layer {
         case let .spotlight(rect): layer.content = .spotlight(resized(rect))
         case let .bounds(rect):
             layer.content = .bounds(PixelRect(resized(rect.cgRect).integral))
-        case .text, .counter, .freehand, .guide: break
+        case let .text(_, origin):
+            layer.width = max(renderer.textSize(for: style) * 3, point.x - origin.x)
+        case .counter, .freehand, .guide: break
         }
         return layer
     }

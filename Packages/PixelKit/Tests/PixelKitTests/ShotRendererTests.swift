@@ -91,4 +91,37 @@ import Testing
         #expect(calibrated.label(33) == "24 dp")
         #expect(Ruler(unit: .dp, pixels: 0, knownLength: 48) == nil)
     }
+
+    /// Notes are read one by one, so none of them can hide another or be cut by the edge of the picture.
+    @Test func notesStayInsideThePictureAndApart() {
+        let canvas = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let style = Layer.Style(lineWidth: 2)
+        let layers = [
+            Layer(content: .rectangle(CGRect(x: 2, y: 2, width: 80, height: 30)), style: style, label: "At the very top"),
+            Layer(content: .rectangle(CGRect(x: 4, y: 40, width: 80, height: 30)), style: style, label: "Right below it"),
+            Layer(content: .counter(center: CGPoint(x: 385, y: 60), number: 1), style: style, label: "At the right edge"),
+            Layer(content: .arrow(from: CGPoint(x: 390, y: 290), to: CGPoint(x: 200, y: 200)), style: style, label: "In the corner"),
+        ]
+        let frames = Array(ShotRenderer().noteFrames(of: layers, ruler: .pixels, canvas: canvas).values)
+        #expect(frames.count == 4)
+        for (index, frame) in frames.enumerated() {
+            #expect(canvas.contains(frame))
+            #expect(!frames[(index + 1)...].contains { $0.intersects(frame) })
+        }
+    }
+
+    /// Every frame drawn while a layer moves asks for its shape again. If the answer changed, the line would shake.
+    @Test func aHandDrawnLayerKeepsItsShapeWhenItMoves() throws {
+        let layer = Layer(
+            content: .rectangle(CGRect(x: 30, y: 30, width: 60, height: 30)), style: Layer.Style(isHandDrawn: true)
+        )
+        func pixels(_ layer: Layer, from corner: PixelRect) throws -> [UInt8] {
+            let output = try #require(ShotRenderer().render(white, document: ShotDocument(layers: [layer], crop: corner)))
+            return try #require(PixelBuffer(output)).bytes
+        }
+        let still = try pixels(layer, from: PixelRect(x: 20, y: 20, width: 80, height: 50))
+        let moved = try pixels(layer.translated(by: CGVector(dx: 40, dy: 10)), from: PixelRect(x: 60, y: 30, width: 80, height: 50))
+        #expect(still == moved)
+        #expect(Set(still).count > 1)
+    }
 }

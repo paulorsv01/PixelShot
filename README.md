@@ -21,9 +21,11 @@ want them. Pause, go on, and trim the ends. What stays goes out as MP4 or as a G
 **Measure** gaps and objects to the pixel. Point at a gap to see its size and click to keep it, or drag roughly
 around an object and the measurement snaps to its edges.
 
-**Annotate** with arrows, shapes, text, counters, highlights and spotlights, and **frame** the result with your
-own wallpaper, a blurred version of it or a matching colour. **Redact** with solid bars. Covered pixels are
-removed from the stored original too.
+**Annotate** with arrows, shapes, text, counters, highlights and spotlights, in clean lines or as if drawn by hand.
+Shapes and arrows carry notes, and an arrow follows what it points at.
+
+**Frame** the result with your own wallpaper, a blurred version of it or a matching colour. **Redact** with solid bars.
+Covered pixels are removed from the stored original too.
 
 **Find** past captures in a searchable history that cleans up after itself.
 
@@ -106,6 +108,18 @@ Screenshots**. Each one can be changed in the PixelShot settings.
 | ⌥ | While measuring: use the area exactly as drawn |
 | `[` `]`, U | Edge sensitivity, unit (pixels, points or dp) |
 | ⌘V | Lay a copied picture over the screen, to compare it with a design |
+
+And in the editor:
+
+| Key | What it does |
+|---|---|
+| Double-click | Write anywhere, or change a text or a note |
+| Return | Write the note of the selected shape or arrow |
+| Esc, ⌘Return | Finish writing |
+| ⇧ | Select more, or keep a shape square and an arrow straight |
+| ⌘ | While drawing an arrow: leave it loose instead of tying it to what is under it |
+| ⌘D, ⌘A | Duplicate, select everything |
+| ⌘], ⌘[ | Bring to the front, send to the back |
 
 ## Command line
 

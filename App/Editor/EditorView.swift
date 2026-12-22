@@ -114,7 +114,8 @@ private struct EditorSidebar: View {
     }
 
     private var showsStyle: Bool {
-        switch model.selected?.content ?? model.editing?.content {
+        switch model.styled?.content {
+        case .some where model.selection.count > 1: return true
         case .redaction, .spotlight, .distance, .bounds, .guide: return false
         case .some: return true
         case nil: break
@@ -125,7 +126,7 @@ private struct EditorSidebar: View {
         }
     }
 
-    private var currentStyle: Layer.Style { model.selected?.style ?? model.editing?.style ?? model.style }
+    private var currentStyle: Layer.Style { model.styled?.style ?? model.style }
 
     private var crop: some View {
         Section("Crop") {
@@ -163,15 +164,33 @@ private struct EditorSidebar: View {
                     model.setStyle { $0.isFilled = isFilled }
                 }))
             }
+            if canDrawByHand {
+                Toggle("Hand-Drawn", isOn: .init(get: { currentStyle.isHandDrawn }, set: { isHandDrawn in
+                    model.setStyle { $0.isHandDrawn = isHandDrawn }
+                }))
+            }
+            if let selected = model.selected, selected.takesNote {
+                Button { model.write(selected.id) } label: {
+                    LabeledContent(selected.label == nil ? "Add Note" : "Edit Note") { Text(verbatim: "↩") }
+                }
+            }
         }
         .selectionDisabled()
     }
 
     private var canFill: Bool {
-        switch model.selected?.content {
-        case .rectangle, .ellipse: true
+        switch model.styled?.content {
+        case .rectangle, .ellipse, .text: true
         case .some: false
-        case nil: model.tool == .rectangle || model.tool == .ellipse
+        case nil: [.rectangle, .ellipse, .text].contains(model.tool)
+        }
+    }
+
+    private var canDrawByHand: Bool {
+        switch model.styled?.content {
+        case .highlight, .freehand: model.styled?.label != nil
+        case .some: true
+        case nil: model.tool != .highlight && model.tool != .freehand
         }
     }
 

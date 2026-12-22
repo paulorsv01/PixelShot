@@ -20,11 +20,11 @@ final class EditorSession {
 
     private var lastFill = Backdrop.Fill.wallpaper
 
-    init(record: ShotRecord, image: CGImage, wallpaper: CGImage?, actions: Actions) {
+    init(record: ShotRecord, image: CGImage, wallpaper: CGImage?, style: Layer.Style = Layer.Style(), actions: Actions) {
         self.record = record
         self.wallpaper = wallpaper
         self.actions = actions
-        model = EditorModel(image: image, document: record.document, renderer: record.renderer)
+        model = EditorModel(image: image, document: record.document, renderer: record.renderer, style: style)
     }
 
     func rendered() -> CGImage? {

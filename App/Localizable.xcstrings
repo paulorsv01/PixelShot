@@ -154,6 +154,16 @@
         }
       }
     },
+    "Add Note" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar Nota"
+          }
+        }
+      }
+    },
     "Add to Favorites" : {
       "localizations" : {
         "pt-BR" : {
@@ -343,6 +353,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inferior direito"
+          }
+        }
+      }
+    },
+    "Bring to Front" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trazer para a Frente"
           }
         }
       }
@@ -877,12 +897,42 @@
         }
       }
     },
+    "Duplicate" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplicar"
+          }
+        }
+      }
+    },
     "Edit" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Editar"
+          }
+        }
+      }
+    },
+    "Edit Note" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar Nota"
+          }
+        }
+      }
+    },
+    "Edit Text" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar Texto"
           }
         }
       }
@@ -1043,6 +1093,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verde"
+          }
+        }
+      }
+    },
+    "Hand-Drawn" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desenhado à Mão"
           }
         }
       }
@@ -2236,6 +2296,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selecionar"
+          }
+        }
+      }
+    },
+    "Send to Back" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar para Trás"
           }
         }
       }

@@ -26,6 +26,8 @@ final class Preferences {
     var showsPointer: Bool { didSet { defaults.set(showsPointer, forKey: Key.showsPointer) } }
     var recording: RecordingOptions { didSet { defaults.set(try? JSONEncoder().encode(recording), forKey: Key.recording) } }
     var gif: GIFFile.Options { didSet { defaults.set(try? JSONEncoder().encode(gif), forKey: Key.gif) } }
+    /// What the editor draws with, as it was left the last time.
+    var annotationStyle: Layer.Style { didSet { defaults.set(try? JSONEncoder().encode(annotationStyle), forKey: Key.annotationStyle) } }
     var savesAutomatically: Bool { didSet { defaults.set(savesAutomatically, forKey: Key.savesAutomatically) } }
     var copiesAutomatically: Bool { didSet { defaults.set(copiesAutomatically, forKey: Key.copiesAutomatically) } }
     var exportFolder: URL { didSet { defaults.set(exportFolder.path(percentEncoded: false), forKey: Key.exportFolder) } }
@@ -57,6 +59,8 @@ final class Preferences {
             .flatMap { try? JSONDecoder().decode(RecordingOptions.self, from: $0) } ?? RecordingOptions()
         gif = defaults.data(forKey: Key.gif)
             .flatMap { try? JSONDecoder().decode(GIFFile.Options.self, from: $0) } ?? GIFFile.Options()
+        annotationStyle = defaults.data(forKey: Key.annotationStyle)
+            .flatMap { try? JSONDecoder().decode(Layer.Style.self, from: $0) } ?? Layer.Style()
         savesAutomatically = defaults.bool(forKey: Key.savesAutomatically)
         copiesAutomatically = defaults.bool(forKey: Key.copiesAutomatically)
         exportFolder = defaults.string(forKey: Key.exportFolder).map { URL(filePath: $0, directoryHint: .isDirectory) }
@@ -93,6 +97,7 @@ final class Preferences {
         static let showsPointer = "showsPointer"
         static let recording = "recording"
         static let gif = "gif"
+        static let annotationStyle = "annotationStyle"
         static let savesAutomatically = "savesAutomatically"
         static let copiesAutomatically = "copiesAutomatically"
         static let exportFolder = "exportFolder"

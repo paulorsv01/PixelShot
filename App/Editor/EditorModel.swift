@@ -31,8 +31,9 @@ final class EditorModel {
 
     private enum Gesture {
         case create(Layer.ID)
-        case move(Layer, from: CGPoint)
+        case move([Layer], from: CGPoint)
         case resize(Layer, handle: Int)
+        case select(from: CGPoint, adding: Set<Layer.ID>)
         case crop(from: CGPoint)
     }
 
@@ -41,17 +42,22 @@ final class EditorModel {
     /// The units this capture can be measured in. A dp needs the scale it was captured with.
     let rulers: [Ruler]
     private(set) var document: ShotDocument
-    private(set) var selectedID: Layer.ID?
-    /// The text layer being typed, if any.
+    private(set) var selection: Set<Layer.ID> = []
+    /// The layer whose text or note is being typed, if any.
     private(set) var editingID: Layer.ID?
+    /// Drawn while the pointer selects everything inside of it.
+    private(set) var selectionArea: CGRect?
+    /// What the arrow being drawn would attach to.
+    private(set) var attachingID: Layer.ID?
     var tool = Tool.select {
         didSet {
             endText()
-            if tool != .select { selectedID = nil }
+            if tool != .select { selection = [] }
         }
     }
 
-    private(set) var style = Layer.Style()
+    /// The style of what is drawn next.
+    private(set) var style: Layer.Style
     private var undoStack: [ShotDocument] = []
     private var redoStack: [ShotDocument] = []
     private var gesture: Gesture?
@@ -61,61 +67,120 @@ final class EditorModel {
     @ObservationIgnored private(set) lazy var pixels = PixelBuffer(image)
     private var detector: EdgeDetector? { pixels.map { EdgeDetector(buffer: $0) } }
 
-    init(image: CGImage, document: ShotDocument, renderer: ShotRenderer) {
+    /// Whether the text being typed chooses its own width, until it reaches the edge of the picture.
+    @ObservationIgnored private var fitsWords = false
+    /// One of many selected layers that was pressed. Without a drag, it becomes the only one.
+    @ObservationIgnored private var pressedID: Layer.ID?
+
+    init(image: CGImage, document: ShotDocument, renderer: ShotRenderer, style: Layer.Style = Layer.Style()) {
         self.image = image
         self.document = document
         self.renderer = renderer
+        self.style = style
         rulers = [.pixels, Ruler(unit: .pt, pixelsPerUnit: Double(renderer.scale))]
             + (document.ruler.unit == .dp ? [document.ruler] : [])
     }
 
     var canvas: CGRect { CGRect(x: 0, y: 0, width: image.width, height: image.height) }
-    var selected: Layer? { document.layers.first { $0.id == selectedID } }
+    var selectedLayers: [Layer] { document.layers.filter { selection.contains($0.id) } }
+    /// The selected layer when there is exactly one.
+    var selected: Layer? { selection.count == 1 ? selectedLayers.first : nil }
     var editing: Layer? { document.layers.first { $0.id == editingID } }
+    /// What the controls for style change.
+    var styled: Layer? { editing ?? selectedLayers.last }
+    var noteFrames: [Layer.ID: CGRect] { renderer.noteFrames(of: document.layers, ruler: document.ruler, canvas: canvas) }
+    /// Where the words being typed go.
+    var writingArea: WritingArea? {
+        editing.flatMap { renderer.writingArea(for: $0, among: document.layers, ruler: document.ruler, canvas: canvas) }
+    }
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
 
     private var hitSlop: CGFloat { 8 * renderer.scale }
+    private var visibleArea: CGRect { document.crop?.cgRect ?? canvas }
+
+    /// Topmost first, the way they are seen. Notes are above everything.
+    func layer(at point: CGPoint) -> Layer? {
+        let notes = noteFrames
+        return document.layers.last { notes[$0.id]?.contains(point) == true }
+            ?? document.layers.last { $0.contains(point, slop: hitSlop, renderer: renderer, canvas: canvas) }
+    }
 
     // MARK: - Pointer
 
-    func begin(at point: CGPoint) {
+    /// `extending` keeps what is already selected.
+    func begin(at point: CGPoint, extending: Bool = false) {
         endText()
         beforeGesture = document
         pressPoint = point
+        // Next to something just measured there is usually another thing to measure.
+        if tool != .measure, let selected, let handle = handle(of: selected, at: point) {
+            gesture = .resize(selected, handle: handle)
+            return
+        }
         switch tool {
-        case .select: beginSelection(at: point)
+        case .select: beginSelection(at: point, extending: extending)
         case .crop: gesture = .crop(from: point)
         case .text:
-            let size = renderer.textSize(for: style)
-            let layer = Layer(content: .text("", origin: CGPoint(x: point.x, y: point.y - size / 2)), style: style)
-            document.layers.append(layer)
-            editingID = layer.id
+            if let layer = layer(at: point), case .text = layer.content { return write(layer.id) }
+            writeText(at: point)
         case .counter:
             insert(.counter(center: point, number: document.nextCounter))
-            gesture = document.layers.last.map { .move($0, from: point) }
+            gesture = .move(selectedLayers, from: point)
         case .measure:
             insert(.bounds(PixelRect(x: Int(point.x), y: Int(point.y), width: 0, height: 0)))
-            gesture = document.layers.last.map { .create($0.id) }
+            gesture = selected.map { .create($0.id) }
         case .arrow, .line, .rectangle, .ellipse, .highlight, .freehand, .redaction, .spotlight:
             insert(content(from: point, to: point))
-            gesture = document.layers.last.map { .create($0.id) }
+            gesture = selected.map { .create($0.id) }
+            if var layer = selected, layer.ends != nil {
+                layer.start = anchor(at: point, for: layer)
+                replace([layer])
+            }
         }
     }
 
-    func drag(to point: CGPoint, constrained: Bool = false) {
+    /// `attaching` is off while people hold a key to put an arrow next to something without tying it.
+    func drag(to point: CGPoint, constrained: Bool = false, attaching: Bool = true) {
+        pressedID = nil
         switch gesture {
         case let .create(id):
-            guard let index = document.layers.firstIndex(where: { $0.id == id }) else { return }
-            if case let .freehand(points) = document.layers[index].content {
-                document.layers[index].content = .freehand(points + [point])
+            guard var layer = document.layers.first(where: { $0.id == id }) else { return }
+            if case let .freehand(points) = layer.content {
+                layer.content = .freehand(points + [point])
             } else {
-                document.layers[index].content = content(from: pressPoint, to: constrained ? constrain(point) : point)
+                let point = constrained ? constrain(point) : point
+                layer.content = content(from: pressPoint, to: point)
+                layer.end = attaching ? anchor(at: point, for: layer) : nil
+                if !attaching { layer.start = nil }
+                attachingID = layer.end?.layer
             }
-        case let .move(layer, from):
-            replace(layer.translated(by: CGVector(dx: point.x - from.x, dy: point.y - from.y)))
+            replace([layer])
+        case let .move(layers, from):
+            let moved = Set(layers.map(\.id))
+            replace(layers.map { layer in
+                var layer = layer.translated(by: CGVector(dx: point.x - from.x, dy: point.y - from.y))
+                // Dragging an arrow away from what holds it lets go.
+                if let start = layer.start, !moved.contains(start.layer) { layer.start = nil }
+                if let end = layer.end, !moved.contains(end.layer) { layer.end = nil }
+                return layer
+            })
         case let .resize(layer, handle):
-            replace(layer.movingHandle(handle, to: point))
+            var changed = layer.movingHandle(handle, to: point, renderer: renderer)
+            if layer.ends != nil {
+                let anchor = attaching ? anchor(at: point, for: layer) : nil
+                if handle == 0 { changed.start = anchor } else { changed.end = anchor }
+                attachingID = anchor?.layer
+            }
+            replace([changed])
+        case let .select(from, adding):
+            let area = CGRect(from: from, to: point)
+            selectionArea = area
+            selection = adding.union(document.layers.filter { layer in
+                // A pixel of room, because a straight line has no area to touch.
+                let frame = layer.frame(renderer: renderer, canvas: canvas).insetBy(dx: -0.5, dy: -0.5)
+                return frame.intersects(area) && !frame.contains(area)
+            }.map(\.id))
         case let .crop(from):
             document.crop = pixels(CGRect(from: from, to: point))
         case nil: break
@@ -124,40 +189,96 @@ final class EditorModel {
 
     /// While measuring, `constrained` keeps the longer side of a gap instead of the shorter one.
     func end(constrained: Bool = false) {
-        defer { gesture = nil }
+        defer {
+            gesture = nil
+            selectionArea = nil
+            attachingID = nil
+        }
         if case let .create(id) = gesture, let layer = document.layers.first(where: { $0.id == id }) {
             finish(layer, constrained: constrained)
         }
         if case .crop = gesture, let crop = document.crop, crop.width < 8 || crop.height < 8 {
             document.crop = beforeGesture?.crop
         }
+        if let pressedID { selection = [pressedID] }
+        pressedID = nil
         guard editingID == nil else { return }
         recordChange()
     }
 
     // MARK: - Text
 
-    func updateText(_ string: String) {
-        guard let editing, case let .text(_, origin) = editing.content else { return }
-        var layer = editing
-        layer.content = .text(string, origin: origin)
-        replace(layer)
+    /// What the person sees in the text or the note being typed.
+    var writtenText: String {
+        guard let editing else { return "" }
+        let string = if case let .text(string, _) = editing.content { string } else { editing.label ?? "" }
+        return string == Self.blank ? "" : string
     }
 
-    func editText(_ id: Layer.ID) {
-        guard let layer = document.layers.first(where: { $0.id == id }), case .text = layer.content else { return }
+    /// Something to measure while there are no words yet.
+    private static let blank = " "
+
+    func writeText(at point: CGPoint) {
+        endText()
+        beforeGesture = document
+        let size = renderer.textSize(for: style)
+        // Next to the edge there would be no room for a single word.
+        let x = max(visibleArea.minX, min(point.x, visibleArea.maxX - size * 6))
+        let layer = Layer(content: .text(Self.blank, origin: CGPoint(x: x, y: point.y - size / 2)), style: style)
+        document.layers.append(layer)
+        fitsWords = true
+        selection = []
+        editingID = layer.id
+    }
+
+    /// Types in the text of a layer, or in the note of one that isn't a text.
+    func write(_ id: Layer.ID) {
+        endText()
+        guard var layer = document.layers.first(where: { $0.id == id }) else { return }
         beforeGesture = document
         gesture = nil
-        selectedID = nil
+        if case .text = layer.content {
+            fitsWords = layer.width == nil
+        } else {
+            guard layer.takesNote else { return }
+            layer.label = layer.label ?? Self.blank
+            replace([layer])
+        }
+        selection = []
         editingID = id
     }
 
-    func endText() {
-        guard let editing, case let .text(string, _) = editing.content else { return }
-        editingID = nil
-        if string.trimmingCharacters(in: .whitespaces).isEmpty {
-            document.layers.removeAll { $0.id == editing.id }
+    func updateText(_ string: String) {
+        guard var layer = editing else { return }
+        // A line that was just started has to count, or the text would jump when its first letter comes.
+        let string = string.isEmpty || string.hasSuffix("\n") ? string + Self.blank : string
+        if case let .text(_, origin) = layer.content {
+            layer.content = .text(string, origin: origin)
+            if fitsWords {
+                layer.width = nil
+                let room = visibleArea.maxX - origin.x - 8 * renderer.scale
+                if layer.frame(renderer: renderer, canvas: canvas).width > room { layer.width = room }
+            }
+        } else {
+            layer.label = string
         }
+        replace([layer])
+    }
+
+    func endText() {
+        guard var layer = editing else { return }
+        editingID = nil
+        if case let .text(string, origin) = layer.content {
+            let words = string.trimmed
+            layer.content = .text(words, origin: origin)
+            replace([layer])
+            if words.isEmpty { document.layers.removeAll { $0.id == layer.id } }
+        } else {
+            layer.label = layer.label?.trimmed
+            if layer.label?.isEmpty == true { layer.label = nil }
+            replace([layer])
+        }
+        selection = document.layers.contains { $0.id == layer.id } ? [layer.id] : []
         recordChange()
     }
 
@@ -165,19 +286,25 @@ final class EditorModel {
 
     func setStyle(_ change: (inout Layer.Style) -> Void) {
         change(&style)
-        guard var layer = selected ?? editing else { return }
-        change(&layer.style)
-        perform { $0.layers = $0.layers.map { $0.id == layer.id ? layer : $0 } }
+        perform { document in
+            for index in document.layers.indices where isStyled(document.layers[index].id) {
+                change(&document.layers[index].style)
+            }
+        }
     }
 
     /// Changes the style without adding undo steps, for sliders that report every value on the way.
     func previewStyle(_ change: (inout Layer.Style) -> Void) {
         change(&style)
-        guard var layer = selected ?? editing else { return }
         if beforeGesture == nil { beforeGesture = document }
-        change(&layer.style)
-        replace(layer)
+        replace(document.layers.filter { isStyled($0.id) }.map { layer in
+            var layer = layer
+            change(&layer.style)
+            return layer
+        })
     }
+
+    private func isStyled(_ id: Layer.ID) -> Bool { editingID.map { $0 == id } ?? selection.contains(id) }
 
     func setBackdrop(_ change: (inout Backdrop) -> Void) { perform { change(&$0.backdrop) } }
 
@@ -194,21 +321,66 @@ final class EditorModel {
 
     func setRuler(_ ruler: Ruler) { perform { $0.ruler = ruler } }
 
+    /// Puts what a script wrote on the picture, as one step.
+    func apply(_ annotations: [Annotation]) throws {
+        var changed = document
+        try changed.apply(annotations, to: image, renderer: renderer)
+        // The text being typed may be one of those that go away.
+        if let editingID, !changed.layers.contains(where: { $0.id == editingID }) { endText() }
+        perform { $0 = changed }
+    }
+
     func deleteSelected() {
-        guard let selectedID else { return }
-        perform { $0.layers.removeAll { $0.id == selectedID } }
-        self.selectedID = nil
+        guard !selection.isEmpty else { return }
+        perform { $0.layers.removeAll { selection.contains($0.id) } }
+        selection = []
+    }
+
+    func duplicateSelected() {
+        let originals = selectedLayers
+        guard !originals.isEmpty else { return }
+        let ids = Dictionary(uniqueKeysWithValues: originals.map { ($0.id, UUID()) })
+        let step = 16 * renderer.scale
+        let copies = originals.map { original in
+            var copy = original.translated(by: CGVector(dx: step, dy: step))
+            copy.id = ids[original.id] ?? UUID()
+            copy.name = nil
+            // Copied together, an arrow and its target stay a pair of their own.
+            copy.start = copy.start.flatMap { anchor in ids[anchor.layer].map { Layer.Anchor(layer: $0, place: anchor.place) } }
+            copy.end = copy.end.flatMap { anchor in ids[anchor.layer].map { Layer.Anchor(layer: $0, place: anchor.place) } }
+            return copy
+        }
+        perform { $0.layers += copies }
+        selection = Set(copies.map(\.id))
+    }
+
+    func selectAll() {
+        endText()
+        tool = .select
+        selection = Set(document.layers.map(\.id))
+    }
+
+    /// In front of everything else, or behind it.
+    func arrangeSelected(inFront: Bool) {
+        let moved = selectedLayers
+        guard !moved.isEmpty else { return }
+        perform { document in
+            document.layers.removeAll { selection.contains($0.id) }
+            document.layers.insert(contentsOf: moved, at: inFront ? document.layers.endIndex : 0)
+        }
     }
 
     func nudgeSelected(dx: Int, dy: Int) {
-        guard let selected else { return }
-        let moved = selected.translated(by: CGVector(dx: dx, dy: dy))
-        perform { $0.layers = $0.layers.map { $0.id == moved.id ? moved : $0 } }
+        perform { document in
+            for index in document.layers.indices where selection.contains(document.layers[index].id) {
+                document.layers[index] = document.layers[index].translated(by: CGVector(dx: dx, dy: dy))
+            }
+        }
     }
 
     func clearSelection() {
         endText()
-        selectedID = nil
+        selection = []
     }
 
     func undo() {
@@ -227,18 +399,39 @@ final class EditorModel {
 
     // MARK: - Private
 
-    private func beginSelection(at point: CGPoint) {
-        if let selected, let handle = selected.handles.firstIndex(where: { hypot($0.x - point.x, $0.y - point.y) <= hitSlop }) {
-            gesture = .resize(selected, handle: handle)
+    private func handle(of layer: Layer, at point: CGPoint) -> Int? {
+        layer.handles(renderer: renderer).firstIndex { hypot($0.x - point.x, $0.y - point.y) <= hitSlop }
+    }
+
+    private func beginSelection(at point: CGPoint, extending: Bool) {
+        guard let hit = layer(at: point) else {
+            if !extending { selection = [] }
+            gesture = .select(from: point, adding: selection)
             return
         }
-        // Topmost first, the way they are seen.
-        let hit = document.layers.last { $0.contains(point, slop: hitSlop, renderer: renderer, canvas: canvas) }
-        selectedID = hit?.id
-        if let hit {
-            style = hit.style
-            gesture = .move(hit, from: point)
+        if extending {
+            selection.formSymmetricDifference([hit.id])
+        } else if selection.contains(hit.id) {
+            pressedID = hit.id
+        } else {
+            selection = [hit.id]
         }
+        guard selection.contains(hit.id) else { return }
+        gesture = .move(selectedLayers, from: point)
+    }
+
+    /// What is under the end of an arrow, and where exactly it was put.
+    private func anchor(at point: CGPoint, for layer: Layer) -> Layer.Anchor? {
+        let slop = hitSlop
+        guard let target = document.layers.last(where: { candidate in
+            candidate.id != layer.id && candidate.holdsArrows
+                && candidate.frame(renderer: renderer, canvas: canvas).insetBy(dx: -slop, dy: -slop).contains(point)
+        }) else { return nil }
+        let frame = target.frame(renderer: renderer, canvas: canvas)
+        guard frame.width > 0, frame.height > 0 else { return nil }
+        return Layer.Anchor(layer: target.id, place: CGPoint(
+            x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height
+        ))
     }
 
     private func finish(_ layer: Layer, constrained: Bool) {
@@ -249,6 +442,7 @@ final class EditorModel {
             // A click with a drawing tool leaves nothing behind.
             document.layers.removeAll { $0.id == layer.id }
         }
+        selection.formIntersection(document.layers.map(\.id))
     }
 
     /// A drag shrinks to the object inside it and a click measures the gap under the pointer.
@@ -257,10 +451,10 @@ final class EditorModel {
         var layer = layer
         if rect.width > 3, rect.height > 3 {
             layer.content = .bounds(detector?.object(in: rect) ?? rect)
-            replace(layer)
+            replace([layer])
         } else if let span = detector?.span(at: PixelPoint(x: Int(pressPoint.x), y: Int(pressPoint.y))) {
             layer.content = .distance(across: span, along: keepsLongerSide ? span.shorterAxis.other : span.shorterAxis)
-            replace(layer)
+            replace([layer])
         } else {
             document.layers.removeAll { $0.id == layer.id }
         }
@@ -299,16 +493,24 @@ final class EditorModel {
         PixelRect(rect.integral).intersection(PixelRect(x: 0, y: 0, width: image.width, height: image.height))
     }
 
-    private func insert(_ content: Layer.Content) { document.layers.append(Layer(content: content, style: style)) }
+    private func insert(_ content: Layer.Content) {
+        let layer = Layer(content: content, style: style)
+        document.layers.append(layer)
+        selection = [layer.id]
+    }
 
-    private func replace(_ layer: Layer) {
-        guard let index = document.layers.firstIndex(where: { $0.id == layer.id }) else { return }
-        document.layers[index] = layer
+    private func replace(_ layers: [Layer]) {
+        for layer in layers {
+            guard let index = document.layers.firstIndex(where: { $0.id == layer.id }) else { continue }
+            document.layers[index] = layer
+        }
+        document.followAnchors(renderer: renderer, canvas: canvas)
     }
 
     private func perform(_ change: (inout ShotDocument) -> Void) {
         if beforeGesture == nil { beforeGesture = document }
         change(&document)
+        document.followAnchors(renderer: renderer, canvas: canvas)
         // Text being typed stays part of the same undo step.
         if editingID == nil { recordChange() }
     }
@@ -322,6 +524,10 @@ final class EditorModel {
 
     private func show(_ document: ShotDocument) {
         self.document = document
-        if selected == nil { selectedID = nil }
+        selection.formIntersection(document.layers.map(\.id))
     }
+}
+
+private extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }

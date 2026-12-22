@@ -97,20 +97,34 @@ struct ImageCommand: ParsableCommand {
             abstract: "Draw annotations on an image.",
             discussion: """
             Example:
-              echo '[{"type": "arrow", "from": [10, 10], "to": [80, 40]}]' |
+              echo '[{"type": "arrow", "to": [80, 40], "label": "Cut off"}]' |
                 pixelshot image annotate --input shot.png --annotations - --output out.png
 
             Annotations are a JSON list. Each one has a "type" and its fields:
-              arrow, line, distance           "from": [x, y], "to": [x, y]
+              arrow, line                     "from": [x, y], "to": [x, y]
               rectangle, ellipse, highlight,
               redaction, spotlight, bounds    "rect": [x, y, width, height]
-              text                            "text": "…", "at": [x, y]
-              counter                         "number": 1, "at": [x, y]
+              text                            "text": "…", "at": [x, y], "width": 200
+              counter                         "at": [x, y], "number": 1
+              distance                        "from": [x, y], "to": [x, y]
               freehand                        "points": [[x, y], …]
               guide                           "axis": "horizontal", "position": y
 
-            All of them also take "color", "lineWidth" and "filled". Colours are
-            red, orange, yellow, green, blue, purple, black and white.
+            Everything but a text takes a "label", a note that finds a free place
+            next to it. An arrow with a label needs no "from": the note goes over
+            a calm part of the picture and the arrow leaves from it.
+
+            An "id" gives a name to an annotation. Arrows and lines can use it in
+            "from" and "to" instead of a point, or {"id": "save", "at": [1, 0.5]}
+            for a place inside of it, from 0 to 1. Later annotations with the same
+            id replace the first one, and {"type": "delete", "id": "save"}
+            removes it.
+
+            All of them also take "color", "lineWidth", "filled" and "handDrawn".
+            Colours are red, orange, yellow, green, blue, purple, black and white.
+            A filled text is a note in that colour. Without a "width", a text only
+            breaks its lines at the edge of the picture. A counter without a
+            "number" takes the next one.
             """
         )
         @Option(name: [.short, .long], help: "Image file. Use - for stdin.") var input: String
@@ -121,31 +135,46 @@ struct ImageCommand: ParsableCommand {
         var scale: Double?
 
         func validate() throws {
-            if let scale, !(0.5 ... 8).contains(scale) { throw ValidationError("--scale goes from 0.5 to 8.") }
+            try Annotations.validate(scale: scale)
             if input == "-", annotations == "-" { throw ValidationError("Only one of --input and --annotations can be stdin.") }
             guard !Backdrop(fill: backdrop).usesWallpaper else { throw ValidationError("The wallpaper is only available in the app.") }
         }
 
         func run() throws {
             let image = try Image(input)
-            let layers: [Layer]
-            do {
-                layers = try JSONDecoder().decode([Annotation].self, from: Console.read(annotations)).map(\.layer)
-            } catch let error as DecodingError {
-                throw Failure("Can't read the annotations. \(error.explanation)\n  See the format with: pixelshot image annotate --help")
-            }
-            let document = ShotDocument(layers: layers, backdrop: Backdrop(fill: backdrop))
             let scale = scale.map { CGFloat($0) } ?? image.scale
-            guard let result = ShotRenderer(scale: scale).render(image.image, document: document) else {
-                throw ImageFileError.encodingFailed
-            }
+            let renderer = ShotRenderer(scale: scale)
+            var document = ShotDocument(backdrop: Backdrop(fill: backdrop))
+            try document.apply(Annotations.read(annotations), to: image.image, renderer: renderer)
+            guard let result = renderer.render(image.image, document: document) else { throw ImageFileError.encodingFailed }
+            let canvas = CGRect(x: 0, y: 0, width: image.image.width, height: image.image.height)
+            for problem in document.readingProblems(renderer: renderer, canvas: canvas) { Console.message("Warning: \(problem)") }
             try Console.write(ImageFile.png(result, scale: scale), to: output)
             if output != "-" { print("path: \(output)") }
         }
     }
 }
 
-private struct Image {
+enum Annotations {
+    static func read(_ path: String) throws -> [Annotation] {
+        do {
+            return try JSONDecoder().decode([Annotation].self, from: Console.read(path))
+        } catch let error as DecodingError {
+            let reason = if case let .typeMismatch(_, context) = error, context.codingPath.isEmpty {
+                "Expected a list, such as [{\"type\": \"arrow\", …}]"
+            } else {
+                error.explanation
+            }
+            throw Failure("Can't read the annotations. \(reason)\n  See the format with: pixelshot image annotate --help")
+        }
+    }
+
+    static func validate(scale: Double?) throws {
+        if let scale, !(0.5 ... 8).contains(scale) { throw ValidationError("--scale goes from 0.5 to 8.") }
+    }
+}
+
+struct Image {
     let image: CGImage
     let scale: CGFloat
 
@@ -166,10 +195,14 @@ private struct Image {
 
 private extension DecodingError {
     var explanation: String {
-        switch self {
-        case let .dataCorrupted(context), let .keyNotFound(_, context), let .typeMismatch(_, context), let .valueNotFound(_, context):
+        func explain(_ context: Context, _ reason: String) -> String {
             let place = context.codingPath.map { $0.intValue.map { "item \($0 + 1)" } ?? "\"\($0.stringValue)\"" }.joined(separator: ", ")
-            return place.isEmpty ? context.debugDescription : "In \(place): \(context.debugDescription)"
+            return place.isEmpty ? reason : "In \(place): \(reason)"
+        }
+        switch self {
+        case let .keyNotFound(key, context): return explain(context, "\"\(key.stringValue)\" is missing")
+        case let .dataCorrupted(context), let .typeMismatch(_, context), let .valueNotFound(_, context):
+            return explain(context, context.debugDescription)
         @unknown default: return localizedDescription
         }
     }

@@ -69,7 +69,7 @@ public struct EdgeDetector: Sendable {
         return PixelRect(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
     }
 
-    public enum Axis: String, Hashable, Codable, Sendable {
+    public enum Axis: String, CaseIterable, Hashable, Codable, Sendable {
         case horizontal, vertical
 
         public var other: Axis { self == .horizontal ? .vertical : .horizontal }

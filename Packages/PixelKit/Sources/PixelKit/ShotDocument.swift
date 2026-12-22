@@ -73,11 +73,34 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var content: Content
     public var style: Style
+    /// What a script calls this layer.
+    public var name: String?
+    /// A note that belongs to the layer and stays next to it.
+    public var label: String?
+    /// The width of a text, which breaks into lines to fit. Without one, only its own line breaks count.
+    public var width: CGFloat?
+    /// What the ends of an arrow or a line are attached to.
+    public var start: Anchor?
+    public var end: Anchor?
 
-    public init(id: UUID = UUID(), content: Content, style: Style = Style()) {
+    public init(id: UUID = UUID(), content: Content, style: Style = Style(), label: String? = nil, width: CGFloat? = nil) {
         self.id = id
         self.content = content
         self.style = style
+        self.label = label
+        self.width = width
+    }
+
+    /// Ties the end of an arrow to another layer, so it goes along when that one moves.
+    public struct Anchor: Codable, Hashable, Sendable {
+        public var layer: Layer.ID
+        /// A place inside the layer, from 0 to 1 on each axis. Nil points at its middle and stops at its outline.
+        public var place: CGPoint?
+
+        public init(layer: Layer.ID, place: CGPoint? = nil) {
+            self.layer = layer
+            self.place = place
+        }
     }
 
     public enum Content: Codable, Hashable, Sendable {
@@ -99,12 +122,24 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
     public struct Style: Codable, Hashable, Sendable {
         public var color: LayerColor
         public var lineWidth: CGFloat
+        /// Shapes in one colour, and text as a note on that colour.
         public var isFilled: Bool
+        public var isHandDrawn: Bool
 
-        public init(color: LayerColor = .red, lineWidth: CGFloat = 4, isFilled: Bool = false) {
+        public init(color: LayerColor = .red, lineWidth: CGFloat = 4, isFilled: Bool = false, isHandDrawn: Bool = false) {
             self.color = color
             self.lineWidth = lineWidth
             self.isFilled = isFilled
+            self.isHandDrawn = isHandDrawn
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            color = try values.decode(LayerColor.self, forKey: .color)
+            lineWidth = try values.decode(CGFloat.self, forKey: .lineWidth)
+            isFilled = try values.decode(Bool.self, forKey: .isFilled)
+            // Captures from before 0.2 don't have it.
+            isHandDrawn = try values.decodeIfPresent(Bool.self, forKey: .isHandDrawn) ?? false
         }
     }
 }

@@ -41,6 +41,10 @@ maintainer included. The command line only talks to the app it is embedded in.
   for the apps allowed in the settings. Keep that decision in `AppModel.respond(to:)`.
 - **Redaction destroys.** Done burns the bars into the stored original. A redaction that only draws over the
   picture is a leak.
+- **Annotations have two formats.** `ShotDocument` is what is stored and can change. `Annotation` is what scripts and
+  agents write, so it only grows, and it refuses what it doesn't know instead of leaving it out.
+- **Words are drawn and typed with the same measures.** `TextBlock` draws them and `WritingArea` tells the editor where
+  they go. Change both, or the text jumps when the typing ends.
 - **A capture is never wrong in silence.** The stitcher refuses a frame it can't place and the user sees why.
 - **A cut is really gone.** Trimming encodes the movie again, because copied frames keep the seconds before the
   cut inside the file.

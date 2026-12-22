@@ -476,7 +476,8 @@ final class AppModel {
         attempt {
             let image = try self.library.store.image(id)
             let session = EditorSession(
-                record: record, image: image, wallpaper: self.library.store.wallpaper(id), actions: self.editorActions(id)
+                record: record, image: image, wallpaper: self.library.store.wallpaper(id),
+                style: self.preferences.annotationStyle, actions: self.editorActions(id)
             )
             self.windows.open(CaptureWindows.Content(
                 id: id, title: record.title,
@@ -486,7 +487,11 @@ final class AppModel {
                 ),
                 view: AnyView(EditorView(session: session)), hasChanges: { session.model.canUndo },
                 warning: String(localized: "Redacted areas are removed from the original for good."),
-                commit: { await self.finishEditing(session) }
+                commit: { await self.finishEditing(session) },
+                didClose: {
+                    self.preferences.annotationStyle = session.model.style
+                    self.preferences.annotationStyle.isFilled = false
+                }
             ))
             if session.wallpaper == nil, let screen = NSScreen.main {
                 session.wallpaper = await self.capturer.wallpaper(for: screen.displayID)
