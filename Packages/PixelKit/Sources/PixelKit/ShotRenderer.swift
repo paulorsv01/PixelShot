@@ -1,0 +1,468 @@
+import CoreGraphics
+import CoreImage
+import CoreText
+import Foundation
+
+/// Draws a capture and its layers. The editor, exports and the command line all go through here.
+public struct ShotRenderer: Sendable {
+    /// Image pixels per screen point. Line widths and text sizes are stored in points.
+    public var scale: CGFloat
+    /// Window captures already carry their own rounded, transparent corners.
+    public var roundsCorners: Bool
+
+    public init(scale: CGFloat = 1, roundsCorners: Bool = true) {
+        self.scale = scale
+        self.roundsCorners = roundsCorners
+    }
+
+    public func render(_ image: CGImage, document: ShotDocument, wallpaper: CGImage? = nil) -> CGImage? {
+        guard let content = renderContent(image, document: document) else { return nil }
+        guard document.backdrop.fill != .none else { return content }
+        return frame(content, of: image, document: document, wallpaper: wallpaper)
+    }
+
+    /// Where the capture ends up inside the finished image, in pixels.
+    public struct Layout: Hashable, Sendable {
+        public let canvas: CGSize
+        public let content: CGRect
+        public let cornerRadius: CGFloat
+    }
+
+    public func layout(imageWidth: Int, imageHeight: Int, document: ShotDocument) -> Layout {
+        let full = PixelRect(x: 0, y: 0, width: imageWidth, height: imageHeight)
+        let visible = document.crop?.intersection(full) ?? full
+        let size = CGSize(width: visible.width, height: visible.height)
+        let backdrop = document.backdrop
+        guard backdrop.fill != .none else {
+            return Layout(canvas: size, content: CGRect(origin: .zero, size: size), cornerRadius: 0)
+        }
+        let padding = (max(size.width, size.height) * backdrop.padding).rounded()
+        var canvas = CGSize(width: size.width + padding * 2, height: size.height + padding * 2)
+        if let ratio = backdrop.ratio.value {
+            if canvas.width / canvas.height < ratio {
+                canvas.width = (canvas.height * ratio).rounded()
+            } else {
+                canvas.height = (canvas.width / ratio).rounded()
+            }
+        }
+        let origin = CGPoint(
+            x: ((canvas.width - size.width) / 2).rounded(), y: ((canvas.height - size.height) / 2).rounded()
+        )
+        return Layout(
+            canvas: canvas, content: CGRect(origin: origin, size: size),
+            cornerRadius: roundsCorners ? min(10 * scale, min(size.width, size.height) / 2) : 0
+        )
+    }
+
+    /// The capture with crop and layers, without the backdrop.
+    public func renderContent(_ image: CGImage, document: ShotDocument) -> CGImage? {
+        let full = PixelRect(x: 0, y: 0, width: image.width, height: image.height)
+        let visible = document.crop?.intersection(full) ?? full
+        guard let context = makeContext(width: visible.width, height: visible.height, like: image) else {
+            return nil
+        }
+        context.translateBy(x: CGFloat(-visible.x), y: CGFloat(-visible.y))
+        drawImage(image, in: full.cgRect, context: context)
+        drawLayers(document.layers, ruler: document.ruler, canvas: full.cgRect, in: context)
+        return context.makeImage()
+    }
+
+    /// Paints redactions into the pixels themselves, so the covered content no longer exists.
+    public func burningRedactions(of document: ShotDocument, into image: CGImage) -> CGImage? {
+        renderContent(image, document: ShotDocument(layers: document.layers.filter {
+            if case .redaction = $0.content { true } else { false }
+        }))
+    }
+
+    /// Expects a context whose origin is the top-left corner of the image.
+    public func drawLayers(_ layers: [Layer], ruler: Ruler, canvas: CGRect, in context: CGContext) {
+        for layer in layers {
+            if case let .redaction(rect) = layer.content {
+                context.setFillColor(LayerColor.black.cgColor)
+                context.fill(rect.standardized.integral)
+            }
+        }
+        drawSpotlights(layers, canvas: canvas, in: context)
+        for layer in layers {
+            draw(layer, canvas: canvas, in: context)
+        }
+        // Labels go on top of every line, each in its own place, so no number is ever covered.
+        var taken: [CGRect] = []
+        for layer in layers {
+            guard let label = label(for: layer, ruler: ruler) else { continue }
+            taken.append(drawLabel(label.text, center: label.center, canvas: canvas, avoiding: taken, in: context))
+        }
+    }
+
+    // MARK: - Layers
+
+    private func drawSpotlights(_ layers: [Layer], canvas: CGRect, in context: CGContext) {
+        let lit = layers.compactMap { layer -> CGRect? in
+            if case let .spotlight(rect) = layer.content { rect.standardized } else { nil }
+        }
+        guard !lit.isEmpty else { return }
+        context.saveGState()
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.55))
+        context.fill(canvas)
+        context.setBlendMode(.clear)
+        for rect in lit {
+            context.addPath(roundedPath(rect, radius: 8 * scale))
+            context.fillPath()
+        }
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
+    private func draw(_ layer: Layer, canvas: CGRect, in context: CGContext) {
+        let width = layer.style.lineWidth * scale
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.setLineWidth(width)
+        context.setStrokeColor(layer.style.color.cgColor)
+        context.setFillColor(layer.style.color.cgColor)
+
+        switch layer.content {
+        case .redaction, .spotlight:
+            break
+        case let .line(from, to):
+            context.strokeLineSegments(between: [from, to])
+        case let .arrow(from, to):
+            drawArrow(from: from, to: to, width: width, in: context)
+        case let .rectangle(rect):
+            context.addPath(roundedPath(rect.standardized, radius: 4 * scale))
+            layer.style.isFilled ? context.fillPath() : context.strokePath()
+        case let .ellipse(rect):
+            context.addEllipse(in: rect.standardized)
+            layer.style.isFilled ? context.fillPath() : context.strokePath()
+        case let .highlight(rect):
+            context.setBlendMode(.multiply)
+            context.setFillColor(layer.style.color.cgColor.copy(alpha: 0.45) ?? layer.style.color.cgColor)
+            context.fill(rect.standardized)
+        case let .freehand(points):
+            context.addPath(Self.smoothPath(points))
+            context.strokePath()
+        case let .text(string, origin):
+            let line = textLine(string, size: textSize(for: layer.style), color: layer.style.color)
+            drawText(line, topLeft: origin, in: context)
+        case let .counter(center, number):
+            drawCounter(number, center: center, style: layer.style, in: context)
+        case let .distance(from, to):
+            drawDistance(from: from, to: to, in: context)
+        case let .bounds(rect):
+            context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: 0.18) ?? LayerColor.yellow.cgColor)
+            context.fill(rect.cgRect)
+            strokeMeasure(CGPath(rect: rect.cgRect, transform: nil), in: context)
+        case let .guide(axis, position):
+            let path = CGMutablePath()
+            let at = CGFloat(position)
+            path.move(to: axis == .horizontal ? CGPoint(x: canvas.minX, y: at) : CGPoint(x: at, y: canvas.minY))
+            path.addLine(to: axis == .horizontal ? CGPoint(x: canvas.maxX, y: at) : CGPoint(x: at, y: canvas.maxY))
+            strokeMeasure(path, in: context)
+        }
+    }
+
+    private func drawArrow(from: CGPoint, to: CGPoint, width: CGFloat, in context: CGContext) {
+        let length = hypot(to.x - from.x, to.y - from.y)
+        guard length > 0 else { return }
+        let angle = atan2(to.y - from.y, to.x - from.x)
+        let head = min(length, width * 4.2)
+        // The shaft stops inside the head so its round cap never pokes through the tip.
+        let neck = CGPoint(x: to.x - cos(angle) * head * 0.7, y: to.y - sin(angle) * head * 0.7)
+        context.strokeLineSegments(between: [from, neck])
+        context.move(to: to)
+        for side in [-1.0, 1.0] {
+            let corner = angle + .pi + side * 0.48
+            context.addLine(to: CGPoint(x: to.x + cos(corner) * head, y: to.y + sin(corner) * head))
+        }
+        context.closePath()
+        context.setLineWidth(width * 0.4)
+        context.drawPath(using: .fillStroke)
+    }
+
+    private func drawCounter(_ number: Int, center: CGPoint, style: Layer.Style, in context: CGContext) {
+        let radius = counterRadius(for: style)
+        context.fillEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        let line = textLine("\(number)", size: radius * 1.15, color: style.color.contrasting)
+        drawText(line, center: center, in: context)
+    }
+
+    private func drawDistance(from: CGPoint, to: CGPoint, in context: CGContext) {
+        let isHorizontal = Self.isHorizontal(from, to)
+        let tick = Self.tick * scale
+        let path = CGMutablePath()
+        path.move(to: from)
+        path.addLine(to: to)
+        for end in [from, to] {
+            path.move(to: isHorizontal ? CGPoint(x: end.x, y: end.y - tick) : CGPoint(x: end.x - tick, y: end.y))
+            path.addLine(to: isHorizontal ? CGPoint(x: end.x, y: end.y + tick) : CGPoint(x: end.x + tick, y: end.y))
+        }
+        strokeMeasure(path, in: context)
+    }
+
+    private static let tick: CGFloat = 5
+
+    private static func isHorizontal(_ from: CGPoint, _ to: CGPoint) -> Bool {
+        abs(to.x - from.x) >= abs(to.y - from.y)
+    }
+
+    private func label(for layer: Layer, ruler: Ruler) -> (text: String, center: CGPoint)? {
+        switch layer.content {
+        case let .bounds(rect):
+            return (
+                ruler.label(width: rect.width, height: rect.height),
+                CGPoint(x: rect.cgRect.midX, y: rect.cgRect.maxY + 14 * scale)
+            )
+        case let .distance(from, to):
+            let text = ruler.label(Int(max(abs(to.x - from.x), abs(to.y - from.y)).rounded()))
+            let middle = CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
+            let size = labelSize(text)
+            let gap = (Self.tick + 3) * scale
+            return (text, Self.isHorizontal(from, to)
+                ? CGPoint(x: middle.x, y: middle.y - size.height / 2 - gap)
+                : CGPoint(x: middle.x + size.width / 2 + gap, y: middle.y))
+        default:
+            return nil
+        }
+    }
+
+    /// Yellow with a dark edge, so measurements stay readable on any content.
+    private func strokeMeasure(_ path: CGPath, in context: CGContext) {
+        context.setLineCap(.butt)
+        context.setLineJoin(.miter)
+        for (color, width) in [(LayerColor.black, 3.0), (LayerColor.yellow, 2.0)] {
+            context.setStrokeColor(color.cgColor)
+            context.setLineWidth(width * scale)
+            context.addPath(path)
+            context.strokePath()
+        }
+    }
+
+    // MARK: - Text
+
+    public func textSize(for style: Layer.Style) -> CGFloat { (10 + style.lineWidth * 3) * scale }
+
+    public func counterRadius(for style: Layer.Style) -> CGFloat { (8 + style.lineWidth * 1.5) * scale }
+
+    public func textBounds(_ string: String, origin: CGPoint, style: Layer.Style) -> CGRect {
+        let size = measure(textLine(string, size: textSize(for: style), color: style.color))
+        return CGRect(origin: origin, size: size)
+    }
+
+    private func textLine(_ string: String, size: CGFloat, color: LayerColor) -> CTLine {
+        let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, size, nil)
+            ?? CTFontCreateWithName("Helvetica-Bold" as CFString, size, nil)
+        let attributes: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.cgColor,
+        ]
+        return CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: attributes))
+    }
+
+    private func measure(_ line: CTLine) -> CGSize {
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+        return CGSize(width: ceil(width), height: ceil(ascent + descent))
+    }
+
+    private func drawText(_ line: CTLine, topLeft: CGPoint, in context: CGContext) {
+        var ascent: CGFloat = 0
+        CTLineGetTypographicBounds(line, &ascent, nil, nil)
+        context.saveGState()
+        context.translateBy(x: topLeft.x, y: topLeft.y + ascent)
+        context.scaleBy(x: 1, y: -1)
+        context.textMatrix = .identity
+        context.textPosition = .zero
+        CTLineDraw(line, context)
+        context.restoreGState()
+    }
+
+    private func drawText(_ line: CTLine, center: CGPoint, in context: CGContext) {
+        let size = measure(line)
+        drawText(line, topLeft: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2), in: context)
+    }
+
+    private func labelSize(_ text: String) -> CGSize {
+        let size = measure(textLine(text, size: 11 * scale, color: .white))
+        return CGSize(width: size.width + 12 * scale, height: size.height + 4 * scale)
+    }
+
+    private func drawLabel(
+        _ text: String, center: CGPoint, canvas: CGRect, avoiding taken: [CGRect], in context: CGContext
+    ) -> CGRect {
+        let size = labelSize(text)
+        var frame = CGRect(
+            x: center.x - size.width / 2, y: center.y - size.height / 2,
+            width: size.width, height: size.height
+        )
+        while let other = taken.first(where: { $0.intersects(frame) }) { frame.origin.y = other.maxY + 2 * scale }
+        frame.origin.x = max(canvas.minX, min(frame.minX, canvas.maxX - size.width))
+        frame.origin.y = max(canvas.minY, min(frame.minY, canvas.maxY - size.height))
+        context.setFillColor(LayerColor.black.cgColor)
+        context.addPath(roundedPath(frame, radius: size.height / 2))
+        context.fillPath()
+        drawText(
+            textLine(text, size: 11 * scale, color: .white),
+            center: CGPoint(x: frame.midX, y: frame.midY), in: context
+        )
+        return frame
+    }
+
+    // MARK: - Backdrop
+
+    private func frame(
+        _ content: CGImage, of image: CGImage, document: ShotDocument, wallpaper: CGImage?
+    ) -> CGImage? {
+        let backdrop = document.backdrop
+        let layout = layout(imageWidth: image.width, imageHeight: image.height, document: document)
+        guard let context = makeContext(
+            width: Int(layout.canvas.width), height: Int(layout.canvas.height), like: content
+        ) else { return nil }
+        // The colour comes from the capture itself, so adding an arrow never changes the backdrop.
+        fill(CGRect(origin: .zero, size: layout.canvas), with: backdrop.fill, source: image, wallpaper: wallpaper, in: context)
+
+        let target = layout.content
+        context.saveGState()
+        if backdrop.fill != .transparent {
+            // Shadow offsets ignore the current transform, so a negative height points down.
+            context.setShadow(
+                offset: CGSize(width: 0, height: -10 * scale), blur: 30 * scale,
+                color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.4)
+            )
+        }
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        if roundsCorners {
+            context.addPath(roundedPath(target, radius: layout.cornerRadius))
+            context.clip()
+        }
+        drawImage(content, in: target, context: context)
+        context.endTransparencyLayer()
+        context.restoreGState()
+        return context.makeImage()
+    }
+
+    private func fill(
+        _ bounds: CGRect, with fill: Backdrop.Fill, source: CGImage,
+        wallpaper: CGImage?, in context: CGContext
+    ) {
+        switch fill {
+        case .none, .transparent:
+            return
+        case .wallpaper, .blurredWallpaper:
+            guard let wallpaper else {
+                self.fill(bounds, with: .windowColor, source: source, wallpaper: nil, in: context)
+                return
+            }
+            let image = fill == .blurredWallpaper ? Self.blurred(wallpaper) ?? wallpaper : wallpaper
+            let ratio = max(bounds.width / CGFloat(image.width), bounds.height / CGFloat(image.height))
+            let size = CGSize(width: CGFloat(image.width) * ratio, height: CGFloat(image.height) * ratio)
+            context.saveGState()
+            context.clip(to: bounds)
+            drawImage(image, in: CGRect(
+                x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
+                width: size.width, height: size.height
+            ), context: context)
+            context.restoreGState()
+        case .windowColor:
+            context.setFillColor(Self.accentColor(of: source))
+            context.fill(bounds)
+        }
+    }
+
+    private static let blurContext = CIContext()
+
+    /// Blurs a small copy, which looks the same once stretched and is fast enough to follow a slider.
+    private static func blurred(_ image: CGImage) -> CGImage? {
+        let ratio = min(1, 480 / CGFloat(max(image.width, image.height)))
+        let input = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: ratio, y: ratio))
+        let extent = input.extent.integral
+        return blurContext.createCGImage(
+            input.clampedToExtent().applyingGaussianBlur(sigma: 8).cropped(to: extent), from: extent
+        )
+    }
+
+    /// The most common saturated colour of a capture, softened, or a neutral that suits its brightness.
+    static func accentColor(of image: CGImage) -> CGColor {
+        let neutralLight = CGColor(srgbRed: 0.88, green: 0.89, blue: 0.92, alpha: 1)
+        let side = 48
+        guard let context = CGContext(
+            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return neutralLight }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let small = context.makeImage(), let buffer = PixelBuffer(small) else { return neutralLight }
+
+        var brightness = 0
+        var buckets: [Int: (count: Int, red: Int, green: Int, blue: Int)] = [:]
+        for index in stride(from: 0, to: buffer.bytes.count, by: 4) {
+            let red = Int(buffer.bytes[index])
+            let green = Int(buffer.bytes[index + 1])
+            let blue = Int(buffer.bytes[index + 2])
+            brightness += max(red, green, blue)
+            guard max(red, green, blue) - min(red, green, blue) > 40 else { continue }
+            let key = (red / 48) << 8 | (green / 48) << 4 | (blue / 48)
+            let current = buckets[key] ?? (0, 0, 0, 0)
+            buckets[key] = (current.count + 1, current.red + red, current.green + green, current.blue + blue)
+        }
+        let isDark = brightness / (side * side) < 110
+        guard let main = buckets.values.max(by: { $0.count < $1.count }), main.count > side * side / 100 else {
+            return isDark ? CGColor(srgbRed: 0.24, green: 0.25, blue: 0.28, alpha: 1) : neutralLight
+        }
+        let target: CGFloat = isDark ? 0.16 : 0.95
+        func soften(_ sum: Int) -> CGFloat {
+            let channel = CGFloat(sum) / CGFloat(main.count) / 255
+            return channel * 0.4 + target * 0.6
+        }
+        return CGColor(srgbRed: soften(main.red), green: soften(main.green), blue: soften(main.blue), alpha: 1)
+    }
+
+    // MARK: - Drawing helpers
+
+    /// A context with a top-left origin, matching how layers store their coordinates.
+    private func makeContext(width: Int, height: Int, like image: CGImage) -> CGContext? {
+        let imageSpace = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+        guard width > 0, height > 0, let space = imageSpace ?? CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return nil }
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        return context
+    }
+
+    private func drawImage(_ image: CGImage, in rect: CGRect, context: CGContext) {
+        context.saveGState()
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(origin: .zero, size: rect.size))
+        context.restoreGState()
+    }
+
+    private func roundedPath(_ rect: CGRect, radius: CGFloat) -> CGPath {
+        let limit = min(rect.width, rect.height) / 2
+        let radius = max(0, min(radius, limit))
+        return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
+
+    public static func smoothPath(_ points: [CGPoint]) -> CGPath {
+        let path = CGMutablePath()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        guard points.count > 2 else {
+            path.addLine(to: points.last ?? first)
+            return path
+        }
+        for index in 1 ..< points.count - 1 {
+            let next = points[index + 1]
+            let middle = CGPoint(x: (points[index].x + next.x) / 2, y: (points[index].y + next.y) / 2)
+            path.addQuadCurve(to: middle, control: points[index])
+        }
+        path.addLine(to: points[points.count - 1])
+        return path
+    }
+}

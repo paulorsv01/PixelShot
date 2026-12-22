@@ -1,0 +1,66 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import Testing
+@testable import PixelKit
+
+@Suite struct ShotRendererTests {
+    private let white = Canvas(width: 200, height: 100).image
+
+    @Test func keepsPixelsUntouchedWithoutEdits() throws {
+        let canvas = Canvas(width: 40, height: 30)
+        canvas.fill(PixelRect(x: 0, y: 0, width: 5, height: 5), .blue)
+        let output = try #require(ShotRenderer().render(canvas.image, document: ShotDocument()))
+        #expect(PixelBuffer(output)?.bytes == canvas.buffer.bytes)
+    }
+
+    @Test func cropUsesTopLeftCoordinates() throws {
+        let canvas = Canvas(width: 40, height: 30)
+        canvas.fill(PixelRect(x: 10, y: 4, width: 6, height: 6), .blue)
+        let document = ShotDocument(crop: PixelRect(x: 10, y: 4, width: 6, height: 6))
+        let output = try #require(ShotRenderer().render(canvas.image, document: document))
+        let buffer = try #require(PixelBuffer(output))
+        #expect(buffer.width == 6 && buffer.height == 6)
+        #expect(buffer.color(0, 0)[2] > 200 && buffer.color(0, 0)[0] < 60)
+        #expect(buffer.color(5, 5) == buffer.color(0, 0))
+    }
+
+    @Test func redactionIsOpaqueToTheEdgeOfItsArea() throws {
+        let canvas = Canvas(width: 40, height: 30, background: .blue)
+        let document = ShotDocument(layers: [Layer(content: .redaction(CGRect(x: 10.5, y: 5.5, width: 9, height: 9)))])
+        let output = try #require(ShotRenderer().render(canvas.image, document: document))
+        let buffer = try #require(PixelBuffer(output))
+        for point in [(10, 5), (19, 14), (15, 10)] {
+            #expect(buffer.color(point.0, point.1)[2] < 60, "Pixel \(point) shows through")
+        }
+        #expect(buffer.color(9, 10)[2] > 200)
+    }
+
+    @Test(arguments: [(Backdrop.Ratio.automatic, 220, 120), (.square, 220, 220), (.wide, 220, 124)])
+    func backdropAddsRoomAndRespectsTheRatio(ratio: Backdrop.Ratio, width: Int, height: Int) throws {
+        let document = ShotDocument(backdrop: Backdrop(fill: .windowColor, padding: 0.05, ratio: ratio))
+        let output = try #require(ShotRenderer().render(white, document: document))
+        #expect(output.width == width && output.height == height)
+    }
+
+    @Test func wallpaperFallsBackToTheWindowColour() throws {
+        let document = ShotDocument(backdrop: Backdrop(fill: .wallpaper))
+        let output = try #require(ShotRenderer().render(white, document: document, wallpaper: nil))
+        #expect(PixelBuffer(output)?.color(1, 1)[3] == 255)
+    }
+
+    @Test func pngRemembersTheScreenScale() throws {
+        let data = try ImageFile.png(white, scale: 2)
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        #expect((properties[kCGImagePropertyDPIWidth] as? Double)?.rounded() == 144)
+    }
+
+    @Test func rulerConvertsOnlyWithAKnownScale() throws {
+        #expect(Ruler.pixels.label(48) == "48")
+        #expect(Ruler(unit: .pt, pixelsPerUnit: 2).label(width: 232, height: 57) == "116 × \(28.5.formatted()) pt")
+        let calibrated = try #require(Ruler(unit: .dp, pixels: 66, knownLength: 48))
+        #expect(calibrated.label(33) == "24 dp")
+        #expect(Ruler(unit: .dp, pixels: 0, knownLength: 48) == nil)
+    }
+}

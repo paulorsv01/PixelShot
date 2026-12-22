@@ -1,0 +1,71 @@
+import CoreGraphics
+import Testing
+@testable import PixelKit
+
+struct ScrollStitcherTests {
+    /// Lines of "text" separated by blank rows. Two rows look the same only when they share a seed.
+    private func page(height: Int, seed: (Int) -> Int = { $0 }) -> PixelBuffer {
+        let canvas = Canvas(width: 120, height: height)
+        for row in 0 ..< height where row % 10 < 6 {
+            var state = UInt64(seed(row) + 1) &* 0x9E37_79B9_7F4A_7C15
+            for column in 0 ..< 16 {
+                state = state ^ (state >> 29) &* 0xBF58_476D_1CE4_E5B9
+                if state & 1 == 1 { canvas.fill(PixelRect(x: 6 + column * 5, y: row, width: 5, height: 1), .gray(0.2)) }
+            }
+        }
+        return canvas.buffer
+    }
+
+    private func frame(_ page: PixelBuffer, at top: Int, height: Int = 200, header: Int = 0, footer: Int = 0) -> CGImage {
+        let canvas = Canvas(width: page.width, height: height)
+        let visible = page.makeImage(colorSpace: nil)!.cropping(to: CGRect(x: 0, y: top, width: page.width, height: height))!
+        canvas.context.draw(visible, in: CGRect(x: 0, y: 0, width: page.width, height: height))
+        canvas.fill(PixelRect(x: 0, y: 0, width: page.width, height: header), .blue)
+        canvas.fill(PixelRect(x: 0, y: height - footer, width: page.width, height: footer), .gray(0.5))
+        return canvas.image
+    }
+
+    @Test func rebuildsThePageFromOverlappingFrames() throws {
+        let page = page(height: 600)
+        var stitcher = try #require(ScrollStitcher(frame(page, at: 0)))
+        for top in [40, 41, 130, 260, 400] { #expect(stitcher.add(frame(page, at: top)) != .lost) }
+        let result = try #require(stitcher.makeImage().flatMap(PixelBuffer.init))
+        #expect(result.height == 600)
+        #expect(result.bytes == page.bytes)
+    }
+
+    @Test func barsThatStayInPlaceAppearOnlyOnce() throws {
+        let page = page(height: 600)
+        var stitcher = try #require(ScrollStitcher(frame(page, at: 0, header: 24, footer: 30)))
+        for top in [15, 90, 180, 300, 400] { _ = stitcher.add(frame(page, at: top, header: 24, footer: 30)) }
+        let result = try #require(stitcher.makeImage().flatMap(PixelBuffer.init))
+        try #require(result.height == 600)
+        let start = 24 * 120 * 4
+        let end = 570 * 120 * 4
+        #expect(result.bytes[start ..< end] == page.bytes[start ..< end])
+    }
+
+    @Test func refusesAJumpAndContinuesAfterGoingBack() throws {
+        let page = page(height: 900)
+        var stitcher = try #require(ScrollStitcher(frame(page, at: 0)))
+        #expect(stitcher.add(frame(page, at: 500)) == .lost)
+        #expect(stitcher.height == 200)
+        #expect(stitcher.add(frame(page, at: 100)) == .appended(rows: 100))
+        #expect(stitcher.makeImage()?.height == 300)
+    }
+
+    @Test func scrollingBackAddsNothing() throws {
+        let page = page(height: 600)
+        var stitcher = try #require(ScrollStitcher(frame(page, at: 100)))
+        #expect(stitcher.add(frame(page, at: 40)) == .unchanged)
+        #expect(stitcher.add(frame(page, at: 100)) == .unchanged)
+        #expect(stitcher.add(frame(page, at: 150)) == .appended(rows: 50))
+    }
+
+    @Test func identicalRowsAreNotGuessed() throws {
+        let page = page(height: 600) { $0 % 30 }
+        var stitcher = try #require(ScrollStitcher(frame(page, at: 0)))
+        #expect(stitcher.add(frame(page, at: 20)) == .ambiguous)
+        #expect(stitcher.height == 200)
+    }
+}

@@ -1,0 +1,137 @@
+import CoreGraphics
+
+/// Joins frames of a scrolling region into one tall image.
+///
+/// Rows that scrolled are found again in the next frame because their pixels don't change, only their
+/// position. When the match is missing or could be in two places the frame is refused, so the result
+/// never skips or repeats content without the caller knowing.
+public struct ScrollStitcher: Sendable {
+    public enum Outcome: Hashable, Sendable {
+        /// Nothing new: the same content, or content that was already captured.
+        case unchanged
+        case appended(rows: Int)
+        /// The frame has nothing in common with the last accepted one.
+        case lost
+        /// The frame fits in more than one position, such as in a list of identical rows.
+        case ambiguous
+        case full
+    }
+
+    private struct Frame {
+        let buffer: PixelBuffer
+        let rows: [Int]
+    }
+
+    public static let maxHeight = 60_000
+
+    public let width: Int
+    private let colorSpace: CGColorSpace?
+    /// The frame that reached furthest down, and where its top is in the joined image.
+    private var reference: Frame
+    private var position = 0
+    /// Finished rows. The bottom of `reference` stays out until no later frame can replace it.
+    private var bytes: [UInt8] = []
+    private var covered = 0
+
+    public init?(_ first: CGImage) {
+        guard let frame = Self.frame(first) else { return nil }
+        reference = frame
+        width = frame.buffer.width
+        colorSpace = first.colorSpace
+    }
+
+    public var height: Int { position + reference.buffer.height }
+
+    public mutating func add(_ image: CGImage) -> Outcome {
+        guard height < Self.maxHeight else { return .full }
+        guard let next = Self.frame(image), next.buffer.width == width, next.rows.count == reference.rows.count else {
+            return .lost
+        }
+        let shift: Int
+        switch Self.shift(from: reference.rows, to: next.rows) {
+        case .none: return .unchanged
+        case .missing: return .lost
+        case .ambiguous: return .ambiguous
+        case let .by(rows): shift = rows
+        }
+        guard shift > 0 else { return .unchanged }
+
+        let bottom = Self.scrollingBottom(from: reference.rows, to: next.rows, shift: shift)
+        if covered == 0 { append(reference, rows: 0 ..< bottom, endingAt: bottom) }
+        let start = covered - (position + shift)
+        // Starting inside a header that stays in place would paste it in the middle of the page.
+        guard start >= Self.stickyTop(reference.rows, next.rows) else { return .lost }
+        position += shift
+        reference = next
+        if start < bottom { append(next, rows: start ..< bottom, endingAt: position + bottom) }
+        return .appended(rows: shift)
+    }
+
+    public func makeImage() -> CGImage? {
+        let rest = (covered - position) ..< reference.buffer.height
+        let all = bytes + reference.buffer.bytes[rest.lowerBound * width * 4 ..< rest.upperBound * width * 4]
+        return PixelBuffer(width: width, height: all.count / (width * 4), bytes: all).makeImage(colorSpace: colorSpace)
+    }
+
+    /// A small picture of the last frame, enough to see where the capture is.
+    public func tail(maxPixels: Int) -> CGImage? {
+        guard let image = reference.buffer.makeImage(colorSpace: colorSpace) else { return nil }
+        return try? ImageFile.resized(image, maxPixels: maxPixels)
+    }
+
+    // MARK: - Private
+
+    private mutating func append(_ frame: Frame, rows: Range<Int>, endingAt end: Int) {
+        bytes += frame.buffer.bytes[rows.lowerBound * width * 4 ..< rows.upperBound * width * 4]
+        covered = end
+    }
+
+    private static func frame(_ image: CGImage) -> Frame? {
+        guard let buffer = PixelBuffer(image) else { return nil }
+        // Overlay scroll bars sit on the right edge and move on their own.
+        let ignored = min(buffer.width / 10, 32)
+        let count = (buffer.width - ignored) * 4
+        let rows = buffer.bytes.withUnsafeBytes { bytes in
+            (0 ..< buffer.height).map { y in
+                var hasher = Hasher()
+                hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: bytes[y * buffer.width * 4 ..< y * buffer.width * 4 + count]))
+                return hasher.finalize()
+            }
+        }
+        return Frame(buffer: buffer, rows: rows)
+    }
+
+    private enum Shift {
+        case none, missing, ambiguous
+        case by(Int)
+    }
+
+    /// Every changed row votes for how far it moved. Rows that appear all over the place, such as
+    /// blank ones, say nothing about the distance and don't vote.
+    private static func shift(from old: [Int], to new: [Int]) -> Shift {
+        let changed = new.indices.filter { old[$0] != new[$0] }
+        guard changed.count > 2 else { return .none }
+        let positions = Dictionary(grouping: changed) { old[$0] }
+        var votes: [Int: Int] = [:]
+        for row in changed {
+            guard let matches = positions[new[row]], matches.count <= 8 else { continue }
+            for match in matches { votes[match - row, default: 0] += 1 }
+        }
+        let ranking = votes.sorted { $0.value > $1.value }
+        guard let best = ranking.first, best.value >= 8 else { return .missing }
+        if ranking.count > 1, ranking[1].value * 5 >= best.value * 3 { return .ambiguous }
+        return .by(best.key)
+    }
+
+    private static func stickyTop(_ old: [Int], _ new: [Int]) -> Int {
+        zip(old, new).prefix { $0 == $1 }.count
+    }
+
+    /// Where the scrolling content ends. Below it there may be a bar that stays in place, whether its
+    /// pixels stay the same or change with what passes behind it.
+    private static func scrollingBottom(from old: [Int], to new: [Int], shift: Int) -> Int {
+        let sticky = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
+        let lastMatch = (shift ..< old.count).last { old[$0] == new[$0 - shift] } ?? old.count - 1
+        return min(old.count - sticky, lastMatch + 1)
+    }
+}

@@ -1,0 +1,176 @@
+import CoreGraphics
+import Foundation
+
+/// Everything the user added to a capture. Coordinates are image pixels from the top-left corner.
+public struct ShotDocument: Codable, Hashable, Sendable {
+    public var layers: [Layer]
+    public var crop: PixelRect?
+    public var backdrop: Backdrop
+    public var ruler: Ruler
+
+    public init(
+        layers: [Layer] = [], crop: PixelRect? = nil,
+        backdrop: Backdrop = Backdrop(), ruler: Ruler = .pixels
+    ) {
+        self.layers = layers
+        self.crop = crop
+        self.backdrop = backdrop
+        self.ruler = ruler
+    }
+
+    public var hasMeasurements: Bool {
+        layers.contains {
+            switch $0.content {
+            case .distance, .bounds, .guide: true
+            default: false
+            }
+        }
+    }
+
+    public var redactions: [CGRect] {
+        layers.compactMap { if case let .redaction(rect) = $0.content { rect } else { nil } }
+    }
+
+    public var nextCounter: Int {
+        1 + layers.reduce(0) { highest, layer in
+            if case let .counter(_, number) = layer.content { max(highest, number) } else { highest }
+        }
+    }
+}
+
+/// How measured pixels are written down. Points and dp are only right when the scale is known.
+public struct Ruler: Codable, Hashable, Sendable {
+    public enum Unit: String, Codable, CaseIterable, Hashable, Sendable {
+        case px, pt, dp
+    }
+
+    public var unit: Unit
+    public var pixelsPerUnit: Double
+
+    public init(unit: Unit, pixelsPerUnit: Double) {
+        self.unit = unit
+        self.pixelsPerUnit = pixelsPerUnit
+    }
+
+    public static let pixels = Ruler(unit: .px, pixelsPerUnit: 1)
+
+    /// Calibrates from a distance whose real size is known, such as a 48 dp button.
+    public init?(unit: Unit, pixels: Int, knownLength: Double) {
+        guard pixels > 0, knownLength > 0 else { return nil }
+        self.init(unit: unit, pixelsPerUnit: Double(pixels) / knownLength)
+    }
+
+    public func value(_ pixels: Int) -> String {
+        (Double(pixels) / pixelsPerUnit).formatted(
+            .number.precision(.fractionLength(0 ... 1)).grouping(.never)
+        )
+    }
+
+    public func label(_ pixels: Int) -> String {
+        unit == .px ? value(pixels) : "\(value(pixels)) \(unit.rawValue)"
+    }
+
+    public func label(width: Int, height: Int) -> String {
+        let size = "\(value(width)) × \(value(height))"
+        return unit == .px ? size : "\(size) \(unit.rawValue)"
+    }
+}
+
+public struct Layer: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var content: Content
+    public var style: Style
+
+    public init(id: UUID = UUID(), content: Content, style: Style = Style()) {
+        self.id = id
+        self.content = content
+        self.style = style
+    }
+
+    public enum Content: Codable, Hashable, Sendable {
+        case arrow(from: CGPoint, to: CGPoint)
+        case line(from: CGPoint, to: CGPoint)
+        case rectangle(CGRect)
+        case ellipse(CGRect)
+        case text(String, origin: CGPoint)
+        case counter(center: CGPoint, number: Int)
+        case highlight(CGRect)
+        case freehand([CGPoint])
+        case redaction(CGRect)
+        case spotlight(CGRect)
+        case distance(from: CGPoint, to: CGPoint)
+        case bounds(PixelRect)
+        case guide(EdgeDetector.Axis, position: Int)
+    }
+
+    public struct Style: Codable, Hashable, Sendable {
+        public var color: LayerColor
+        public var lineWidth: CGFloat
+        public var isFilled: Bool
+
+        public init(color: LayerColor = .red, lineWidth: CGFloat = 4, isFilled: Bool = false) {
+            self.color = color
+            self.lineWidth = lineWidth
+            self.isFilled = isFilled
+        }
+    }
+}
+
+public enum LayerColor: String, Codable, CaseIterable, Hashable, Sendable {
+    case red, orange, yellow, green, blue, purple, black, white
+
+    public var components: (red: CGFloat, green: CGFloat, blue: CGFloat) {
+        switch self {
+        case .red: (0.90, 0.28, 0.30)
+        case .orange: (0.96, 0.52, 0.12)
+        case .yellow: (1.00, 0.78, 0.10)
+        case .green: (0.19, 0.64, 0.42)
+        case .blue: (0.18, 0.49, 0.96)
+        case .purple: (0.56, 0.31, 0.89)
+        case .black: (0.11, 0.10, 0.07)
+        case .white: (1, 1, 1)
+        }
+    }
+
+    public var cgColor: CGColor {
+        CGColor(srgbRed: components.red, green: components.green, blue: components.blue, alpha: 1)
+    }
+
+    /// Black or white, whichever reads better on top of this colour.
+    public var contrasting: LayerColor {
+        let luminance = 0.299 * components.red + 0.587 * components.green + 0.114 * components.blue
+        return luminance > 0.6 ? .black : .white
+    }
+}
+
+public struct Backdrop: Codable, Hashable, Sendable {
+    public enum Fill: String, Codable, CaseIterable, Hashable, Sendable {
+        case none, wallpaper, blurredWallpaper, windowColor, transparent
+    }
+
+    public enum Ratio: String, Codable, CaseIterable, Hashable, Sendable {
+        case automatic, wide, classic, square
+
+        public var value: CGFloat? {
+            switch self {
+            case .automatic: nil
+            case .wide: 16 / 9
+            case .classic: 4 / 3
+            case .square: 1
+            }
+        }
+    }
+
+    public var fill: Fill
+    /// Space around the capture, as a fraction of its longest side.
+    public var padding: CGFloat
+    public var ratio: Ratio
+
+    public init(fill: Fill = .none, padding: CGFloat = 0.08, ratio: Ratio = .automatic) {
+        self.fill = fill
+        self.padding = padding
+        self.ratio = ratio
+    }
+
+    public var usesWallpaper: Bool { fill == .wallpaper || fill == .blurredWallpaper }
+}

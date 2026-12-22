@@ -1,0 +1,155 @@
+import CoreGraphics
+
+public extension Layer {
+    /// Where the layer sits, without its line width or label.
+    func frame(renderer: ShotRenderer, canvas: CGRect) -> CGRect {
+        switch content {
+        case let .arrow(from, to), let .line(from, to), let .distance(from, to):
+            CGRect(from: from, to: to)
+        case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
+            rect.standardized
+        case let .text(string, origin):
+            renderer.textBounds(string, origin: origin, style: style)
+        case let .counter(center, _):
+            CGRect(origin: center, size: .zero).insetBy(
+                dx: -renderer.counterRadius(for: style), dy: -renderer.counterRadius(for: style)
+            )
+        case let .freehand(points):
+            points.dropFirst().reduce(CGRect(origin: points.first ?? .zero, size: .zero)) {
+                $0.union(CGRect(origin: $1, size: .zero))
+            }
+        case let .bounds(rect):
+            rect.cgRect
+        case let .guide(axis, position):
+            axis == .horizontal
+                ? CGRect(x: canvas.minX, y: CGFloat(position), width: canvas.width, height: 0)
+                : CGRect(x: CGFloat(position), y: canvas.minY, width: 0, height: canvas.height)
+        }
+    }
+
+    /// Whether a click at `point` picks this layer. Outlines count only near the line itself.
+    func contains(_ point: CGPoint, slop: CGFloat, renderer: ShotRenderer, canvas: CGRect) -> Bool {
+        let reach = slop + style.lineWidth * renderer.scale / 2
+        func isNear(_ path: CGPath) -> Bool {
+            path.copy(strokingWithWidth: reach * 2, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(point)
+        }
+        switch content {
+        case let .arrow(from, to), let .line(from, to), let .distance(from, to):
+            let path = CGMutablePath()
+            path.move(to: from)
+            path.addLine(to: to)
+            return isNear(path)
+        case let .freehand(points):
+            return isNear(ShotRenderer.smoothPath(points))
+        case let .rectangle(rect) where !style.isFilled:
+            return isNear(CGPath(rect: rect.standardized, transform: nil))
+        case let .ellipse(rect):
+            let path = CGPath(ellipseIn: rect.standardized, transform: nil)
+            return isNear(path) || (style.isFilled && path.contains(point))
+        case let .spotlight(rect):
+            return isNear(CGPath(rect: rect.standardized, transform: nil))
+        case .rectangle, .highlight, .redaction, .text, .counter, .bounds, .guide:
+            return frame(renderer: renderer, canvas: canvas).insetBy(dx: -slop, dy: -slop).contains(point)
+        }
+    }
+
+    func translated(by delta: CGVector) -> Layer {
+        func move(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x + delta.dx, y: point.y + delta.dy) }
+        func move(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: delta.dx, dy: delta.dy) }
+        let columns = Int(delta.dx.rounded())
+        let rows = Int(delta.dy.rounded())
+        var layer = self
+        layer.content = switch content {
+        case let .arrow(from, to): .arrow(from: move(from), to: move(to))
+        case let .line(from, to): .line(from: move(from), to: move(to))
+        case let .distance(from, to): .distance(from: move(from), to: move(to))
+        case let .rectangle(rect): .rectangle(move(rect))
+        case let .ellipse(rect): .ellipse(move(rect))
+        case let .highlight(rect): .highlight(move(rect))
+        case let .redaction(rect): .redaction(move(rect))
+        case let .spotlight(rect): .spotlight(move(rect))
+        case let .text(string, origin): .text(string, origin: move(origin))
+        case let .counter(center, number): .counter(center: move(center), number: number)
+        case let .freehand(points): .freehand(points.map(move))
+        case let .bounds(rect): .bounds(rect.offset(dx: columns, dy: rows))
+        case let .guide(axis, position): .guide(axis, position: position + (axis == .horizontal ? rows : columns))
+        }
+        return layer
+    }
+
+    /// Points the user can drag to reshape the layer.
+    var handles: [CGPoint] {
+        switch content {
+        case let .arrow(from, to), let .line(from, to), let .distance(from, to): [from, to]
+        case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
+            rect.corners
+        case let .bounds(rect): rect.cgRect.corners
+        case .text, .counter, .freehand, .guide: []
+        }
+    }
+
+    func movingHandle(_ index: Int, to point: CGPoint) -> Layer {
+        var layer = self
+        func resized(_ rect: CGRect) -> CGRect { CGRect(from: rect.corners[(index + 2) % 4], to: point) }
+        switch content {
+        case let .arrow(from, to): layer.content = index == 0 ? .arrow(from: point, to: to) : .arrow(from: from, to: point)
+        case let .line(from, to): layer.content = index == 0 ? .line(from: point, to: to) : .line(from: from, to: point)
+        case let .distance(from, to):
+            // A distance stays on its axis, otherwise its label would not match its length.
+            let isHorizontal = abs(to.x - from.x) >= abs(to.y - from.y)
+            let fixed = index == 0 ? to : from
+            let moved = isHorizontal ? CGPoint(x: point.x.rounded(), y: fixed.y) : CGPoint(x: fixed.x, y: point.y.rounded())
+            layer.content = index == 0 ? .distance(from: moved, to: to) : .distance(from: from, to: moved)
+        case let .rectangle(rect): layer.content = .rectangle(resized(rect))
+        case let .ellipse(rect): layer.content = .ellipse(resized(rect))
+        case let .highlight(rect): layer.content = .highlight(resized(rect))
+        case let .redaction(rect): layer.content = .redaction(resized(rect))
+        case let .spotlight(rect): layer.content = .spotlight(resized(rect))
+        case let .bounds(rect):
+            let moved = resized(rect.cgRect).integral
+            layer.content = .bounds(PixelRect(
+                x: Int(moved.minX), y: Int(moved.minY), width: Int(moved.width), height: Int(moved.height)
+            ))
+        case .text, .counter, .freehand, .guide: break
+        }
+        return layer
+    }
+}
+
+public extension Layer.Content {
+    /// The gap around a point. The shorter direction is the one being pointed at; the longer is usually the page.
+    static func distance(across span: EdgeSpan) -> Self {
+        let rect = span.rect
+        return rect.width <= rect.height
+            ? .distance(from: CGPoint(x: rect.x, y: span.origin.y), to: CGPoint(x: rect.maxX, y: span.origin.y))
+            : .distance(from: CGPoint(x: span.origin.x, y: rect.y), to: CGPoint(x: span.origin.x, y: rect.maxY))
+    }
+}
+
+public extension [Layer] {
+    /// The layers that touch `area`, in that area's own coordinates.
+    func cropped(to area: PixelRect, renderer: ShotRenderer, canvas: CGRect) -> [Layer] {
+        filter { layer in
+            // Zero-size frames, such as a straight line, never intersect, so they get a pixel of room.
+            layer.frame(renderer: renderer, canvas: canvas).insetBy(dx: -0.5, dy: -0.5).intersects(area.cgRect)
+        }
+        .map { $0.translated(by: CGVector(dx: -area.x, dy: -area.y)) }
+    }
+}
+
+public extension CGRect {
+    init(from start: CGPoint, to end: CGPoint) {
+        self.init(
+            x: min(start.x, end.x), y: min(start.y, end.y),
+            width: abs(end.x - start.x), height: abs(end.y - start.y)
+        )
+    }
+
+    /// Clockwise from the top-left corner, so the opposite corner is two steps away.
+    var corners: [CGPoint] {
+        [
+            CGPoint(x: minX, y: minY), CGPoint(x: maxX, y: minY),
+            CGPoint(x: maxX, y: maxY), CGPoint(x: minX, y: maxY),
+        ]
+    }
+}
