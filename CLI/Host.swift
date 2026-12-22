@@ -20,7 +20,7 @@ enum Host {
         line.append(UInt8(ascii: "\n"))
         let socket = try await connect()
         defer { close(socket) }
-        Console.message("Waiting for PixelShot. Press Return on the frozen screen to allow the capture.")
+        Console.message("Waiting for PixelShot. If the screen freezes, press Return on it to allow the capture.")
         let answer = try exchange(line, on: socket)
         switch try JSONDecoder().decode(CaptureResponse.self, from: answer) {
         case let .captured(id): return id
