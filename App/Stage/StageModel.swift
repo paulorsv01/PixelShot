@@ -94,7 +94,7 @@ final class StageModel {
     private(set) var tolerance = EdgeDetector.defaultTolerance
 
     @ObservationIgnored var onOutcome: ((Outcome) -> Void)?
-    private var buffers: [CGDirectDisplayID: PixelBuffer] = [:]
+    private(set) var buffers: [CGDirectDisplayID: PixelBuffer] = [:]
     /// Where the mouse went down. It becomes a drag only after moving far enough to be on purpose.
     @ObservationIgnored private var press: (point: PixelPoint, snaps: Bool)?
     /// Where the reference was when the drag that moves it began.

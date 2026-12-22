@@ -26,9 +26,11 @@ final class StageView: NSView {
         picture.frame = bounds
         picture.contentsGravity = .resize
         picture.magnificationFilter = .nearest
-        dim.fillColor = NSColor.black.withAlphaComponent(0.4).cgColor
+        dim.fillColor = NSColor.black.withAlphaComponent(0.3).cgColor
         dim.fillRule = .evenOdd
         border.fillColor = nil
+        border.strokeColor = LayerColor.yellow.cgColor
+        border.lineWidth = 1
         for shape in [dim, border] { shape.frame = bounds }
         reference.contentsGravity = .resize
         reference.magnificationFilter = .nearest
@@ -79,10 +81,11 @@ final class StageView: NSView {
         path.addRect(bounds)
         if let highlight { path.addRect(highlight) }
         dim.path = path
-        border.path = highlight.map { CGPath(rect: $0, transform: nil) }
-        border.strokeColor = model.drag == nil ? LayerColor.yellow.cgColor : NSColor.white.cgColor
-        border.lineWidth = model.drag == nil ? 3 : 1
-        border.isHidden = model.mode == .measure && model.drag == nil
+        // Around the selection and not over it, except where it reaches the end of the display.
+        border.path = highlight.map {
+            CGPath(rect: $0.insetBy(dx: -0.5, dy: -0.5).intersection(bounds.insetBy(dx: 0.5, dy: 0.5)), transform: nil)
+        }
+        border.isHidden = model.mode == .measure
         bar.isHidden = !isActive || model.drag != nil
         updateReference()
     }
@@ -209,30 +212,42 @@ private final class StageOverlayView: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_: NSPoint) -> NSView? { nil }
 
-    func trackChanges() { _ = visibleLayers }
+    func trackChanges() { _ = shown }
 
-    private var visibleLayers: (layers: [Layer], ruler: Ruler) {
-        var layers = model.layers[display.id] ?? []
-        if model.activeID == display.id {
-            if let span = model.liveSpan { layers += Self.cross(span) }
-            if model.mode == .measure, let rect = model.drag?.rect { layers.append(Layer(content: .bounds(rect))) }
+    /// What is held on the screen and, under the pointer, what a click or the end of the drag would keep.
+    private var shown: (layers: [Layer], live: [Layer.Content], label: String?, pointer: PixelPoint?) {
+        let layers = model.layers[display.id] ?? []
+        guard model.activeID == display.id else { return (layers, [], nil, nil) }
+        let isMeasuring = model.mode == .measure
+        if let rect = model.drag?.rect {
+            let ruler = isMeasuring ? model.ruler : .pixels
+            return (layers, isMeasuring ? [.bounds(rect)] : [], ruler.label(width: rect.width, height: rect.height), model.pointer)
         }
-        return (layers, model.ruler)
+        guard let span = model.liveSpan else { return (layers, [], nil, nil) }
+        let label = model.ruler.label(width: span.rect.width, height: span.rect.height)
+        return (layers, Self.cross(span), label, span.origin)
     }
 
-    private static func cross(_ span: EdgeSpan) -> [Layer] {
+    private static func cross(_ span: EdgeSpan) -> [Layer.Content] {
         let x = CGFloat(span.origin.x)
         let y = CGFloat(span.origin.y)
         return [
-            Layer(content: .distance(from: CGPoint(x: CGFloat(span.rect.x), y: y), to: CGPoint(x: CGFloat(span.rect.maxX), y: y))),
-            Layer(content: .distance(from: CGPoint(x: x, y: CGFloat(span.rect.y)), to: CGPoint(x: x, y: CGFloat(span.rect.maxY)))),
+            .distance(from: CGPoint(x: CGFloat(span.rect.x), y: y), to: CGPoint(x: CGFloat(span.rect.maxX), y: y)),
+            .distance(from: CGPoint(x: x, y: CGFloat(span.rect.y)), to: CGPoint(x: x, y: CGFloat(span.rect.maxY))),
         ]
     }
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let (layers, ruler) = visibleLayers
+        let (layers, live, label, pointer) = shown
+        let renderer = ShotRenderer(scale: display.scale)
+        let canvas = display.bounds.cgRect
+        let background = model.buffers[display.id]
         context.scaleBy(x: 1 / display.scale, y: 1 / display.scale)
-        ShotRenderer(scale: display.scale).drawLayers(layers, ruler: ruler, canvas: display.bounds.cgRect, in: context)
+        renderer.drawLayers(layers, ruler: model.ruler, canvas: canvas, over: background, in: context)
+        for content in live { renderer.drawMeasurement(content, canvas: canvas, over: background, in: context) }
+        if let label, let pointer {
+            renderer.drawLabel(label, near: CGPoint(x: pointer.x, y: pointer.y), canvas: canvas, in: context)
+        }
     }
 }

@@ -36,6 +36,34 @@ import Testing
         #expect(buffer.color(9, 10)[2] > 200)
     }
 
+    /// A line that is thicker, blurred or outside the object hides the pixels being measured.
+    @Test func anOutlineIsOnePixelInsideTheObject() throws {
+        let canvas = Canvas(width: 60, height: 60)
+        let document = ShotDocument(layers: [Layer(content: .bounds(PixelRect(x: 10, y: 10, width: 20, height: 12)))])
+        let output = try #require(ShotRenderer().render(canvas.image, document: document))
+        let buffer = try #require(PixelBuffer(output))
+        #expect(buffer.color(9, 15) == [255, 255, 255, 255])
+        #expect(buffer.color(10, 15) == buffer.color(29, 15))
+        #expect(buffer.color(10, 15)[2] < 60)
+        #expect(buffer.color(11, 15) == buffer.color(15, 15))
+        #expect(buffer.color(30, 15) == [255, 255, 255, 255])
+    }
+
+    @Test(arguments: [LayerColor.white, .black]) func measurementsStandOutFromTheBackground(color: LayerColor) throws {
+        let canvas = Canvas(width: 60, height: 60)
+        canvas.context.setFillColor(color.cgColor)
+        canvas.context.fill(CGRect(x: 0, y: 0, width: 60, height: 60))
+        let line = Layer(content: .distance(from: CGPoint(x: 5, y: 50), to: CGPoint(x: 55, y: 50)))
+        let output = try #require(ShotRenderer().render(canvas.image, document: ShotDocument(layers: [line])))
+        let buffer = try #require(PixelBuffer(output))
+        func luminance(_ y: Int) -> Double {
+            let channels = buffer.color(30, y).prefix(3).map { pow(Double($0) / 255, 2.2) }
+            return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 + 0.05
+        }
+        let contrast = max(luminance(50), luminance(56)) / min(luminance(50), luminance(56))
+        #expect(contrast > 3)
+    }
+
     @Test(arguments: [(Backdrop.Ratio.automatic, 220, 120), (.square, 220, 220), (.wide, 220, 124)])
     func backdropAddsRoomAndRespectsTheRatio(ratio: Backdrop.Ratio, width: Int, height: Int) throws {
         let document = ShotDocument(backdrop: Backdrop(fill: .windowColor, padding: 0.05, ratio: ratio))

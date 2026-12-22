@@ -1,6 +1,13 @@
 import CoreGraphics
 
 public extension Layer {
+    var isMeasurement: Bool {
+        switch content {
+        case .distance, .bounds, .guide: true
+        default: false
+        }
+    }
+
     /// Where the layer sits, without its line width or label.
     func frame(renderer: ShotRenderer, canvas: CGRect) -> CGRect {
         switch content {

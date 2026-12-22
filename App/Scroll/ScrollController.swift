@@ -43,9 +43,13 @@ final class ScrollController {
     }
 
     private func outline(_ area: CGRect) -> NSPanel {
-        let panel = makePanel(frame: area.insetBy(dx: -3, dy: -3))
+        let panel = makePanel(frame: area.insetBy(dx: -2, dy: -2))
         panel.ignoresMouseEvents = true
-        panel.contentView = NSHostingView(rootView: Rectangle().strokeBorder(Color.accentColor, lineWidth: 3))
+        // The dark hairline keeps the yellow one visible on a white page.
+        panel.contentView = NSHostingView(
+            rootView: Rectangle().strokeBorder(Color.ink.opacity(0.35))
+                .overlay { Rectangle().strokeBorder(Color.accentColor).padding(1) }
+        )
         return panel
     }
 
@@ -103,7 +107,7 @@ private struct ScrollControl: View {
             Text(verbatim: "\(session.width) × \(session.height)").font(.readout)
             Label(message, systemImage: isWarning ? "exclamationmark.triangle.fill" : "arrow.down")
                 .font(.itemDetail)
-                .foregroundStyle(isWarning ? .primary : .secondary)
+                .foregroundStyle(.primary.opacity(isWarning ? 1 : 0.7))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 34)

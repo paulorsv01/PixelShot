@@ -48,7 +48,10 @@ command line only talks to the app it is embedded in.
 
 Start from the system component. Our own touch is limited to what makes PixelShot recognizable:
 
-- Yellow is a fill with `Color.ink` on top, for the current mode and the main action. It is unreadable as text.
+- Yellow is scarce: a line one point thick, or a fill with `Color.ink` on top for the main action and small chips.
+  Large surfaces stay neutral, and it is unreadable as text.
+- Lines sit on whole pixels and never cover more than they have to. Over light content, measurements use a deeper
+  shade; `ShotRenderer` picks it.
 - Sizes and distances use `Font.readout`. They are what people came for.
 - Spacing comes from `Space`, corners from `Radius`. An outer corner is the inner one plus the padding.
 - The stage, the thumbnails and the scrolling control float over other apps, often without the keyboard. System

@@ -63,7 +63,8 @@ public struct ShotRenderer: Sendable {
         }
         context.translateBy(x: CGFloat(-visible.x), y: CGFloat(-visible.y))
         drawImage(image, in: full.cgRect, context: context)
-        drawLayers(document.layers, ruler: document.ruler, canvas: full.cgRect, in: context)
+        let background = document.hasMeasurements ? PixelBuffer(image) : nil
+        drawLayers(document.layers, ruler: document.ruler, canvas: full.cgRect, over: background, in: context)
         return context.makeImage()
     }
 
@@ -74,8 +75,11 @@ public struct ShotRenderer: Sendable {
         }))
     }
 
-    /// Expects a context whose origin is the top-left corner of the image.
-    public func drawLayers(_ layers: [Layer], ruler: Ruler, canvas: CGRect, in context: CGContext) {
+    /// Expects a context whose origin is the top-left corner of the image. `background` is that image, which
+    /// decides the colour of the measurements.
+    public func drawLayers(
+        _ layers: [Layer], ruler: Ruler, canvas: CGRect, over background: PixelBuffer?, in context: CGContext
+    ) {
         for layer in layers {
             if case let .redaction(rect) = layer.content {
                 context.setFillColor(LayerColor.black.cgColor)
@@ -84,7 +88,7 @@ public struct ShotRenderer: Sendable {
         }
         drawSpotlights(layers, canvas: canvas, in: context)
         for layer in layers {
-            draw(layer, canvas: canvas, in: context)
+            draw(layer, canvas: canvas, over: background, in: context)
         }
         // Labels go on top of every line, each in its own place, so no number is ever covered.
         var taken: [CGRect] = []
@@ -114,7 +118,7 @@ public struct ShotRenderer: Sendable {
         context.restoreGState()
     }
 
-    private func draw(_ layer: Layer, canvas: CGRect, in context: CGContext) {
+    private func draw(_ layer: Layer, canvas: CGRect, over background: PixelBuffer?, in context: CGContext) {
         let width = layer.style.lineWidth * scale
         context.saveGState()
         defer { context.restoreGState() }
@@ -149,18 +153,8 @@ public struct ShotRenderer: Sendable {
             drawText(line, topLeft: origin, in: context)
         case let .counter(center, number):
             drawCounter(number, center: center, style: layer.style, in: context)
-        case let .distance(from, to):
-            drawDistance(from: from, to: to, in: context)
-        case let .bounds(rect):
-            context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: 0.18) ?? LayerColor.yellow.cgColor)
-            context.fill(rect.cgRect)
-            strokeMeasure(CGPath(rect: rect.cgRect, transform: nil), in: context)
-        case let .guide(axis, position):
-            let path = CGMutablePath()
-            let at = CGFloat(position)
-            path.move(to: axis == .horizontal ? CGPoint(x: canvas.minX, y: at) : CGPoint(x: at, y: canvas.minY))
-            path.addLine(to: axis == .horizontal ? CGPoint(x: canvas.maxX, y: at) : CGPoint(x: at, y: canvas.maxY))
-            strokeMeasure(path, in: context)
+        case .distance, .bounds, .guide:
+            drawMeasurement(layer.content, canvas: canvas, over: background, in: context)
         }
     }
 
@@ -189,20 +183,70 @@ public struct ShotRenderer: Sendable {
         drawText(line, center: center, in: context)
     }
 
-    private func drawDistance(from: CGPoint, to: CGPoint, in context: CGContext) {
-        let isHorizontal = Self.isHorizontal(from, to)
-        let tick = Self.tick * scale
-        let path = CGMutablePath()
-        path.move(to: from)
-        path.addLine(to: to)
-        for end in [from, to] {
-            path.move(to: isHorizontal ? CGPoint(x: end.x, y: end.y - tick) : CGPoint(x: end.x - tick, y: end.y))
-            path.addLine(to: isHorizontal ? CGPoint(x: end.x, y: end.y + tick) : CGPoint(x: end.x + tick, y: end.y))
+    // MARK: - Measurements
+
+    /// The lines of a measurement without its number, for one that is still changing.
+    public func drawMeasurement(
+        _ content: Layer.Content, canvas: CGRect, over background: PixelBuffer?, in context: CGContext
+    ) {
+        let lines = lines(of: content, canvas: canvas)
+        if case let .bounds(rect) = content {
+            context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: 0.1) ?? LayerColor.yellow.cgColor)
+            context.fill(rect.cgRect)
         }
-        strokeMeasure(path, in: context)
+        context.setFillColor(Self.lineColor(along: lines, over: background))
+        context.fill(lines)
     }
 
-    private static let tick: CGFloat = 5
+    /// One point thick and on whole pixels, so they stay sharp. They never leave what they measure: the outer
+    /// edges of the lines are its limits.
+    private func lines(of content: Layer.Content, canvas: CGRect) -> [CGRect] {
+        let thickness = max(1, scale.rounded())
+        switch content {
+        case let .distance(from, to):
+            let tick = Self.tick * thickness
+            let isHorizontal = Self.isHorizontal(from, to)
+            let line = isHorizontal
+                ? CGRect(x: min(from.x, to.x).rounded(), y: from.y.rounded(.down), width: abs(to.x - from.x).rounded(), height: thickness)
+                : CGRect(x: from.x.rounded(.down), y: min(from.y, to.y).rounded(), width: thickness, height: abs(to.y - from.y).rounded())
+            let ends: [CGRect] = isHorizontal
+                ? [line.minX, line.maxX - thickness].map { CGRect(x: $0, y: line.minY - tick, width: thickness, height: tick * 2 + thickness) }
+                : [line.minY, line.maxY - thickness].map { CGRect(x: line.minX - tick, y: $0, width: tick * 2 + thickness, height: thickness) }
+            return [line] + ends
+        case let .bounds(rect):
+            let rect = rect.cgRect
+            return [
+                CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: thickness),
+                CGRect(x: rect.minX, y: rect.maxY - thickness, width: rect.width, height: thickness),
+                CGRect(x: rect.minX, y: rect.minY, width: thickness, height: rect.height),
+                CGRect(x: rect.maxX - thickness, y: rect.minY, width: thickness, height: rect.height),
+            ]
+        case let .guide(axis, position):
+            return [axis == .horizontal
+                ? CGRect(x: canvas.minX, y: CGFloat(position), width: canvas.width, height: thickness)
+                : CGRect(x: CGFloat(position), y: canvas.minY, width: thickness, height: canvas.height)]
+        default:
+            return []
+        }
+    }
+
+    /// A thin yellow line is lost on a light background, so a deeper shade takes over there.
+    private static func lineColor(along lines: [CGRect], over background: PixelBuffer?) -> CGColor {
+        guard let background else { return LayerColor.yellow.cgColor }
+        let samples = lines.flatMap { line in
+            (0 ..< 16).compactMap { step -> Double? in
+                let progress = (CGFloat(step) + 0.5) / 16
+                return background.brightness(
+                    x: Int(line.minX + line.width * progress), y: Int(line.minY + line.height * progress)
+                )
+            }
+        }
+        let isLight = samples.reduce(0, +) > 0.67 * Double(samples.count)
+        return isLight ? CGColor(srgbRed: 0.8, green: 0.44, blue: 0, alpha: 1) : LayerColor.yellow.cgColor
+    }
+
+    /// How far the ends of a distance stand out, in line widths.
+    private static let tick: CGFloat = 3
 
     private static func isHorizontal(_ from: CGPoint, _ to: CGPoint) -> Bool {
         abs(to.x - from.x) >= abs(to.y - from.y)
@@ -225,18 +269,6 @@ public struct ShotRenderer: Sendable {
                 : CGPoint(x: middle.x + size.width / 2 + gap, y: middle.y))
         default:
             return nil
-        }
-    }
-
-    /// Yellow with a dark edge, so measurements stay readable on any content.
-    private func strokeMeasure(_ path: CGPath, in context: CGContext) {
-        context.setLineCap(.butt)
-        context.setLineJoin(.miter)
-        for (color, width) in [(LayerColor.black, 3.0), (LayerColor.yellow, 2.0)] {
-            context.setStrokeColor(color.cgColor)
-            context.setLineWidth(width * scale)
-            context.addPath(path)
-            context.strokePath()
         }
     }
 
@@ -290,6 +322,19 @@ public struct ShotRenderer: Sendable {
         return CGSize(width: size.width + 12 * scale, height: size.height + 4 * scale)
     }
 
+    /// A label that follows the pointer and changes sides where the canvas ends.
+    public func drawLabel(_ text: String, near pointer: CGPoint, canvas: CGRect, in context: CGContext) {
+        let size = labelSize(text)
+        let gap = 12 * scale
+        let fitsRight = pointer.x + gap + size.width <= canvas.maxX
+        let fitsBelow = pointer.y + gap + size.height <= canvas.maxY
+        let center = CGPoint(
+            x: fitsRight ? pointer.x + gap + size.width / 2 : pointer.x - gap - size.width / 2,
+            y: fitsBelow ? pointer.y + gap + size.height / 2 : pointer.y - gap - size.height / 2
+        )
+        _ = drawLabel(text, center: center, canvas: canvas, avoiding: [], in: context)
+    }
+
     private func drawLabel(
         _ text: String, center: CGPoint, canvas: CGRect, avoiding taken: [CGRect], in context: CGContext
     ) -> CGRect {
@@ -301,7 +346,7 @@ public struct ShotRenderer: Sendable {
         while let other = taken.first(where: { $0.intersects(frame) }) { frame.origin.y = other.maxY + 2 * scale }
         frame.origin.x = max(canvas.minX, min(frame.minX, canvas.maxX - size.width))
         frame.origin.y = max(canvas.minY, min(frame.minY, canvas.maxY - size.height))
-        context.setFillColor(LayerColor.black.cgColor)
+        context.setFillColor(LayerColor.black.cgColor.copy(alpha: 0.86) ?? LayerColor.black.cgColor)
         context.addPath(roundedPath(frame, radius: size.height / 2))
         context.fillPath()
         drawText(

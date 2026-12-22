@@ -207,15 +207,15 @@ private struct HistoryCard: View {
                 .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(.primary.opacity(0.12)) }
                 .overlay {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: Radius.card + 3).strokeBorder(Color.accentColor, lineWidth: 3).padding(-3)
+                        RoundedRectangle(cornerRadius: Radius.card + 2).strokeBorder(Color.accentColor, lineWidth: 2).padding(-2)
                     }
                 }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Space.xs) {
                     Text(record.title).font(.itemTitle).lineLimit(1)
-                    if record.isFavorite { Image(systemName: "star.fill").imageScale(.small).foregroundStyle(.secondary) }
+                    if record.isFavorite { Image(systemName: "star.fill").imageScale(.small).foregroundStyle(.primary.opacity(0.7)) }
                 }
-                Text(caption).font(.itemDetail).foregroundStyle(.secondary).lineLimit(1)
+                Text(caption).font(.itemDetail).foregroundStyle(.primary.opacity(0.7)).lineLimit(1)
             }
             .padding(.horizontal, 2)
         }

@@ -177,7 +177,8 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         context.clip()
         context.translateBy(x: offset.x, y: offset.y)
         let layers = model.document.layers.filter { $0.id != model.editingID }
-        model.renderer.drawLayers(layers, ruler: model.document.ruler, canvas: model.canvas, in: context)
+        let background = layers.contains(where: \.isMeasurement) ? model.pixels : nil
+        model.renderer.drawLayers(layers, ruler: model.document.ruler, canvas: model.canvas, over: background, in: context)
         context.restoreGState()
 
         context.translateBy(x: offset.x, y: offset.y)

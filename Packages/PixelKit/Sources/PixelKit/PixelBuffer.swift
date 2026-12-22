@@ -49,6 +49,13 @@ public struct PixelBuffer: Sendable {
 
     @inlinable func offset(_ x: Int, _ y: Int) -> Int { (y * width + x) * 4 }
 
+    /// From 0 to 1, weighing the channels as the eye does. Nil outside the image.
+    func brightness(x: Int, y: Int) -> Double? {
+        guard (0 ..< width).contains(x), (0 ..< height).contains(y) else { return nil }
+        let start = offset(x, y)
+        return (Double(bytes[start]) * 0.2126 + Double(bytes[start + 1]) * 0.7152 + Double(bytes[start + 2]) * 0.0722) / 255
+    }
+
     /// Largest difference between two pixels in any colour channel.
     @inlinable func difference(_ a: Int, _ b: Int) -> Int {
         var largest = 0

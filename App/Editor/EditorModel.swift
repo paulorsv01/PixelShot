@@ -58,7 +58,8 @@ final class EditorModel {
     /// The document when the gesture began, so a whole drag undoes in one step.
     @ObservationIgnored private var beforeGesture: ShotDocument?
     @ObservationIgnored private var pressPoint = CGPoint.zero
-    @ObservationIgnored private lazy var detector = PixelBuffer(image).map { EdgeDetector(buffer: $0) }
+    @ObservationIgnored private(set) lazy var pixels = PixelBuffer(image)
+    private var detector: EdgeDetector? { pixels.map { EdgeDetector(buffer: $0) } }
 
     init(image: CGImage, document: ShotDocument, renderer: ShotRenderer) {
         self.image = image

@@ -18,14 +18,7 @@ public struct ShotDocument: Codable, Hashable, Sendable {
         self.ruler = ruler
     }
 
-    public var hasMeasurements: Bool {
-        layers.contains {
-            switch $0.content {
-            case .distance, .bounds, .guide: true
-            default: false
-            }
-        }
-    }
+    public var hasMeasurements: Bool { layers.contains(where: \.isMeasurement) }
 
     public var redactions: [CGRect] {
         layers.compactMap { if case let .redaction(rect) = $0.content { rect } else { nil } }
