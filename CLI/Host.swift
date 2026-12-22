@@ -10,7 +10,7 @@ enum Host {
         return app.flatMap { $0.pathExtension == "app" ? Bundle(url: $0) : nil }
     }()
 
-    static let bundleIdentifier = bundle?.bundleIdentifier ?? "com.paulorsv01.PixelShot"
+    static let bundleIdentifier = bundle?.bundleIdentifier ?? "com.pixelshot.app"
     static let version = bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
     static let store = ShotStore(root: AppFolder.history(bundleIdentifier: bundleIdentifier))
 

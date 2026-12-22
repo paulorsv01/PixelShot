@@ -85,7 +85,7 @@ Copy that folder to where your agent looks for skills, such as `~/.claude/skills
 
 ## Where things are
 
-Captures live in `~/Library/Application Support/com.paulorsv01.PixelShot/History`, one folder each, with the
+Captures live in `~/Library/Application Support/com.pixelshot.app/History`, one folder each, with the
 original, the layers as JSON and a thumbnail. By default they are kept for 30 days or 5 GB, whichever comes
 first, and favourites stay until you delete them.
 

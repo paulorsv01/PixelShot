@@ -29,7 +29,7 @@ view also needs a look at the running app, in light and dark.
 Screen recording permission belongs to a signature. Builds signed to run locally lose it every time, so set
 `Config/Local.xcconfig` as the README describes before testing captures.
 
-Debug builds use the identifier `com.paulorsv01.PixelShot.debug`, with their own history and settings. The
+Debug builds use the identifier `com.pixelshot.app.debug`, with their own history and settings. The
 command line only talks to the app it is embedded in.
 
 ## Rules that the code depends on

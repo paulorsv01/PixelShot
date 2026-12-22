@@ -26,7 +26,7 @@ final class AppModel {
     /// The capture in progress, from the frozen screen to the history.
     private var work: Task<Void, Never>?
 
-    private static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.paulorsv01.PixelShot"
+    private static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.pixelshot.app"
 
     init(
         preferences: Preferences = Preferences(), capturer: any ScreenCapturing = ScreenCapturer(),
