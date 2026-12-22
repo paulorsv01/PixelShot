@@ -46,6 +46,18 @@ import Testing
         #expect(EdgeDetector(buffer: canvas.buffer, tolerance: 20).span(at: start)?.rect.width == 70)
     }
 
+    /// The most common backgrounds behind white cards on iOS, Android and the web.
+    @Test(arguments: [(242, 242, 247), (243, 237, 247), (245, 245, 245)])
+    func seesWhiteCardsOnALightBackground(red: Int, green: Int, blue: Int) throws {
+        let background = CGColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1)
+        let canvas = Canvas(width: 200, height: 200, background: background)
+        canvas.fill(PixelRect(x: 16, y: 20, width: 168, height: 52), .white)
+        canvas.fill(PixelRect(x: 16, y: 107, width: 168, height: 52), .white)
+        let detector = EdgeDetector(buffer: canvas.buffer)
+        #expect(detector.span(at: PixelPoint(x: 100, y: 90))?.rect.height == 35)
+        #expect(detector.object(in: PixelRect(x: 4, y: 10, width: 192, height: 80)) == PixelRect(x: 16, y: 20, width: 168, height: 52))
+    }
+
     @Test func guidesSnapToANearbyEdgeOnly() {
         let detector = cards()
         #expect(detector.guidePosition(.vertical, near: PixelPoint(x: 23, y: 60)) == 20)

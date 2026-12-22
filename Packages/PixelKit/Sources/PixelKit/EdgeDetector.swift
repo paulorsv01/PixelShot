@@ -12,7 +12,8 @@ public struct EdgeSpan: Hashable, Sendable {
 /// Finds where things begin and end in a frozen screen by looking for colour changes.
 public struct EdgeDetector: Sendable {
     public static let toleranceRange = 2 ... 80
-    public static let defaultTolerance = 14
+    /// Low enough for a white card on a light gray page, high enough to look past most soft shadows.
+    public static let defaultTolerance = 8
 
     public let buffer: PixelBuffer
     public var tolerance: Int
