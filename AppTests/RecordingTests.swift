@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import Carbon.HIToolbox
 import PixelKit
 import Testing
 @testable import PixelShot
@@ -59,7 +60,47 @@ import Testing
     }
 }
 
+@MainActor struct ShownKeysTests {
+    private func press(
+        _ code: Int, _ characters: String, _ flags: NSEvent.ModifierFlags = [], shown: ShownKeys, isRepeat: Bool = false
+    ) -> KeyTrack.Press? {
+        KeyMonitor.press(keyCode: UInt16(code), flags: flags, characters: characters, isRepeat: isRepeat, shown: shown)
+    }
+
+    @Test func `Shortcuts are shown with their modifiers in the order of macOS`() {
+        #expect(press(kVK_ANSI_4, "$", [.command, .shift], shown: .shortcuts) == .keys(["⇧", "⌘", "4"]))
+        #expect(press(kVK_LeftArrow, "\u{F702}", [.option, .numericPad, .function], shown: .shortcuts) == .keys(["⌥", "←"]))
+        #expect(press(kVK_Escape, "\u{1B}", shown: .shortcuts) == .keys(["⎋"]))
+    }
+
+    /// Somebody who asked for shortcuts must not find a message or a password in the video.
+    @Test func `What is typed stays out unless it was asked for`() {
+        #expect(press(kVK_ANSI_A, "a", shown: .shortcuts) == nil)
+        #expect(press(kVK_ANSI_A, "A", .shift, shown: .shortcuts) == nil)
+        #expect(press(kVK_ANSI_E, "€", .option, shown: .shortcuts) == nil)
+        #expect(press(kVK_Return, "\r", shown: .shortcuts) == nil)
+        #expect(press(kVK_ANSI_A, "a", shown: .all) == .text("a"))
+        #expect(press(kVK_ANSI_E, "€", .option, shown: .all) == .text("€"))
+        #expect(press(kVK_Delete, "\u{7F}", shown: .all) == .erase)
+        #expect(press(kVK_Return, "\r", shown: .all) == .keys(["↩"]))
+    }
+
+    @Test func `Holding a shortcut and stopping the recording show nothing`() {
+        #expect(press(kVK_ANSI_Z, "z", .command, shown: .all, isRepeat: true) == nil)
+        #expect(press(kVK_Escape, "\u{1B}", [.command, .control], shown: .all) == nil)
+    }
+}
+
 @MainActor struct PreferencesTests {
+    /// The choices of an earlier version don't know about newer ones, and must not be lost because of that.
+    @Test func `Choices from before the keys are kept`() throws {
+        let saved = Data(#"{"showsPointer":false,"highlightsClicks":true,"recordsSystemAudio":true,"framesPerSecond":60}"#.utf8)
+        let options = try JSONDecoder().decode(RecordingOptions.self, from: saved)
+        #expect(options.framesPerSecond == 60)
+        #expect(options.shownKeys == nil)
+    }
+
+
     @Test(arguments: [ShortcutSet.macOS, .separate]) func `No two actions start with the same shortcut`(set: ShortcutSet) {
         #expect(Set(set.shortcuts.values).count == GlobalAction.allCases.count)
     }

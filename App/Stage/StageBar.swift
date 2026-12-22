@@ -18,11 +18,11 @@ struct StageBar: View {
 
     /// How wide the bar is for a picture. Its leading edge stays where that centers it, so that the first group never
     /// moves away from the pointer when another choice changes the rest.
-    static let width = GlassChoices<Purpose>.choiceWidth * 7 + Space.xs * 4 + GlassBar.height * 2 + GlassBar.gap * 3
+    static let width = GlassChoices<Purpose>.choiceWidth * 8 + Space.xs * 4 + GlassBar.height * 2 + GlassBar.gap * 3
     static let margin: CGFloat = 20
 
     enum Purpose {
-        case photo, video, measure, compare
+        case photo, video, text, measure, compare
     }
 
     enum Target {
@@ -80,6 +80,8 @@ struct StageBar: View {
                 .transition(.scale(scale: 0.92, anchor: .bottomTrailing).combined(with: .opacity))
         } else if model.isSettingScale {
             ScaleField(model: model)
+        } else if model.mode == .measure, model.drag == nil, let contrast = model.contrast {
+            ContrastReadout(contrast: contrast, copied: model.copiedColor, copy: model.copy)
         } else if let hint {
             Text(hint).font(.itemTitle).modifier(Caption())
         }
@@ -107,7 +109,8 @@ struct StageBar: View {
         return switch model.mode {
         case .area where model.medium == .video: "Drag over what to record"
         case .scroll: "Drag over what scrolls"
-        case .measure where model.measuredBounds == nil: "Click to keep a gap, ⇧ for its other side, or drag around something"
+        case .text: "Click some words or drag around them to copy"
+        case .measure where model.measuredBounds == nil: "Click to keep a gap, ⇧ for its other side, drag around something, or press C to copy the color"
         case .reference: "Drag to line it up, or move it pixel by pixel with the arrows"
         default: nil
         }
@@ -121,6 +124,7 @@ struct StageBar: View {
             switch model.mode {
             case .measure: GlassChoices(choices: units, selection: model.ruler.unit) { model.select($0) }
             case .reference: if let reference = model.reference { ReferenceControls(reference: reference, model: model) }
+            case .text: EmptyView()
             case .area, .window, .scroll: GlassChoices(choices: targets, selection: target, select: select)
             }
             if model.request == nil, model.mode.allowsVideo { optionsButton }
@@ -136,6 +140,7 @@ struct StageBar: View {
 
     private var purpose: Purpose {
         switch model.mode {
+        case .text: .text
         case .measure: .measure
         case .reference: .compare
         case .area, .window, .scroll: model.medium == .video ? .video : .photo
@@ -149,7 +154,10 @@ struct StageBar: View {
         ]
         // A command only ever gets a picture.
         if model.request == nil {
-            choices.insert(.init(value: .video, title: "Video", icon: .symbol("video"), help: "Record a video (V)"), at: 1)
+            choices.insert(contentsOf: [
+                .init(value: .video, title: "Video", icon: .symbol("video"), help: "Record a video (V)"),
+                .init(value: .text, title: "Text", icon: .symbol("text.viewfinder"), help: "Copy text (T)"),
+            ], at: 1)
         }
         if model.reference != nil {
             choices.append(.init(value: .compare, title: "Compare", icon: .symbol("square.on.square.dashed"), help: "Compare with the pasted picture (⌘V)"))
@@ -161,6 +169,7 @@ struct StageBar: View {
         switch purpose {
         case .photo: model.select(.photo)
         case .video: model.select(.video)
+        case .text: model.select(.text)
         case .measure: model.select(.measure)
         case .compare: model.select(.reference)
         }
@@ -171,7 +180,7 @@ struct StageBar: View {
         case .area: model.recordsDisplay ? .screen : .area
         case .window: .window
         case .scroll: .scroll
-        case .measure, .reference: nil
+        case .text, .measure, .reference: nil
         }
     }
 
@@ -263,6 +272,64 @@ private struct Caption: ViewModifier {
             .frame(minHeight: 40)
             .glassEffect(.regular, in: .capsule)
             .glassEffectTransition(.materialize)
+    }
+}
+
+/// Whether what was measured can be read, and with which colours.
+private struct ContrastReadout: View {
+    let contrast: Contrast
+    let copied: PixelColor?
+    let copy: (PixelColor) -> Void
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Text(verbatim: "Aa")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color(cgColor: contrast.foreground.cgColor))
+                .frame(width: 44, height: 28)
+                .background(Color(cgColor: contrast.background.cgColor), in: .rect(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.2)) }
+                .accessibilityHidden(true)
+            HStack(spacing: Space.xs) {
+                swatch(contrast.foreground)
+                Text("on").font(.itemDetail).foregroundStyle(.secondary)
+                swatch(contrast.background)
+            }
+            Text(verbatim: contrast.label).font(.readout)
+            Label { Text(level) } icon: { Image(systemName: symbol) }
+                .font(.itemTitle)
+                .labelIconToTitleSpacing(Space.xs)
+                .help("The contrast that WCAG asks for: 4.5 for text, 7 for its strictest level, and 3 for large text and icons.")
+        }
+        .fixedSize()
+        .padding(.leading, -Space.s)
+        .modifier(Caption())
+    }
+
+    private func swatch(_ color: PixelColor) -> some View {
+        Button { copy(color) } label: {
+            Text(copied == color ? "Copied" : "\(color.hex)").monospacedDigit()
+        }
+        .buttonStyle(PillButtonStyle(isQuiet: true))
+        .pointerOnly()
+        .help("Copy this color")
+    }
+
+    private var level: LocalizedStringKey {
+        switch contrast.level {
+        case .enhanced: "AAA"
+        case .text: "AA"
+        case .large: "Only large text"
+        case .none: "Hard to read"
+        }
+    }
+
+    private var symbol: String {
+        switch contrast.level {
+        case .enhanced, .text: "checkmark.circle.fill"
+        case .large: "textformat.size.larger"
+        case .none: "exclamationmark.triangle.fill"
+        }
     }
 }
 

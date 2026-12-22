@@ -8,9 +8,10 @@ To use the command line on images or on other apps, follow [skills/pixelshot/SKI
 ## Where code goes
 
 - `Packages/PixelKit`: everything that runs without a screen. Pixels, edges, layers, rendering, storage, joining
-  of scrolled frames, movies and GIFs. Logic belongs here when a synthetic image can test it.
+  of scrolled frames, movies and GIFs, reading text and finding private data. Logic belongs here when a synthetic image
+  can test it.
 - `App`: the macOS app. `AppModel` connects the parts. Each folder is one surface: introduction, stage, thumbnail,
-  editor, history, scroll, recording, settings.
+  editor, comparison, history, scroll, recording, settings.
 - `CLI`: `pixelshot`, embedded in the app at `Contents/Helpers`. It reads the history itself and asks the running
   app for anything that needs the screen or the editor.
 
@@ -39,8 +40,11 @@ maintainer included. The command line only talks to the app it is embedded in.
   start at the bottom, are converted only where windows are placed and events arrive.
 - **The screen belongs to the user.** A command never gets a picture without Return on the frozen screen, except
   for the apps allowed in the settings. Keep that decision in `AppModel.respond(to:)`.
-- **Redaction destroys.** Done burns the bars into the stored original. A redaction that only draws over the
-  picture is a leak.
+- **Redaction destroys.** Done burns the bars into the stored original, and the text read from it is read again. A
+  redaction that only draws over the picture is a leak, and so is a word that the history still finds. The blocks
+  of `Mosaic` are made up, and two colors are all it takes from the picture, because real pixelation can be undone.
+- **Private data is a suggestion.** Nothing gets covered without a click, and the app never says that a picture is safe.
+  Apple Intelligence runs on this Mac only: use `SystemLanguageModel` and never Private Cloud Compute.
 - **Annotations have two formats.** `ShotDocument` is what is stored and can change. `Annotation` is what scripts and
   agents write, so it only grows, and it refuses what it doesn't know instead of leaving it out.
 - **Words are drawn and typed with the same measures.** `TextBlock` draws them and `WritingArea` tells the editor where
@@ -50,6 +54,9 @@ maintainer included. The command line only talks to the app it is embedded in.
   cut inside the file.
 - **The way to the permission depends on macOS.** Since 27.3 a request shows nothing and the list takes no drops, only
   apps chosen with its + button. `ScreenAccessRoute` picks what people are told, so look at both when changing it.
+- **Keys are only watched while recording.** `KeyMonitor` listens and never changes an event, skips password fields, and
+  ends with the recording. The recording of a window has no floating panels in it, so there the keys are written into the
+  movie afterwards, by `MovieFile.addKeys`.
 - **Heavy work leaves the main actor.** Everything is `@MainActor` by default; reading pixels and joining frames
   are not.
 
@@ -82,6 +89,9 @@ A change to a command, its output or an exit code also changes its `--help` and,
 differently, the skill. Data goes to stdout and messages to stderr. An error names the way out.
 
 ## Tests
+
+The first time a program reads text, Vision prepares itself for about a minute, and each build of the tests is a new
+program. Pass a `ReadText` to whatever reads in the app tests. Only `TextReaderTests`, in the engine, uses the real one.
 
 Swift Testing, on what a user or a caller can observe. Name the regression a test would catch, and start a bug fix
 with the test that fails.

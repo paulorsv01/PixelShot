@@ -23,6 +23,7 @@ struct StageOptions: View {
                 Divider()
                 toggle("Pointer", "cursorarrow", $preferences.recording.showsPointer)
                 toggle("Highlight clicks", "cursorarrow.click", $preferences.recording.highlightsClicks)
+                keys
             } else {
                 // Without a timer, the pointer is busy choosing on the frozen picture.
                 toggle("Pointer", "cursorarrow", $preferences.showsPointer)
@@ -38,6 +39,7 @@ struct StageOptions: View {
         .clipShape(.rect(cornerRadius: GlassBar.height / 2))
         .glassEffect(.regular, in: .rect(cornerRadius: GlassBar.height / 2))
         .animation(.snappy(duration: 0.25), value: preferences.recording.microphoneID == nil)
+        .animation(.snappy(duration: 0.25), value: preferences.recording.shownKeys == nil)
     }
 
     private func row(_ title: LocalizedStringKey, _ symbol: String, @ViewBuilder control: () -> some View) -> some View {
@@ -52,6 +54,24 @@ struct StageOptions: View {
 
     private func toggle(_ title: LocalizedStringKey, _ symbol: String, _ isOn: Binding<Bool>) -> some View {
         row(title, symbol) { Toggle(title, isOn: isOn).labelsHidden().pointerOnly() }
+    }
+
+    // MARK: - Keys
+
+    @ViewBuilder private var keys: some View {
+        toggle("Show keys", "keyboard", .init(get: { preferences.recording.shownKeys != nil }, set: {
+            preferences.recording.shownKeys = $0 ? .shortcuts : nil
+        }))
+        if let shown = preferences.recording.shownKeys {
+            HStack {
+                Spacer()
+                Segments(values: ShownKeys.allCases, selection: .init(get: { shown }, set: { preferences.recording.shownKeys = $0 })) {
+                    Text($0.title)
+                }
+            }
+            .padding(.top, -Space.s)
+            .transition(.opacity)
+        }
     }
 
     // MARK: - Microphone
@@ -84,5 +104,14 @@ struct StageOptions: View {
         .buttonStyle(.plain)
         .pointerOnly()
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+extension ShownKeys {
+    var title: LocalizedStringKey {
+        switch self {
+        case .shortcuts: "Shortcuts"
+        case .all: "Everything typed"
+        }
     }
 }

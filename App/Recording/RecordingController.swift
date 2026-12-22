@@ -86,7 +86,9 @@ final class RecordingController {
 
     var isRunning: Bool { session != nil }
 
-    func run(_ recording: any ScreenRecording, target: RecordingTarget, on display: FrozenDisplay) async throws -> URL? {
+    func run(
+        _ recording: any ScreenRecording, target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, keys: KeyOverlay? = nil
+    ) async throws -> URL? {
         let session = RecordingSession(recording)
         self.session = session
         let activity = ProcessInfo.processInfo.beginActivity(
@@ -106,7 +108,9 @@ final class RecordingController {
         outline?.orderFrontRegardless()
         control.orderFrontRegardless()
         showStatusItem(session)
+        keys?.start { session.state == .recording ? session.elapsed / .seconds(1) : nil }
         defer {
+            keys?.close()
             ProcessInfo.processInfo.endActivity(activity)
             clock?.cancel()
             statusItem.map(NSStatusBar.system.removeStatusItem)
@@ -115,7 +119,17 @@ final class RecordingController {
             self.session = nil
             close(control, after: session.interruption)
         }
-        return try await session.result()
+        let movie = try await session.result()
+        guard let movie, let track = keys?.track, !track.isEmpty, case .window = target else { return movie }
+        do {
+            let output = movie.deletingLastPathComponent().appending(path: "keys.mp4")
+            try await MovieFile.addKeys(track, to: movie, scale: display.scale, framesPerSecond: options.framesPerSecond, output: output)
+            return output
+        } catch {
+            // A recording without its keys is still worth keeping.
+            present(error)
+            return movie
+        }
     }
 
     func stop() { session?.stop() }

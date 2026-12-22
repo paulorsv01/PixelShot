@@ -9,8 +9,11 @@ final class StageController {
     /// Whether something was measured the last time.
     private(set) var hasMeasured = false
 
-    init(preferences: Preferences) {
+    private let copy: (String) -> Void
+
+    init(preferences: Preferences, copy: @escaping (String) -> Void) {
         self.preferences = preferences
+        self.copy = copy
     }
 
     var isOpen: Bool { model != nil }
@@ -20,6 +23,7 @@ final class StageController {
         request: StageModel.Request? = nil
     ) async -> StageModel.Outcome {
         let model = StageModel(displays: displays, mode: mode, medium: medium, request: request)
+        model.onCopy = copy
         self.model = model
         panels = displays.map { display in
             let panel = StagePanel(frame: display.frame)

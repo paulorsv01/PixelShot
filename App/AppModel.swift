@@ -20,6 +20,7 @@ final class AppModel {
     private let countdown = CountdownController()
     private(set) var recorder: RecordingController!
     private let pins = PinController()
+    private let notices = NoticeController()
     private var thumbnails: ThumbnailController!
     private let windows = CaptureWindows()
     private var editors: [UUID: EditorSession] = [:]
@@ -40,13 +41,16 @@ final class AppModel {
         screenAccess = ScreenAccessGuide { capturer.isAuthorized }
         library = ShotLibrary(store: store)
         exporter = ShotExporter(preferences: preferences)
-        stage = StageController(preferences: preferences)
+        stage = StageController(preferences: preferences, copy: exporter.copy)
         scroll = ScrollController(capturer: capturer)
         thumbnails = ThumbnailController(preferences: preferences, actions: ThumbnailActions(
             copy: { [unowned self] id in copy(id) { self.thumbnails.stack.remove(id) } },
             save: { [unowned self] id in save(id) { self.thumbnails.stack.remove(id) } },
             edit: { [unowned self] id in edit(id) },
             pin: { [unowned self] id in pin(id) { self.thumbnails.stack.remove(id) } },
+            copyText: { [unowned self] id in copyText(id) },
+            handOff: { [unowned self] id in handOff(id) },
+            compare: { [unowned self] id in compare(id) },
             dragFile: { [unowned self] id in dragFile(id) }
         ))
         history = HistoryController(library: library, actions: HistoryActions(
@@ -54,6 +58,15 @@ final class AppModel {
             copy: { [unowned self] id in copy(id) { self.history.close() } },
             save: { [unowned self] id in save(id) { self.history.close() } },
             pin: { [unowned self] id in pin(id) { self.history.close() } },
+            copyText: { [unowned self] id in
+                history.close()
+                copyText(id)
+            },
+            handOff: { [unowned self] id in
+                history.close()
+                handOff(id)
+            },
+            compare: { [unowned self] id in compare(id) },
             dragFile: { [unowned self] id in dragFile(id) }
         ))
         recorder = RecordingController { [unowned self] in present($0) }
@@ -66,6 +79,7 @@ final class AppModel {
         Task {
             await library.load()
             await library.prune(preferences.retention)
+            readTexts()
         }
         // The introduction asks for everything in its own time, whether to look for updates included.
         if preferences.introductionStep == nil { updater?.start() } else { showIntroduction() }
@@ -74,6 +88,16 @@ final class AppModel {
         }
         self.server = server
         do { try server.start() } catch { present(error) }
+    }
+
+    /// In the background and behind everything else. Getting the reader ready takes macOS a minute after each update, so it
+    /// is better done now than when somebody wants to copy a word.
+    func readTexts() {
+        if !preferences.readsText { library.removeTexts() }
+        Task(priority: .utility) {
+            await TextReader.prepare()
+            if preferences.readsText { await library.readTexts() }
+        }
     }
 
     func prepareToQuit() { windows.prepareToQuit() }
@@ -153,6 +177,9 @@ final class AppModel {
 
     // MARK: - Capturing
 
+    /// What the app itself puts over the screen, which has no place in a capture.
+    private var ownWindowIDs: [CGWindowID] { thumbnails.windowIDs + notices.windowIDs }
+
     private var isBusy: Bool {
         isFreezing || stage.isOpen || scroll.isRunning || countdown.isRunning || recorder.isRunning
     }
@@ -180,7 +207,7 @@ final class AppModel {
         isFreezing = true
         self.work = Task {
             do {
-                let displays = try await capturer.freeze(excluding: thumbnails.windowIDs, showsPointer: showsPointer)
+                let displays = try await capturer.freeze(excluding: ownWindowIDs, showsPointer: showsPointer)
                 isFreezing = false
                 try await work(displays)
             } catch {
@@ -195,7 +222,7 @@ final class AppModel {
     private func afterDelay(_ outcome: StageModel.Outcome) async throws -> StageModel.Outcome {
         guard preferences.delay > 0 else { return outcome }
         switch outcome {
-        case .cancelled, .scroll, .record: return outcome
+        case .cancelled, .scroll, .text, .record: return outcome
         case let .area(old, rect, _, ruler, isPrivate):
             guard let display = try await frozenAgain(old, choice: old.screenRect(rect)) else { return .cancelled }
             return .area(display, rect, layers: [], ruler: ruler, isPrivate: isPrivate)
@@ -211,7 +238,7 @@ final class AppModel {
     private func frozenAgain(_ display: FrozenDisplay, choice: CGRect) async throws -> FrozenDisplay? {
         guard await countDown(.photo, under: choice, on: display) else { return nil }
         let displays = try await capturer.freeze(
-            excluding: thumbnails.windowIDs + countdown.windowIDs, showsPointer: preferences.showsPointer
+            excluding: ownWindowIDs + countdown.windowIDs, showsPointer: preferences.showsPointer
         )
         guard let live = displays.first(where: { $0.id == display.id }) else { throw CaptureError.displayUnavailable }
         return live
@@ -248,8 +275,12 @@ final class AppModel {
             )
         case let .scroll(display, region):
             let center = PixelPoint(x: region.x + region.width / 2, y: region.y + region.height / 2)
-            guard let image = await scroll.run(region, on: display, excluding: thumbnails.windowIDs) else { return nil }
+            guard let image = await scroll.run(region, on: display, excluding: ownWindowIDs) else { return nil }
             return try await keep(image, from: display, kind: .scroll, window: display.windows.first { $0.frame.contains(center) })
+        case let .text(display, area):
+            guard let image = display.image.cropping(to: area.cgRect) else { return nil }
+            try await copyText(on: NSScreen.screens.first { $0.displayID == display.id }) { try await TextReader().read(image) }
+            return nil
         case let .record(display, target, isPrivate):
             return try await record(target, on: display, isPrivate: isPrivate)
         }
@@ -278,6 +309,7 @@ final class AppModel {
         let screen = NSScreen.screens.first { $0.displayID == display.id }
         if let thumbnail = await library.thumbnail(record.id) { thumbnails.show(record, image: thumbnail, on: screen) }
         await library.prune(preferences.retention)
+        readNewTexts()
     }
 
     // MARK: - Recording
@@ -303,11 +335,22 @@ final class AppModel {
             case .denied: return nil
             }
         }
+        if options.shownKeys != nil, !KeyMonitor.isAllowed {
+            guard explainKeys() else { return nil }
+            options.shownKeys = nil
+        }
         guard await countDown(.video, under: area, on: display) else { return nil }
-        let recording = try await capturer.record(target, on: display, options: options)
+        let keys = options.shownKeys.map { KeyOverlay($0, over: area, scale: display.scale) }
+        let recording: any ScreenRecording
+        do {
+            recording = try await capturer.record(target, on: display, options: options, including: keys.map { [$0.windowID] } ?? [])
+        } catch {
+            keys?.close()
+            throw error
+        }
         hotKeys.onStop = { [weak self] in self?.recorder.stop() }
         defer { hotKeys.onStop = nil }
-        guard let movie = try await recorder.run(recording, target: target, on: display) else { return nil }
+        guard let movie = try await recorder.run(recording, target: target, on: display, options: options, keys: keys) else { return nil }
         return try await keep(movie, from: display, window: window, isPrivate: isPrivate)
     }
 
@@ -341,20 +384,37 @@ final class AppModel {
 
     /// Returns true to go on without sound from the microphone.
     private func explainMicrophone() -> Bool {
+        explain(
+            String(localized: "PixelShot can't use the microphone"),
+            String(localized: "Allow it in System Settings, Privacy & Security, Microphone, or record without it."),
+            goOn: String(localized: "Record Without It")
+        ) { SystemSettings.microphone.open() }
+    }
+
+    /// Returns true to go on without showing the keys.
+    private func explainKeys() -> Bool {
+        explain(
+            String(localized: "PixelShot can't see which keys you press"),
+            String(localized: "Allow it in System Settings, Privacy & Security, Input Monitoring. It only looks while it records, and nothing leaves this Mac."),
+            goOn: String(localized: "Record Without Them")
+        ) {
+            // Puts the app in the list, where it only has to be turned on.
+            CGRequestListenEventAccess()
+            SystemSettings.inputMonitoring.open()
+        }
+    }
+
+    private func explain(_ title: String, _ text: String, goOn: String, openSettings: () -> Void) -> Bool {
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = String(localized: "PixelShot can't use the microphone")
-        alert.informativeText = String(localized: "Allow it in System Settings, Privacy & Security, Microphone, or record without it.")
+        alert.messageText = title
+        alert.informativeText = text
         alert.addButton(withTitle: String(localized: "Open System Settings"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.addButton(withTitle: String(localized: "Record Without It"))
-        switch alert.runModal() {
-        case .alertThirdButtonReturn: return true
-        case .alertFirstButtonReturn:
-            SystemSettings.microphone.open()
-        default: break
-        }
-        return false
+        alert.addButton(withTitle: goOn)
+        let answer = alert.runModal()
+        if answer == .alertFirstButtonReturn { openSettings() }
+        return answer == .alertThirdButtonReturn
     }
 
     // MARK: - Commands
@@ -363,6 +423,7 @@ final class AppModel {
         switch request {
         case let .capture(target): await capture(target)
         case let .show(id, annotations, waits): await show(id, annotations: annotations, waits: waits)
+        case let .compare(id, before): compare(id, before: before)
         }
     }
 
@@ -376,7 +437,7 @@ final class AppModel {
         do {
             isFreezing = true
             defer { isFreezing = false }
-            let displays = try await capturer.freeze(excluding: thumbnails.windowIDs, showsPointer: false)
+            let displays = try await capturer.freeze(excluding: ownWindowIDs, showsPointer: false)
             isFreezing = false
             let proposal = try Self.proposal(for: target, in: displays)
             if let window = proposal?.window, let app = window.bundleIdentifier, preferences.unattendedApps.contains(app),
@@ -460,6 +521,41 @@ final class AppModel {
         }
     }
 
+    private func copyText(_ id: UUID) {
+        guard let record = library.record(id), !record.isRecording else { return }
+        attempt {
+            try await self.copyText {
+                let text = try await self.library.text(of: id)
+                return record.document.crop.map(text.inside) ?? text
+            }
+        }
+    }
+
+    private func copyText(on screen: NSScreen? = nil, reading: () async throws -> PictureText) async throws {
+        notices.showProgress("Reading the text…", on: screen)
+        let text: PictureText
+        do {
+            text = try await reading()
+        } catch {
+            notices.close()
+            throw error
+        }
+        guard !text.isEmpty else { return notices.show("Nothing to read here", symbol: "text.viewfinder", on: screen) }
+        exporter.copy(text.string)
+        notices.show("Text copied", detail: text.lines.map(\.text).joined(separator: " "), on: screen)
+    }
+
+    private func handOff(_ id: UUID) {
+        guard let record = library.record(id) else { return }
+        exporter.copy(AgentHandoff.message(for: record))
+        notices.show("Ready to paste", detail: String(localized: "Your agent will find the capture and what you drew."), symbol: "terminal")
+    }
+
+    private func readNewTexts() {
+        guard preferences.readsText else { return }
+        Task(priority: .utility) { await library.readTexts() }
+    }
+
     private func dragFile(_ id: UUID) -> URL? {
         guard let record = library.record(id) else { return nil }
         if record.isRecording { return try? exporter.dragFile(library.store.movieURL(record), of: record) }
@@ -487,7 +583,9 @@ final class AppModel {
     private func makeEditor(_ record: ShotRecord) throws -> EditorSession {
         try EditorSession(
             record: record, image: library.store.image(record.id), wallpaper: library.store.wallpaper(record.id),
-            style: preferences.annotationStyle, actions: editorActions(record.id)
+            style: preferences.annotationStyle, redactsSolid: preferences.redactsSolid,
+            privacy: PrivacyReview(mode: preferences.privacyMode) { [library] in try await library.text(of: record.id) },
+            actions: editorActions(record.id)
         )
     }
 
@@ -507,11 +605,54 @@ final class AppModel {
                 self.editors[record.id] = nil
                 self.preferences.annotationStyle = session.model.style
                 self.preferences.annotationStyle.isFilled = false
+                self.preferences.redactsSolid = session.model.redactsSolid
+                if let privacy = session.model.privacy { self.preferences.privacyMode = privacy.mode }
                 session.didClose()
             }
         ))
         guard session.wallpaper == nil, let screen = NSScreen.main else { return }
         attempt { session.wallpaper = await self.capturer.wallpaper(for: screen.displayID) }
+    }
+
+    /// Opens it next to what it most likely replaces. The window offers the other captures too.
+    private func compare(_ id: UUID) {
+        guard let record = library.record(id), !record.isRecording else { return }
+        guard let other = library.counterpart(of: record) else {
+            return notices.show("There is nothing to compare it with yet", symbol: "square.split.2x1")
+        }
+        let (before, after) = record.createdAt < other.createdAt ? (record, other) : (other, record)
+        attempt { try self.openComparison(before: before, after: after) }
+    }
+
+    private func openComparison(before: ShotRecord, after: ShotRecord) throws {
+        // The pictures themselves. An arrow drawn on one of them is not a change of what it shows.
+        let comparison = try Comparison(before: before, after: after) { [library] in try library.store.image($0.id) }
+        windows.open(CaptureWindows.Content(
+            id: UUID(), title: String(localized: "Before and After"),
+            size: CaptureWindows.size(
+                for: comparison.canvas, scale: comparison.scale, controls: CGSize(width: 48, height: 110), minimum: ComparisonView.minSize
+            ),
+            view: AnyView(ComparisonView(comparison: comparison, library: library) { image in
+                self.attempt {
+                    try self.exporter.copy(image, scale: comparison.scale)
+                    self.notices.show("Copied both in one picture")
+                }
+            })
+        ))
+    }
+
+    private func compare(_ id: UUID, before other: UUID) -> HostResponse {
+        guard let after = library.find(id), let before = library.find(other) else {
+            return .failed(message: "One of the captures is not in the history.")
+        }
+        guard !after.isRecording, !before.isRecording else { return .failed(message: "Only pictures can be compared.") }
+        guard !isFreezing, !stage.isOpen else { return .failed(message: "PixelShot is busy with a capture.") }
+        do {
+            try openComparison(before: before, after: after)
+            return .shown(after.document, problems: [])
+        } catch {
+            return .failed(message: error.localizedDescription)
+        }
     }
 
     /// Shows what a command has to say about a picture. In an editor that is already open the annotations appear
@@ -585,6 +726,10 @@ final class AppModel {
             copy: { image, record in self.attempt { try self.exporter.copy(image, scale: record.scale) } },
             save: { image, record in self.attempt { try self.exporter.save(image, of: record) } },
             pin: { image, record in self.pins.pin(image, scale: record.scale, on: NSScreen.main) },
+            copyText: { image in self.attempt { try await self.copyText { try await TextReader().read(image) } } },
+            handOff: {
+                self.windows.finish(id) { self.handOff(id) }
+            },
             dragFile: { image, record in try? self.exporter.dragFile(image, of: record) },
             finish: { self.windows.finish(id) }
         )
@@ -613,6 +758,7 @@ final class AppModel {
         do {
             try await library.saveEdits(record, wallpaper: session.wallpaper)
             session.didSave()
+            readNewTexts()
             exporter.removeDragFiles(of: record.id)
             return true
         } catch {

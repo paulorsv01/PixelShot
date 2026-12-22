@@ -10,7 +10,7 @@ struct EditorSessionTests {
         let image = Screens.display().image
         let record = ShotRecord(createdAt: .now, kind: .imported, pixelWidth: image.width, pixelHeight: image.height, scale: 1)
         return EditorSession(record: record, image: image, wallpaper: nil, actions: .init(
-            copy: { _, _ in }, save: { _, _ in }, pin: { _, _ in }, dragFile: { _, _ in nil }, finish: {}
+            copy: { _, _ in }, save: { _, _ in }, pin: { _, _ in }, copyText: { _ in }, handOff: {}, dragFile: { _, _ in nil }, finish: {}
         ))
     }
 

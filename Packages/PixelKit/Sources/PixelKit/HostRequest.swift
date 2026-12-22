@@ -7,6 +7,8 @@ public enum HostRequest: Codable, Hashable, Sendable {
     /// Opens a picture of the history in the editor with these annotations on it. `waits` answers only once the
     /// person is done with it.
     case show(UUID, annotations: [Annotation], waits: Bool)
+    /// Opens a picture of the history next to an earlier one.
+    case compare(UUID, before: UUID)
 
     /// Next to the history, inside a folder only the user can open.
     public static func socketURL(bundleIdentifier: String) -> URL {

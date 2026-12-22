@@ -45,6 +45,9 @@ struct ThumbnailActions {
     var save: (UUID) -> Void
     var edit: (UUID) -> Void
     var pin: (UUID) -> Void
+    var copyText: (UUID) -> Void
+    var handOff: (UUID) -> Void
+    var compare: (UUID) -> Void
     var dragFile: (UUID) -> URL?
 }
 
@@ -163,6 +166,16 @@ private struct ThumbnailCard: View {
             .contentShape(.rect(cornerRadius: Radius.card))
             .onHover { stack.hoveredID = $0 ? item.id : (isHovered ? nil : stack.hoveredID) }
             .onTapGesture(count: 2) { actions.edit(item.id) }
+            .contextMenu {
+                Button("Copy", systemImage: "doc.on.doc") { actions.copy(item.id) }
+                if item.length == nil { Button("Copy Text", systemImage: "text.viewfinder") { actions.copyText(item.id) } }
+                Button("Copy for an Agent", systemImage: "terminal") { actions.handOff(item.id) }
+                if item.length == nil { Button("Compare with Previous", systemImage: "square.split.2x1") { actions.compare(item.id) } }
+                Divider()
+                Button("Save", systemImage: "square.and.arrow.down") { actions.save(item.id) }
+                Button("Pin", systemImage: "pin") { actions.pin(item.id) }
+                Button(item.length == nil ? "Edit" : "Trim", systemImage: item.length == nil ? "pencil" : "scissors") { actions.edit(item.id) }
+            }
             .onDrag {
                 actions.dragFile(item.id).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider()
             } preview: { picture.frame(width: 160, height: 100).clipShape(.rect(cornerRadius: 10)) }
@@ -194,6 +207,7 @@ private struct ThumbnailCard: View {
             corner(item.length == nil ? "Edit" : "Trim", item.length == nil ? "pencil" : "scissors", .bottomLeading) {
                 actions.edit(item.id)
             }
+            corner("Copy for an Agent", "terminal", .bottomTrailing) { actions.handOff(item.id) }
         }
         .environment(\.colorScheme, .dark)
         // The panel never takes the keyboard, and controls in such windows look disabled by default.

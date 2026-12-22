@@ -7,77 +7,15 @@ import SwiftUI
 struct EditorCanvas: NSViewRepresentable {
     let session: EditorSession
 
-    func makeNSView(context _: Context) -> EditorScrollView { EditorScrollView(session: session) }
-    func updateNSView(_: EditorScrollView, context _: Context) {}
-}
-
-final class EditorScrollView: NSScrollView {
-    private let canvas: EditorCanvasView
-    private var fitsAutomatically = true
-
-    init(session: EditorSession) {
-        canvas = EditorCanvasView(session: session)
-        super.init(frame: .zero)
-        contentView = CenteringClipView()
-        documentView = canvas
-        backgroundColor = .underPageBackgroundColor
-        hasVerticalScroller = true
-        hasHorizontalScroller = true
-        autohidesScrollers = true
-        scrollerStyle = .overlay
+    func makeNSView(context _: Context) -> PictureScrollView {
+        let canvas = EditorCanvasView(session: session)
         // Room for the bar with the drag handle, which floats over the bottom edge.
-        additionalSafeAreaInsets.bottom = 60
-        allowsMagnification = true
-        minMagnification = 0.05
-        maxMagnification = 16
-        canvas.onResize = { [weak self] in self?.fitIfNeeded() }
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(userZoomed), name: NSScrollView.didEndLiveMagnifyNotification, object: self
-        )
+        let view = PictureScrollView(canvas: canvas, bottomInset: 60)
+        canvas.onResize = { [weak view] in view?.fitIfNeeded() }
+        return view
     }
 
-    @available(*, unavailable)
-    required init?(coder _: NSCoder) { fatalError("Not used from a nib") }
-
-    @objc private func userZoomed() { fitsAutomatically = false }
-
-    override func layout() {
-        super.layout()
-        fitIfNeeded()
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        window?.initialFirstResponder = canvas
-        window?.makeFirstResponder(canvas)
-    }
-
-    /// The image fits between the toolbar, the sidebar and the bottom bar, and slides under them when zoomed in.
-    private func fitIfNeeded() {
-        let margin: CGFloat = 24
-        let width = bounds.width - contentInsets.left - contentInsets.right - margin * 2
-        let height = bounds.height - contentInsets.top - contentInsets.bottom - margin * 2
-        guard fitsAutomatically, canvas.frame.width > 0, width > 50, height > 50 else { return }
-        // A long scrolling capture would be unreadable if it had to fit from top to bottom.
-        let isTall = canvas.frame.height > canvas.frame.width * 3
-        let fitWidth = width / canvas.frame.width
-        let fit = min(1, isTall ? fitWidth : min(fitWidth, height / canvas.frame.height))
-        if abs(magnification - fit) > 0.001 { magnification = fit }
-    }
-}
-
-/// Keeps the image in the middle of the uncovered area while it is smaller than that area.
-private final class CenteringClipView: NSClipView {
-    override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
-        var rect = super.constrainBoundsRect(proposed)
-        guard let documentView else { return rect }
-        let insets = contentInsets
-        let width = rect.width - insets.left - insets.right
-        let height = rect.height - insets.top - insets.bottom
-        if width > documentView.frame.width { rect.origin.x = documentView.frame.midX - width / 2 - insets.left }
-        if height > documentView.frame.height { rect.origin.y = documentView.frame.midY - height / 2 - insets.top }
-        return rect
-    }
+    func updateNSView(_: PictureScrollView, context _: Context) {}
 }
 
 final class EditorCanvasView: NSView {
@@ -112,6 +50,7 @@ final class EditorCanvasView: NSView {
         withObservationTracking {
             let size = layout.canvas
             _ = (model.document, model.selection, model.selectionArea, model.attachingID, model.editingID, model.tool, session.wallpaper)
+            _ = (model.suggestions, model.privacy?.hoveredID)
             let frame = CGSize(width: size.width / scale, height: size.height / scale)
             if self.frame.size != frame {
                 setFrameSize(frame)
@@ -177,7 +116,7 @@ final class EditorCanvasView: NSView {
         context.clip()
         context.translateBy(x: offset.x, y: offset.y)
         let layers = model.document.layers
-        let background = layers.contains(where: \.isMeasurement) ? model.pixels : nil
+        let background = model.document.needsPixels ? model.pixels : nil
         model.renderer.drawLayers(
             layers, ruler: model.document.ruler, canvas: model.canvas, over: background, writing: model.editingID, in: context
         )
@@ -185,6 +124,7 @@ final class EditorCanvasView: NSView {
 
         context.translateBy(x: offset.x, y: offset.y)
         if isCropping { drawCrop(context) }
+        if model.tool == .redaction { drawSuggestions(context) }
         drawSelection(context)
         context.restoreGState()
     }
@@ -224,6 +164,33 @@ final class EditorCanvasView: NSView {
             context.setStrokeColor(LayerColor.yellow.cgColor)
             context.setLineWidth(unit)
             context.stroke(area)
+        }
+    }
+
+    /// Dashed, because nothing is covered yet. What won't be covered with the rest is fainter.
+    private func drawSuggestions(_ context: CGContext) {
+        let unit = hairline
+        for suggestion in model.suggestions {
+            let isHovered = model.privacy?.hoveredID == suggestion.id
+            for rect in suggestion.item.rects {
+                let frame = model.cover(for: rect)
+                let path = CGPath(roundedRect: frame, cornerWidth: 3 * unit, cornerHeight: 3 * unit, transform: nil)
+                context.saveGState()
+                context.setAlpha(suggestion.isChosen || isHovered ? 1 : 0.55)
+                context.addPath(path)
+                context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: isHovered ? 0.35 : 0.14) ?? LayerColor.yellow.cgColor)
+                context.fillPath()
+                // The dark line keeps the yellow one visible on a white page.
+                context.addPath(path)
+                context.setStrokeColor(LayerColor.black.cgColor)
+                context.setLineWidth(1.5 * unit)
+                context.strokePath()
+                context.addPath(path)
+                context.setStrokeColor(LayerColor.yellow.cgColor)
+                context.setLineDash(phase: 0, lengths: [4 * unit, 3 * unit])
+                context.strokePath()
+                context.restoreGState()
+            }
         }
     }
 
@@ -342,6 +309,8 @@ final class EditorCanvasView: NSView {
         case kVK_UpArrow: model.nudgeSelected(dx: 0, dy: -step)
         case kVK_DownArrow: model.nudgeSelected(dx: 0, dy: step)
         case kVK_Return where isCropping: model.tool = .select
+        case kVK_Return where model.tool == .redaction && model.selection.isEmpty:
+            model.cover(model.suggestions.filter(\.isChosen))
         case kVK_Return: model.selected.map { model.write($0.id) }
         default:
             let key = event.charactersIgnoringModifiers?.lowercased().first

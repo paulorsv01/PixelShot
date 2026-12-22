@@ -67,6 +67,9 @@ struct EditorView: View {
                     ShareLink(item: ShareableShot(file: session.dragFile), preview: SharePreview(session.record.title))
                     Button("Pin", systemImage: "pin") { session.pin() }.help("Keep on top of other windows")
                     Button("Save", systemImage: "square.and.arrow.down") { session.save() }.help("Save (⌘S)")
+                    Button("Copy for an Agent", systemImage: "terminal") { session.handOff() }
+                        .help("Keep the changes, close, and copy a message that lets an agent find this")
+                    Button("Copy Text", systemImage: "text.viewfinder") { session.copyText() }.help("Copy the text of the picture")
                     Button("Copy", systemImage: "doc.on.doc") { session.copy() }.help("Copy (⌘C)")
                 }
                 .labelStyle(.iconOnly)
@@ -106,7 +109,8 @@ private struct EditorSidebar: View {
         List(selection: .init(get: { model.document.backdrop.fill }, set: { fill in
             if let fill { model.setBackdrop { $0.fill = fill } }
         })) {
-            if model.tool == .crop { crop } else if showsStyle { style }
+            if model.tool == .crop { crop } else if model.tool == .redaction || model.styled?.isRedaction == true { redaction } else if showsStyle { style }
+            if model.tool == .redaction, let privacy = model.privacy { SuggestionList(model: model, privacy: privacy) }
             backdrop
             if model.document.hasMeasurements || model.tool == .measure { measurements }
         }
@@ -132,6 +136,22 @@ private struct EditorSidebar: View {
         Section("Crop") {
             Text("Drag over what should stay.").foregroundStyle(.secondary)
             Button("Show Everything") { model.resetCrop() }.disabled(model.document.crop == nil)
+        }
+        .selectionDisabled()
+    }
+
+    private var redaction: some View {
+        Section("Redact") {
+            Picker("Look", selection: .init(
+                get: { model.styled.map(\.style.isFilled) ?? model.redactsSolid }, set: { model.setRedactsSolid($0) }
+            )) {
+                Text("Pixelated").tag(false)
+                Text("Solid").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .tint(Color.quietSelection)
+            .labelsHidden()
+            .help("Both leave nothing of what they cover. The blocks are made up.")
         }
         .selectionDisabled()
     }
@@ -224,6 +244,7 @@ private struct EditorSidebar: View {
                 ForEach(model.rulers, id: \.self) { Text(verbatim: $0.unit.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
+            .tint(Color.quietSelection)
         }
         .selectionDisabled()
     }

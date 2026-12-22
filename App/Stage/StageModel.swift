@@ -7,7 +7,7 @@ import PixelKit
 @Observable
 final class StageModel {
     enum Mode: Equatable {
-        case area, window, scroll, measure, reference
+        case area, window, scroll, text, measure, reference
 
         /// Only what stays the same size can be recorded.
         var allowsVideo: Bool { self == .area || self == .window }
@@ -44,6 +44,7 @@ final class StageModel {
         case area(FrozenDisplay, PixelRect, layers: [Layer], ruler: Ruler, isPrivate: Bool)
         case window(FrozenDisplay, FrozenWindow, layers: [Layer], ruler: Ruler, isPrivate: Bool)
         case scroll(FrozenDisplay, PixelRect)
+        case text(FrozenDisplay, PixelRect)
         case record(FrozenDisplay, RecordingTarget, isPrivate: Bool)
     }
 
@@ -112,6 +113,10 @@ final class StageModel {
     /// The area chosen on each display for a video. It can be adjusted until the recording starts.
     private var selections: [CGDirectDisplayID: PixelRect] = [:]
     var isShowingOptions = false
+    /// What is written on each display, for pointing at it. A drag doesn't need to wait for this.
+    private(set) var texts: [CGDirectDisplayID: PictureText] = [:]
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private let read: ReadText
     /// While Shift is down, a click keeps the longer side of a gap.
     var keepsLongerSide = false
     private(set) var activeID: CGDirectDisplayID?
@@ -126,6 +131,11 @@ final class StageModel {
     private(set) var tolerance = EdgeDetector.defaultTolerance
 
     @ObservationIgnored var onOutcome: ((Outcome) -> Void)?
+    @ObservationIgnored var onCopy: ((String) -> Void)?
+    /// Says so for a moment, next to the pointer.
+    private(set) var copiedColor: PixelColor?
+    /// How well what was measured last reads.
+    private(set) var contrast: Contrast?
     private(set) var buffers: [CGDirectDisplayID: PixelBuffer] = [:]
     /// Where the mouse went down. It becomes a drag only after moving far enough to be on purpose.
     @ObservationIgnored private var press: (point: PixelPoint, snaps: Bool)?
@@ -136,8 +146,12 @@ final class StageModel {
     /// How far from a side of the selection, in points, the pointer still takes hold of it.
     private static let gripReach: CGFloat = 8
 
-    init(displays: [FrozenDisplay], mode: Mode, medium: Medium = .photo, request: Request? = nil) {
+    init(
+        displays: [FrozenDisplay], mode: Mode, medium: Medium = .photo, request: Request? = nil,
+        read: @escaping ReadText = { try await TextReader().read($0) }
+    ) {
         self.displays = displays
+        self.read = read
         self.mode = mode
         self.medium = mode.allowsVideo ? medium : .photo
         self.request = request
@@ -149,6 +163,7 @@ final class StageModel {
 
     /// Reads the pixels off the main actor. Measuring starts to work as soon as each display is ready.
     func prepare() async {
+        if mode == .text { readTexts() }
         for display in displays {
             buffers[display.id] = await Self.readPixels(display.image)
         }
@@ -180,12 +195,19 @@ final class StageModel {
         return active.windows.first { $0.frame.contains(pointer) }
     }
 
+    /// The words under the pointer, with the lines they are read with.
+    var hoveredText: PixelRect? {
+        guard mode == .text, drag == nil, let pointer, let activeID else { return nil }
+        return texts[activeID]?.paragraph(at: pointer)
+    }
+
     /// The rectangle a click or the end of the current drag would use.
     var highlight: PixelRect? {
         guard let active else { return nil }
         if let drag { return drag.rect }
         if let selection { return selection }
         if let proposal { return proposal.rect.intersection(active.bounds) }
+        if let hoveredText { return hoveredText.padded(by: Int(4 * active.scale)).intersection(active.bounds) }
         return hoveredWindow?.frame.intersection(active.bounds)
     }
 
@@ -223,6 +245,21 @@ final class StageModel {
 
     /// The direction of the gap that a click keeps.
     var keptAxis: EdgeDetector.Axis? { liveSpan.map { keepsLongerSide ? $0.shorterAxis.other : $0.shorterAxis } }
+
+    /// The colour under the pointer.
+    var hoveredColor: PixelColor? {
+        guard mode == .measure, drag == nil, let pointer, let activeID else { return nil }
+        return buffers[activeID]?.color(at: pointer)
+    }
+
+    func copy(_ color: PixelColor) {
+        onCopy?(color.hex)
+        copiedColor = color
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            if self?.copiedColor == color { self?.copiedColor = nil }
+        }
+    }
 
     var measuredBounds: PixelRect? {
         guard mode == .measure, let activeID else { return nil }
@@ -325,6 +362,9 @@ final class StageModel {
             }
         case .scroll:
             if let rect = drag?.rect.intersection(active.bounds) { onOutcome?(.scroll(active, rect)) }
+        case .text:
+            let area = drag == nil ? hoveredText : drag?.rect
+            if let area = area?.intersection(active.bounds) { onOutcome?(.text(active, area)) }
         case .measure:
             drag == nil ? holdDistance() : holdBounds()
         case .reference: break
@@ -351,9 +391,11 @@ final class StageModel {
         case let .arrow(dx, dy): nudge(dx: dx, dy: dy)
         case .character("m"): select(mode == .measure ? .area : .measure)
         case .character("s"): select(mode == .scroll ? .area : .scroll)
+        case .character("t") where request == nil: select(mode == .text ? .area : .text)
         case .character("v") where mode != .measure: select(medium == .video ? .photo : .video)
         case .character("r"): repeatLastArea(isPrivate: modifiers.contains(.control))
         case .character("u"): changeUnit()
+        case .character("c"): if let hoveredColor { copy(hoveredColor) }
         case .character("h"): addGuide(.horizontal)
         case .character("v"): addGuide(.vertical)
         case .character("d") where mode == .reference: changeReference { $0.showsDifference.toggle() }
@@ -412,6 +454,19 @@ final class StageModel {
             medium = .photo
             isShowingOptions = false
         }
+        if mode == .text { readTexts() }
+    }
+
+    /// The display under the pointer first, since that is where the words to copy are.
+    private func readTexts() {
+        guard reading == nil else { return }
+        let waiting = displays.filter { $0.id == activeID } + displays.filter { $0.id != activeID }
+        reading = Task { [weak self, read] in
+            for display in waiting {
+                let text = try? await read(display.image)
+                self?.texts[display.id] = text
+            }
+        }
     }
 
     /// A command only ever asks for a picture.
@@ -445,6 +500,8 @@ final class StageModel {
             onOutcome?(.window(active, window, layers: [], ruler: ruler, isPrivate: isPrivate))
         } else if let proposal {
             capture(proposal.rect, isPrivate: isPrivate)
+        } else if mode == .text {
+            onOutcome?(.text(active, active.bounds))
         } else if mode == .area || mode == .window || mode == .measure {
             captureDisplay(isPrivate: isPrivate)
         }
@@ -532,6 +589,7 @@ final class StageModel {
     private func holdBounds() {
         guard let drag, let active, let rect = drag.rect.intersection(active.bounds) else { return }
         add(.bounds(drag.snaps ? detector(active.id)?.object(in: rect) ?? rect : rect))
+        updateContrast()
     }
 
     private func addGuide(_ axis: EdgeDetector.Axis) {
@@ -556,6 +614,11 @@ final class StageModel {
     private func removeLastLayer() {
         guard let activeID, layers[activeID]?.isEmpty == false else { return }
         layers[activeID]?.removeLast()
+        updateContrast()
+    }
+
+    private func updateContrast() {
+        contrast = activeID.flatMap { id in measuredBounds.flatMap { buffers[id]?.contrast(of: $0) } }
     }
 
     private func changeTolerance(by step: Int) {

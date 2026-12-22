@@ -92,7 +92,7 @@ final class ScreenCapturer: ScreenCapturing {
     }
 
     func record(
-        _ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions
+        _ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, including panels: [CGWindowID]
     ) async throws -> any ScreenRecording {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let filter: SCContentFilter
@@ -101,7 +101,7 @@ final class ScreenCapturer: ScreenCapturing {
         switch target {
         case let .area(region):
             guard let live = content.displays.first(where: { $0.displayID == display.id }) else { throw CaptureError.displayUnavailable }
-            filter = Self.filterWithoutPanels(live, in: content)
+            filter = Self.filterWithoutPanels(live, in: content, including: panels)
             // Video needs even sides. Dropping a row is invisible, while stretching the picture blurs all of it.
             let even = PixelRect(x: region.x, y: region.y, width: max(region.width & ~1, 2), height: max(region.height & ~1, 2))
             configuration = Self.configuration(of: even, scale: display.scale)
@@ -133,11 +133,12 @@ final class ScreenCapturer: ScreenCapturing {
     /// The stage can still be on screen when the first frame is taken. Leaving out the whole app covers it, and only
     /// its ordinary windows, such as the editor, are put back.
     private static func filterWithoutPanels(
-        _ display: SCDisplay, in content: SCShareableContent, excluding excluded: [CGWindowID] = []
+        _ display: SCDisplay, in content: SCShareableContent, excluding excluded: [CGWindowID] = [], including panels: [CGWindowID] = []
     ) -> SCContentFilter {
         let own = content.applications.filter { $0.processID == getpid() }
         let kept = content.windows.filter {
-            $0.owningApplication?.processID == getpid() && $0.windowLayer == 0 && !excluded.contains($0.windowID)
+            $0.owningApplication?.processID == getpid() && !excluded.contains($0.windowID)
+                && ($0.windowLayer == 0 || panels.contains($0.windowID))
         }
         return SCContentFilter(display: display, excludingApplications: own, exceptingWindows: kept)
     }

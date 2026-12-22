@@ -60,10 +60,12 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
     }
 
     /// Stores the changes and closes the window, which stays open when that fails.
-    func finish(_ id: UUID) {
+    func finish(_ id: UUID, then work: @escaping () -> Void = {}) {
         guard let open = open[id] else { return }
         Task {
-            if await open.content.commit() { open.window.close() }
+            guard await open.content.commit() else { return }
+            open.window.close()
+            work()
         }
     }
 

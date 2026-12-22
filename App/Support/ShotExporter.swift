@@ -17,6 +17,11 @@ final class ShotExporter {
         pasteboard.setData(data, forType: .png)
     }
 
+    func copy(_ text: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
     /// Copies the file itself, which is how apps take a video or a GIF from the clipboard.
     func copy(_ file: URL, of record: ShotRecord) throws {
         let url = try dragFile(file, of: record)

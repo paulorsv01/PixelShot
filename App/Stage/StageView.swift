@@ -265,11 +265,17 @@ private final class StageOverlayView: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_: NSPoint) -> NSView? { nil }
 
-    func trackChanges() { _ = (shown, handles, size) }
+    func trackChanges() { _ = (shown, handles, size, model.hoveredColor, model.copiedColor) }
+
+    /// Shown with the gap under the pointer.
+    private var sample: (color: PixelColor, text: String)? {
+        guard model.activeID == display.id, let color = model.hoveredColor else { return nil }
+        return (color, color == model.copiedColor ? String(localized: "Copied") : color.hex)
+    }
 
     /// The size of what is chosen, next to it. While dragging, it follows the pointer instead.
     private var size: (text: String, rect: CGRect)? {
-        guard model.activeID == display.id, model.mode != .measure, model.mode != .reference, model.drag == nil,
+        guard model.activeID == display.id, ![.measure, .reference, .text].contains(model.mode), model.drag == nil,
               let rect = model.highlight else { return nil }
         return (Ruler.pixels.label(width: rect.width, height: rect.height), rect.cgRect)
     }
@@ -315,7 +321,7 @@ private final class StageOverlayView: NSView {
             context.restoreGState()
         }
         if let label, let pointer {
-            renderer.drawLabel(label, near: CGPoint(x: pointer.x, y: pointer.y), canvas: canvas, in: context)
+            renderer.drawLabel(label, sample: sample, near: CGPoint(x: pointer.x, y: pointer.y), canvas: canvas, in: context)
         }
         if let size { renderer.drawLabel(size.text, above: size.rect, canvas: canvas, in: context) }
         let radius = 4 * display.scale

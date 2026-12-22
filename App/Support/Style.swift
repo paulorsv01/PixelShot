@@ -18,6 +18,10 @@ enum Radius {
 extension Color {
     /// Goes on top of the yellow accent, which is only ever used as a fill and never as text.
     static let ink = Color(red: 0.11, green: 0.10, blue: 0.07)
+    /// What is chosen in a control that isn't the main action, so that the yellow stays with the one that is.
+    static let quietSelection = Color(nsColor: NSColor(name: nil) { appearance in
+        NSColor(white: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.42 : 1, alpha: 1)
+    })
     /// Behind white text on what can't be undone. On dark glass the red of the system turns pink.
     static let danger = Color(red: 0.84, green: 0.15, blue: 0.13)
 }

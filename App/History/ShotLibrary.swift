@@ -2,16 +2,28 @@ import AppKit
 import Observation
 import PixelKit
 
+/// How words are found on a picture. Tests answer by themselves, because macOS takes a minute to prepare its reader for
+/// every new build.
+typealias ReadText = @Sendable (CGImage) async throws -> PictureText
+
 /// The captures the app knows about. Every change goes through here, first in memory and then to disk.
 @Observable
 final class ShotLibrary {
     private(set) var records: [ShotRecord] = []
     /// Changes whenever a thumbnail on disk changes, so views know when to read it again.
     private(set) var revisions: [UUID: Int] = [:]
+    /// What is written on the captures that were read already.
+    private(set) var texts: [UUID: String] = [:]
+    /// Pictures that are being written, whose text would be the one from before.
+    @ObservationIgnored private var saving: Set<UUID> = []
+    @ObservationIgnored private var unreadable: Set<UUID> = []
+    @ObservationIgnored private var isReading = false
     let store: ShotStore
+    @ObservationIgnored private let read: ReadText
 
-    init(store: ShotStore) {
+    init(store: ShotStore, read: @escaping ReadText = { try await TextReader().read($0) }) {
         self.store = store
+        self.read = read
     }
 
     func load() async { records = await Self.read(store) }
@@ -37,6 +49,10 @@ final class ShotLibrary {
 
     @discardableResult
     func saveEdits(_ record: ShotRecord, wallpaper: CGImage?) async throws -> ShotRecord {
+        let covers = !record.document.redactions.isEmpty
+        if covers { texts[record.id] = nil }
+        saving.insert(record.id)
+        defer { saving.remove(record.id) }
         let saved = try await Self.write(store) { try $0.saveEdits(record, wallpaper: wallpaper) }
         replace(saved)
         revisions[saved.id, default: 0] += 1
@@ -59,11 +75,61 @@ final class ShotLibrary {
     func delete(_ id: UUID) async throws {
         try await Self.write(store) { try $0.delete(id) }
         records.removeAll { $0.id == id }
+        texts[id] = nil
     }
 
     func prune(_ policy: RetentionPolicy) async {
         let removed = (try? await Self.write(store) { $0.prune(policy) }) ?? []
         records.removeAll { removed.contains($0.id) }
+        removed.forEach { texts[$0] = nil }
+    }
+
+    // MARK: - Text
+
+    /// Reads what is written on the captures, the newest first and one at a time, so that nobody notices.
+    func readTexts() async {
+        guard !isReading else { return }
+        isReading = true
+        defer { isReading = false }
+        while !Task.isCancelled, let record = records.first(where: needsReading) {
+            let revision = revisions[record.id]
+            guard let text = try? await Self.readText(of: record.id, in: store, read) else {
+                unreadable.insert(record.id)
+                continue
+            }
+            // What was covered meanwhile must not come back. Nothing else runs between this and the end of the turn.
+            guard self.record(record.id) != nil, !saving.contains(record.id), revisions[record.id] == revision else { continue }
+            if !store.hasText(of: record.id) { try? store.saveText(text, of: record.id) }
+            texts[record.id] = text.string
+        }
+    }
+
+    /// Forgets everything that was read.
+    func removeTexts() {
+        texts = [:]
+        records.forEach { try? store.removeText(of: $0.id) }
+    }
+
+    func text(of id: UUID) async throws -> PictureText { try await Self.readText(of: id, in: store, read) }
+
+    func matches(_ record: ShotRecord, _ query: String) -> Bool { record.matches(query, text: texts[record.id]) }
+
+    private func needsReading(_ record: ShotRecord) -> Bool {
+        !record.isRecording && texts[record.id] == nil && !unreadable.contains(record.id) && !saving.contains(record.id)
+    }
+
+    @concurrent private static func readText(of id: UUID, in store: ShotStore, _ read: ReadText) async throws -> PictureText {
+        if let text = store.text(of: id) { return text }
+        return try await read(store.image(id))
+    }
+
+    /// What a picture is most likely an update of: the one before it of the same window, or at least of the same size.
+    func counterpart(of record: ShotRecord) -> ShotRecord? {
+        let others = records.filter { $0.id != record.id && !$0.isRecording }
+        let older = others.filter { $0.createdAt <= record.createdAt }
+        func isSameSize(_ other: ShotRecord) -> Bool { other.pixelWidth == record.pixelWidth && other.pixelHeight == record.pixelHeight }
+        return older.first { isSameSize($0) && $0.appName == record.appName && $0.windowTitle == record.windowTitle }
+            ?? older.first(where: isSameSize) ?? others.first(where: isSameSize) ?? older.first ?? others.first
     }
 
     func record(_ id: UUID) -> ShotRecord? { records.first { $0.id == id } }

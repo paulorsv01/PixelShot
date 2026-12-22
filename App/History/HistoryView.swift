@@ -37,7 +37,7 @@ struct HistoryView: View {
     @State private var newName = ""
     @FocusState private var isStripFocused: Bool
 
-    private var visible: [ShotRecord] { library.records.filter { filter.includes($0) && $0.matches(query) } }
+    private var visible: [ShotRecord] { library.records.filter { filter.includes($0) && library.matches($0, query) } }
     private var selected: ShotRecord? { visible.first { $0.id == selectedID } ?? visible.first }
 
     var body: some View {
@@ -73,7 +73,7 @@ struct HistoryView: View {
         HStack {
             Segments(values: Filter.allCases, selection: $filter, height: 32) { Text($0.title) }
             Spacer()
-            SearchField(text: $query, prompt: String(localized: "Search app or name")) { isStripFocused = true }
+            SearchField(text: $query, prompt: String(localized: "Search app, name or text")) { isStripFocused = true }
                 .frame(width: 240)
         }
         .padding(.horizontal, Space.l)
@@ -85,7 +85,7 @@ struct HistoryView: View {
                 LazyHStack(alignment: .top, spacing: Space.l) {
                     ForEach(visible) { record in
                         HistoryCard(
-                            record: record, library: library, isSelected: record.id == selected?.id
+                            record: record, library: library, query: query, isSelected: record.id == selected?.id
                         )
                         .id(record.id)
                         .onTapGesture(count: 2) { actions.edit(record.id) }
@@ -135,6 +135,9 @@ struct HistoryView: View {
                 Spacer()
                 action(selected.isRecording ? "Trim" : "Edit", key: "↩") { actions.edit(selected.id) }
                 action("Copy", key: "⌘C") { actions.copy(selected.id) }
+                if !selected.isRecording { action("Copy Text", key: "T") { actions.copyText(selected.id) } }
+                action("Copy for an Agent", key: "A") { actions.handOff(selected.id) }
+                if !selected.isRecording { action("Compare", key: "B") { actions.compare(selected.id) } }
                 action(selected.isRecording ? "Play" : "Preview", key: String(localized: "Space")) { togglePreview(selected) }
                 action(selected.isFavorite ? "Unfavorite" : "Favorite", key: "F") {
                     perform { try await library.toggleFavorite(selected.id) }
@@ -156,6 +159,10 @@ struct HistoryView: View {
     @ViewBuilder private func menu(_ record: ShotRecord) -> some View {
         Button(record.isRecording ? "Trim" : "Edit", systemImage: record.isRecording ? "scissors" : "pencil") { actions.edit(record.id) }
         Button("Copy", systemImage: "doc.on.doc") { actions.copy(record.id) }
+        if !record.isRecording { Button("Copy Text", systemImage: "text.viewfinder") { actions.copyText(record.id) } }
+        Button("Copy for an Agent", systemImage: "terminal") { actions.handOff(record.id) }
+        if !record.isRecording { Button("Compare with Previous", systemImage: "square.split.2x1") { actions.compare(record.id) } }
+        Divider()
         Button("Save", systemImage: "square.and.arrow.down") { actions.save(record.id) }
         Button("Pin", systemImage: "pin") { actions.pin(record.id) }
         Divider()
@@ -174,6 +181,9 @@ struct HistoryView: View {
         case .space: togglePreview(selected)
         case .delete, .deleteForward: delete(selected)
         case "c": actions.copy(selected.id)
+        case "t" where !selected.isRecording: actions.copyText(selected.id)
+        case "a": actions.handOff(selected.id)
+        case "b" where !selected.isRecording: actions.compare(selected.id)
         case "f": perform { try await library.toggleFavorite(selected.id) }
         default: return .ignored
         }
@@ -216,6 +226,7 @@ struct HistoryView: View {
 private struct HistoryCard: View {
     let record: ShotRecord
     let library: ShotLibrary
+    let query: String
     let isSelected: Bool
     @State private var image: CGImage?
 
@@ -240,7 +251,7 @@ private struct HistoryCard: View {
                     Text(record.title).font(.itemTitle).lineLimit(1)
                     if record.isFavorite { Image(systemName: "star.fill").imageScale(.small).foregroundStyle(.primary.opacity(0.7)) }
                 }
-                Text(caption).font(.itemDetail).foregroundStyle(.primary.opacity(0.7)).lineLimit(1)
+                Text(snippet ?? caption).font(.itemDetail).foregroundStyle(.primary.opacity(0.7)).lineLimit(1)
             }
             .padding(.horizontal, 2)
         }
@@ -259,6 +270,17 @@ private struct HistoryCard: View {
             Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: fits ? .fit : .fill)
                 .padding(fits ? Space.s : 0)
         }
+    }
+
+    /// What was found on the picture, when the names don't already explain why it is here.
+    private var snippet: String? {
+        guard !query.isEmpty, !record.matches(query), let text = library.texts[record.id],
+              let range = query.split(separator: " ").lazy.compactMap({ text.localizedStandardRange(of: $0) }).first else { return nil }
+        let line = text[..<range.lowerBound].lastIndex { $0.isNewline || $0 == "\t" }.map(text.index(after:)) ?? text.startIndex
+        // Not so far into a long line that what was found would be cut off.
+        let start = text.distance(from: line, to: range.lowerBound) > 16 ? text.index(range.lowerBound, offsetBy: -12) : line
+        let end = text[range.upperBound...].firstIndex { $0.isNewline || $0 == "\t" } ?? text.endIndex
+        return (start == line ? "“" : "“…") + text[start ..< end] + "”"
     }
 
     private var caption: String {

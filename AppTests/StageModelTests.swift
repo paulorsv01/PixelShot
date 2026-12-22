@@ -358,4 +358,32 @@ struct StageModelTests {
         #expect(!model.isShowingOptions)
         #expect(result.outcomes.isEmpty)
     }
+
+    /// The number people paste into a style sheet, whatever the display does to it.
+    @Test func cCopiesTheColourUnderThePointer() async {
+        let model = await stage(.measure)
+        var copied: [String] = []
+        model.onCopy = { copied.append($0) }
+        model.pointerMoved(to: CGPoint(x: 5, y: 5), on: 1)
+        model.press(.character("c"))
+        #expect(copied == ["#FFFFFF"])
+        #expect(model.copiedColor?.hex == "#FFFFFF")
+        model.pointerMoved(to: CGPoint(x: 60, y: 80), on: 1)
+        #expect(model.hoveredColor?.hex == "#1A66F2")
+        // Outside of Measure there is no colour on the screen, so nothing should replace what was copied before.
+        model.press(.character("m"))
+        model.press(.character("c"))
+        #expect(copied.count == 1)
+    }
+
+    @Test func measuringAnObjectTellsHowWellItReads() async throws {
+        let model = await stage(.measure)
+        #expect(model.contrast == nil)
+        drag(model, from: (30, 50), to: (150, 120))
+        let contrast = try #require(model.contrast)
+        #expect(Set([contrast.foreground.hex, contrast.background.hex]) == ["#FFFFFF", "#1A66F2"])
+        #expect(contrast.level == .text)
+        model.press(.delete)
+        #expect(model.contrast == nil)
+    }
 }

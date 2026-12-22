@@ -22,7 +22,7 @@ missing=$(jq -r '
     .strings | to_entries[]
     | select(.value.shouldTranslate != false)
     | if .value.extractionState == "stale" then "not used anymore: \(.key)"
-      elif .value.localizations["pt-BR"].stringUnit.state != "translated" then "not translated: \(.key)"
+      elif [.value.localizations["pt-BR"] | .. | objects | .state // empty] | . == [] or any(. != "translated") then "not translated: \(.key)"
       else empty end' "$catalog")
 [[ -z $missing ]] || { print -u2 -- "$missing"; exit 1 }
 print "Every text has a translation."

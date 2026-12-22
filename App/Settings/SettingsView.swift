@@ -91,6 +91,13 @@ private struct RecordingSettings: View {
             Section {
                 Toggle("Show pointer", isOn: $preferences.recording.showsPointer)
                 Toggle("Highlight clicks", isOn: $preferences.recording.highlightsClicks)
+                Picker(selection: $preferences.recording.shownKeys) {
+                    Text("Never").tag(ShownKeys?.none)
+                    ForEach(ShownKeys.allCases, id: \.self) { Text($0.title).tag(ShownKeys?.some($0)) }
+                } label: {
+                    Text("Show keys")
+                    Text("Passwords typed in password fields are never shown.")
+                }
             }
         }
         .formStyle(.grouped)
@@ -135,6 +142,10 @@ private struct HistorySettings: View {
                 Text("90 days").tag(90)
                 Text("Always").tag(0)
             }
+            Toggle(isOn: $preferences.readsText) {
+                Text("Find captures by what is written on them")
+                Text("This Mac reads the text and keeps it next to each picture.")
+            }
             limit("Screenshots", $preferences.historyGigabytes, choices: [1, 5, 10, 20], used: usedBytes)
             limit("Recordings", $preferences.recordingGigabytes, choices: [5, 20, 50, 100], used: usedRecordingBytes)
             Section {
@@ -145,6 +156,7 @@ private struct HistorySettings: View {
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: preferences.readsText) { model.readTexts() }
         .task(id: model.preferences.retention) {
             await model.library.prune(model.preferences.retention)
             let records = model.library.records
@@ -207,15 +219,13 @@ private struct CommandLineSettings: View {
     @Bindable var preferences: Preferences
     @State private var isChoosingApp = false
 
-    private static let tool = Bundle.main.bundleURL.appending(path: "Contents/Helpers/pixelshot").path(percentEncoded: false)
-
     var body: some View {
         Form {
             Section {
                 LabeledContent("Use it in the Terminal") {
                     Button("Copy Install Command") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("sudo ln -sf '\(Self.tool)' /usr/local/bin/pixelshot", forType: .string)
+                        NSPasteboard.general.setString("sudo ln -sf '\(CommandLineTool.path)' /usr/local/bin/pixelshot", forType: .string)
                     }
                 }
             }

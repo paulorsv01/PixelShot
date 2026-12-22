@@ -35,6 +35,18 @@ final class Preferences {
     var historyDays: Int { didSet { defaults.set(historyDays, forKey: Key.historyDays) } }
     var historyGigabytes: Int { didSet { defaults.set(historyGigabytes, forKey: Key.historyGigabytes) } }
     var recordingGigabytes: Int { didSet { defaults.set(recordingGigabytes, forKey: Key.recordingGigabytes) } }
+    /// Reads what is written on the captures, to find them by it.
+    var readsText: Bool { didSet { defaults.set(readsText, forKey: Key.readsText) } }
+    /// Who looks for private data on a picture.
+    enum PrivacyMode: String, CaseIterable {
+        /// Rules, for what has a shape of its own.
+        case basic
+        /// The rules and then Apple Intelligence, where there is one.
+        case smart
+    }
+    var privacyMode: PrivacyMode { didSet { defaults.set(privacyMode.rawValue, forKey: Key.privacyMode) } }
+    /// Covers with a black bar instead of a mosaic.
+    var redactsSolid: Bool { didSet { defaults.set(redactsSolid, forKey: Key.redactsSolid) } }
     /// Bundle identifiers of apps whose windows commands may capture without asking.
     var unattendedApps: [String] { didSet { defaults.set(unattendedApps, forKey: Key.unattendedApps) } }
     /// Empty until the user chooses some, because they could take over the ones of macOS or of another app.
@@ -47,6 +59,7 @@ final class Preferences {
         defaults.register(defaults: [
             Key.thumbnailTime: ThumbnailTime.medium.rawValue,
             Key.copiesAutomatically: true,
+            Key.readsText: true,
             Key.historyDays: 30,
             Key.historyGigabytes: 5,
             Key.recordingGigabytes: 20,
@@ -68,6 +81,9 @@ final class Preferences {
         historyDays = defaults.integer(forKey: Key.historyDays)
         historyGigabytes = defaults.integer(forKey: Key.historyGigabytes)
         recordingGigabytes = defaults.integer(forKey: Key.recordingGigabytes)
+        readsText = defaults.bool(forKey: Key.readsText)
+        privacyMode = defaults.string(forKey: Key.privacyMode).flatMap(PrivacyMode.init) ?? .smart
+        redactsSolid = defaults.bool(forKey: Key.redactsSolid)
         unattendedApps = defaults.stringArray(forKey: Key.unattendedApps) ?? []
         let saved = defaults.data(forKey: Key.shortcuts).flatMap { try? JSONDecoder().decode([String: Shortcut?].self, from: $0) }
         shortcuts = (saved ?? [:]).reduce(into: [:]) { result, entry in
@@ -104,6 +120,9 @@ final class Preferences {
         static let historyDays = "historyDays"
         static let historyGigabytes = "historyGigabytes"
         static let recordingGigabytes = "recordingGigabytes"
+        static let readsText = "readsText"
+        static let privacyMode = "privacyMode"
+        static let redactsSolid = "redactsSolid"
         static let unattendedApps = "unattendedApps"
         static let shortcuts = "shortcuts"
         static let introductionStep = "introductionStep"

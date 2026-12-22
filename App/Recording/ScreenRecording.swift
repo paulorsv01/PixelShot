@@ -11,6 +11,15 @@ struct RecordingOptions: Codable, Hashable {
     /// The identifier of the microphone to record. Nil records none.
     var microphoneID: String?
     var framesPerSecond = 30
+    /// Which keys show up in the video. Nil shows none.
+    var shownKeys: ShownKeys?
+}
+
+enum ShownKeys: String, Codable, CaseIterable {
+    /// Only what does something, such as ⌘C.
+    case shortcuts
+    /// What is typed, too.
+    case all
 }
 
 enum RecordingTarget: Equatable {

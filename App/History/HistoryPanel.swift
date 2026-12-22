@@ -30,13 +30,16 @@ final class HistoryController {
         let panel = HistoryPanel(frame: frame)
         panel.onClose = { [weak self] in self?.close() }
         var actions = actions
-        let edit = actions.edit
-        actions.edit = { [weak self] in
-            // macOS only lets the app come forward while one of its panels has the keyboard.
-            NSApp.activate()
-            self?.close()
-            edit($0)
+        func openingWindow(_ open: @escaping (UUID) -> Void) -> (UUID) -> Void {
+            { [weak self] in
+                // macOS only lets the app come forward while one of its panels has the keyboard.
+                NSApp.activate()
+                self?.close()
+                open($0)
+            }
         }
+        actions.edit = openingWindow(actions.edit)
+        actions.compare = openingWindow(actions.compare)
         panel.contentView = NSHostingView(rootView: HistoryView(library: library, actions: actions))
         self.panel = panel
         panel.makeKeyAndOrderFront(nil)
@@ -50,6 +53,9 @@ struct HistoryActions {
     var copy: (UUID) -> Void
     var save: (UUID) -> Void
     var pin: (UUID) -> Void
+    var copyText: (UUID) -> Void
+    var handOff: (UUID) -> Void
+    var compare: (UUID) -> Void
     var dragFile: (UUID) -> URL?
 }
 

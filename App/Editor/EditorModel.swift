@@ -53,11 +53,16 @@ final class EditorModel {
         didSet {
             endText()
             if tool != .select { selection = [] }
+            if tool == .redaction { privacy?.start() }
         }
     }
 
     /// The style of what is drawn next.
     private(set) var style: Layer.Style
+    /// Redactions have a look of their own, because a filled rectangle says nothing about how people like to cover things.
+    private(set) var redactsSolid: Bool
+    /// What could be covered. Shown while the tool for that is chosen.
+    let privacy: PrivacyReview?
     private var undoStack: [ShotDocument] = []
     private var redoStack: [ShotDocument] = []
     private var gesture: Gesture?
@@ -72,11 +77,16 @@ final class EditorModel {
     /// One of many selected layers that was pressed. Without a drag, it becomes the only one.
     @ObservationIgnored private var pressedID: Layer.ID?
 
-    init(image: CGImage, document: ShotDocument, renderer: ShotRenderer, style: Layer.Style = Layer.Style()) {
+    init(
+        image: CGImage, document: ShotDocument, renderer: ShotRenderer, style: Layer.Style = Layer.Style(),
+        redactsSolid: Bool = false, privacy: PrivacyReview? = nil
+    ) {
         self.image = image
         self.document = document
         self.renderer = renderer
         self.style = style
+        self.redactsSolid = redactsSolid
+        self.privacy = privacy
         rulers = [.pixels, Ruler(unit: .pt, pixelsPerUnit: Double(renderer.scale))]
             + (document.ruler.unit == .dp ? [document.ruler] : [])
     }
@@ -293,6 +303,45 @@ final class EditorModel {
         }
     }
 
+    // MARK: - Covering
+
+    /// Without what is covered already, whoever did it. Undoing brings it back.
+    var suggestions: [PrivacyReview.Suggestion] {
+        let covered = document.redactions
+        return privacy?.suggestions.filter { suggestion in
+            !suggestion.item.rects.allSatisfy { rect in covered.contains { $0.contains(rect.cgRect) } }
+        } ?? []
+    }
+
+    /// The suggestion that a click with the tool for covering takes.
+    func suggestion(at point: CGPoint) -> PrivacyReview.Suggestion? {
+        guard tool == .redaction else { return nil }
+        return suggestions.last { $0.item.rects.contains { cover(for: $0).contains(point) } }
+    }
+
+    func cover(_ suggestions: [PrivacyReview.Suggestion]) {
+        guard !suggestions.isEmpty else { return }
+        perform { document in
+            document.layers += suggestions.flatMap(\.item.rects).map { rect in
+                Layer(content: .redaction(cover(for: rect)), style: redactionStyle)
+            }
+        }
+    }
+
+    func cover(for rect: PixelRect) -> CGRect { rect.cover(in: PixelRect(canvas)).cgRect }
+
+    /// Changes what is covered next and the ones that are selected.
+    func setRedactsSolid(_ isSolid: Bool) {
+        redactsSolid = isSolid
+        perform { document in
+            for index in document.layers.indices where selection.contains(document.layers[index].id) && document.layers[index].isRedaction {
+                document.layers[index].style.isFilled = isSolid
+            }
+        }
+    }
+
+    private var redactionStyle: Layer.Style { Layer.Style(isFilled: redactsSolid) }
+
     /// Changes the style without adding undo steps, for sliders that report every value on the way.
     func previewStyle(_ change: (inout Layer.Style) -> Void) {
         change(&style)
@@ -439,8 +488,9 @@ final class EditorModel {
         if case .bounds = layer.content {
             finishMeasure(layer, keepsLongerSide: constrained)
         } else if max(frame.width, frame.height) < 3 * renderer.scale {
-            // A click with a drawing tool leaves nothing behind.
+            // A click with a drawing tool leaves nothing behind, except where there is something to cover.
             document.layers.removeAll { $0.id == layer.id }
+            if layer.isRedaction, let suggestion = suggestion(at: pressPoint) { cover([suggestion]) }
         }
         selection.formIntersection(document.layers.map(\.id))
     }
@@ -494,7 +544,8 @@ final class EditorModel {
     }
 
     private func insert(_ content: Layer.Content) {
-        let layer = Layer(content: content, style: style)
+        var layer = Layer(content: content, style: style)
+        if layer.isRedaction { layer.style = redactionStyle }
         document.layers.append(layer)
         selection = [layer.id]
     }

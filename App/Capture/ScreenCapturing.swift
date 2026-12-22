@@ -35,8 +35,10 @@ protocol ScreenCapturing: AnyObject {
     /// Live frames of a region, for scrolling captures.
     func frames(of region: PixelRect, on display: CGDirectDisplayID, scale: CGFloat, excluding windows: [CGWindowID])
         -> AsyncThrowingStream<CGImage, Error>
-    /// Starts recording and returns once it is running.
-    func record(_ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions) async throws -> any ScreenRecording
+    /// Starts recording and returns once it is running. `including` are panels of this app that belong in the video.
+    func record(
+        _ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, including panels: [CGWindowID]
+    ) async throws -> any ScreenRecording
 }
 
 enum CaptureError: LocalizedError {

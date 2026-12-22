@@ -14,6 +14,8 @@ final class EditorSession {
         var copy: (CGImage, ShotRecord) -> Void
         var save: (CGImage, ShotRecord) -> Void
         var pin: (CGImage, ShotRecord) -> Void
+        var copyText: (CGImage) -> Void
+        var handOff: () -> Void
         var dragFile: (CGImage, ShotRecord) -> URL?
         var finish: () -> Void
     }
@@ -26,12 +28,17 @@ final class EditorSession {
     @ObservationIgnored private var isFinished = false
     @ObservationIgnored private var isClosed = false
 
-    init(record: ShotRecord, image: CGImage, wallpaper: CGImage?, style: Layer.Style = Layer.Style(), actions: Actions) {
+    init(
+        record: ShotRecord, image: CGImage, wallpaper: CGImage?, style: Layer.Style = Layer.Style(), redactsSolid: Bool = false,
+        privacy: PrivacyReview? = nil, actions: Actions
+    ) {
         self.record = record
         self.wallpaper = wallpaper
         self.actions = actions
         saved = record.document
-        model = EditorModel(image: image, document: record.document, renderer: record.renderer, style: style)
+        model = EditorModel(
+            image: image, document: record.document, renderer: record.renderer, style: style, redactsSolid: redactsSolid, privacy: privacy
+        )
     }
 
     var hasChanges: Bool { model.document != saved }
@@ -52,6 +59,7 @@ final class EditorSession {
 
     func didClose() {
         isClosed = true
+        model.privacy?.stop()
         waiting.values.forEach { $0.resume(returning: isFinished) }
         waiting = [:]
     }
@@ -65,6 +73,10 @@ final class EditorSession {
     func save() { rendered().map { actions.save($0, record) } }
     func pin() { rendered().map { actions.pin($0, record) } }
     func dragFile() -> URL? { rendered().flatMap { actions.dragFile($0, record) } }
+    /// From the finished picture, so that nothing covered or cropped comes along.
+    func copyText() { rendered().map(actions.copyText) }
+    /// Agents get what is stored, so this is also the end of the editing.
+    func handOff() { actions.handOff() }
     func finish() { actions.finish() }
 
     func toggleBackdrop() {
