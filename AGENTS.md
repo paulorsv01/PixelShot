@@ -1,0 +1,75 @@
+# PixelShot
+
+A macOS app that freezes the screen to capture it and to measure what is on it, with a command line for scripts
+and agents. Native, small and local: it looks like part of macOS 26, and nothing leaves the Mac.
+
+To use the command line on images or on other apps, follow [skills/pixelshot/SKILL.md](skills/pixelshot/SKILL.md).
+
+## Where code goes
+
+- `Packages/PixelKit`: everything that runs without a screen. Pixels, edges, layers, rendering, storage, joining
+  of scrolled frames. Logic belongs here when a synthetic image can test it.
+- `App`: the macOS app. `AppModel` connects the parts. Each folder is one surface: stage, thumbnail, editor,
+  history, scroll, settings.
+- `CLI`: `pixelshot`, embedded in the app at `Contents/Helpers`. It reads the history itself and asks the running
+  app for anything that needs the screen.
+
+Files added to `App`, `AppTests` and `CLI` join their targets by themselves. Leave `project.pbxproj` alone.
+
+## Checks
+
+```sh
+swift test --package-path Packages/PixelKit
+xcodebuild test -project PixelShot.xcodeproj -scheme PixelShot -destination 'platform=macOS'
+```
+
+The app tests draw synthetic screens and replace `ScreenCapturing`, so they need no permission. A change to a
+view also needs a look at the running app, in light and dark.
+
+Screen recording permission belongs to a signature. Builds signed to run locally lose it every time, so set
+`Config/Local.xcconfig` as the README describes before testing captures.
+
+Debug builds use the identifier `com.paulorsv01.PixelShot.debug`, with their own history and settings. The
+command line only talks to the app it is embedded in.
+
+## Rules that the code depends on
+
+- **Coordinates are image pixels from the top-left.** `PixelPoint` and `PixelRect` say so. Screen points, which
+  start at the bottom, are converted only where windows are placed and events arrive.
+- **The screen belongs to the user.** A command never gets a picture without Return on the frozen screen, except
+  for the apps allowed in the settings. Keep that decision in `AppModel.respond(to:)`.
+- **Redaction destroys.** Done burns the bars into the stored original. A redaction that only draws over the
+  picture is a leak.
+- **A capture is never wrong in silence.** The stitcher refuses a frame it can't place and the user sees why.
+- **Heavy work leaves the main actor.** Everything is `@MainActor` by default; reading pixels and joining frames
+  are not.
+
+## Interface
+
+Start from the system component. Our own touch is limited to what makes PixelShot recognizable:
+
+- Yellow is a fill with `Color.ink` on top, for the current mode and the main action. It is unreadable as text.
+- Sizes and distances use `Font.readout`. They are what people came for.
+- Spacing comes from `Space`, corners from `Radius`. An outer corner is the inner one plus the padding.
+- The stage, the thumbnails and the scrolling control float over other apps, often without the keyboard. System
+  buttons look disabled there; use `PillButtonStyle` and set `appearsActive`.
+
+## Command line
+
+A change to a command, its output or an exit code also changes its `--help` and, when an agent would act
+differently, the skill. Data goes to stdout and messages to stderr. An error names the way out.
+
+## Tests
+
+Swift Testing, on what a user or a caller can observe. Name the regression a test would catch, and start a bug fix
+with the test that fails.
+
+## Images
+
+Pictures in `docs/images` come from the running app over public content. Check every frame for names, accounts,
+notifications and other windows before committing.
+
+## Commits
+
+`type(scope): description`, then a short paragraph with the reason, bullets with what changed, and `Validation:`
+with what ran and what was not verified. Each commit builds and passes its tests.

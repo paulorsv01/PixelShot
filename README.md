@@ -77,6 +77,11 @@ pixelshot history list --query safari --limit 5
 Commands never see the screen by themselves. A capture freezes the screen and waits for you to press Return,
 except for windows of the apps you allow in the same settings. `pixelshot help` lists everything else.
 
+<img src="docs/images/annotate.png" width="480" alt="The iOS Settings app with the gap between two cards, a row and an icon measured, and an arrow drawn by pixelshot image annotate">
+
+Coding agents can learn when and how to use it from the skill in [`skills/pixelshot`](skills/pixelshot/SKILL.md).
+Copy that folder to where your agent looks for skills, such as `~/.claude/skills`.
+
 ## Where things are
 
 Captures live in `~/Library/Application Support/com.paulorsv01.PixelShot/History`, one folder each, with the
