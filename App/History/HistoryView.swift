@@ -276,7 +276,7 @@ private struct HistoryPreview: View {
     var body: some View {
         Group {
             if let player {
-                VideoPlayer(player: player)
+                MoviePlayer(player: player)
             } else if let image {
                 Image(decorative: image, scale: record.scale).resizable().aspectRatio(contentMode: .fit)
             } else {
@@ -295,6 +295,20 @@ private struct HistoryPreview: View {
         }
         .onDisappear { player?.pause() }
     }
+}
+
+/// SwiftUI's own `VideoPlayer` crashes in an app that doesn't link AVKit for another reason.
+struct MoviePlayer: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .floating
+        view.player = player
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) { view.player = player }
 }
 
 /// The system search field, with its magnifier and clear button. SwiftUI only offers it inside a toolbar.
