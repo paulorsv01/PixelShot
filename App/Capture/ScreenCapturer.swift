@@ -73,7 +73,12 @@ final class ScreenCapturer: ScreenCapturing {
                     guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
                         throw CaptureError.displayUnavailable
                     }
-                    let hidden = content.windows.filter { excluded.contains($0.windowID) }
+                    // The stage can still be on screen when the first frame is taken. Leaving out the whole app
+                    // covers it, and only its ordinary windows, such as the editor, are put back.
+                    let own = content.applications.filter { $0.processID == getpid() }
+                    let kept = content.windows.filter {
+                        $0.owningApplication?.processID == getpid() && $0.windowLayer == 0 && !excluded.contains($0.windowID)
+                    }
                     let configuration = SCStreamConfiguration()
                     configuration.sourceRect = CGRect(
                         x: CGFloat(region.x) / scale, y: CGFloat(region.y) / scale,
@@ -83,7 +88,7 @@ final class ScreenCapturer: ScreenCapturing {
                     configuration.height = region.height
                     configuration.showsCursor = false
                     configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-                    let filter = SCContentFilter(display: display, excludingWindows: hidden)
+                    let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: kept)
                     let stream = SCStream(filter: filter, configuration: configuration, delegate: output)
                     try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
                     try await stream.startCapture()
