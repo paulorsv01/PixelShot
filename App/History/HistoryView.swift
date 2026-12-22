@@ -135,7 +135,7 @@ struct HistoryView: View {
                 Spacer()
                 action(selected.isRecording ? "Trim" : "Edit", key: "↩") { actions.edit(selected.id) }
                 action("Copy", key: "⌘C") { actions.copy(selected.id) }
-                action(selected.isRecording ? "Play" : "Preview", key: "Space") { togglePreview(selected) }
+                action(selected.isRecording ? "Play" : "Preview", key: String(localized: "Space")) { togglePreview(selected) }
                 action(selected.isFavorite ? "Unfavorite" : "Favorite", key: "F") {
                     perform { try await library.toggleFavorite(selected.id) }
                 }

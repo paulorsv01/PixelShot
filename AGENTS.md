@@ -65,6 +65,13 @@ Start from the system component. Our own touch is limited to what makes PixelSho
   never goes inside glass.
 - Every control in those bars is `pointerOnly()`. Swapping focusable controls on the screen hangs the app.
 
+## Languages
+
+The app speaks English and Brazilian Portuguese. English is written in the code and Portuguese in
+`App/Localizable.xcstrings`. After changing a text, run `scripts/strings.sh`: it brings the catalog up to date and lists
+what has no translation. Name things of macOS as macOS does in that language, down to the panes of System Settings. The
+command line and what it prints stay in English.
+
 ## Command line
 
 A change to a command, its output or an exit code also changes its `--help` and, when an agent would act

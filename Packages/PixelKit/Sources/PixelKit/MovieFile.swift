@@ -6,8 +6,8 @@ public enum MovieFileError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .unreadable: "Can't read the recording."
-        case .exportFailed: "Can't write the recording."
+        case .unreadable: String(localized: "Can't read the recording.")
+        case .exportFailed: String(localized: "Can't write the recording.")
         }
     }
 }

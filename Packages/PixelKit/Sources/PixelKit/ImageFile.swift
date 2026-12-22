@@ -9,8 +9,8 @@ public enum ImageFileError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case let .unreadable(url): "Can't read an image at \(url.path(percentEncoded: false))."
-        case .encodingFailed: "Can't encode the image."
+        case let .unreadable(url): String(localized: "Can't read an image at \(url.path(percentEncoded: false)).")
+        case .encodingFailed: String(localized: "Can't encode the image.")
         }
     }
 }
