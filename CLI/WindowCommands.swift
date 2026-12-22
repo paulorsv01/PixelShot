@@ -26,8 +26,8 @@ struct WindowCommand: ParsableCommand {
         }
 
         func run() throws {
-            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            let windows = (list as? [[CFString: Any]] ?? []).compactMap { info -> Window? in
+            guard let list = Host.windows() else { throw Host.sandboxed }
+            let windows = list.compactMap { info -> Window? in
                 guard info[kCGWindowLayer] as? Int == 0, let number = info[kCGWindowNumber] as? Int,
                       let app = info[kCGWindowOwnerName] as? String, let bounds = info[kCGWindowBounds] as? NSDictionary,
                       let frame = CGRect(dictionaryRepresentation: bounds), frame.width > 40, frame.height > 40 else { return nil }

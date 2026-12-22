@@ -58,24 +58,40 @@ enum Host {
         return answer
     }
 
+    static let sandboxed = Failure(
+        "macOS keeps this command from PixelShot and the screen, most likely because it runs in a sandbox."
+            + "\n  Run it again outside of the sandbox."
+    )
+
+    /// What is on the screen, from front to back. Nil when macOS keeps this command from finding out.
+    static func windows() -> [[CFString: Any]]? {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]]
+    }
+
     private static func connect() async throws -> Int32 {
         let path = HostRequest.socketURL(bundleIdentifier: bundleIdentifier).path(percentEncoded: false)
-        if let socket = open(path) { return socket }
+        if let socket = try open(path) { return socket }
         guard let app = bundle?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
             throw Failure("PixelShot is not installed. Get it at https://github.com/paulorsv01/PixelShot")
         }
         Console.message("Opening PixelShot…")
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
-        _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+        } catch where windows() == nil {
+            // Inside a sandbox macOS calls the app corrupt, which would send people to install it again.
+            throw sandboxed
+        }
         for _ in 0 ..< 50 {
             try await Task.sleep(for: .milliseconds(100))
-            if let socket = open(path) { return socket }
+            if let socket = try open(path) { return socket }
         }
         throw Failure("PixelShot did not answer. Open it and try again.")
     }
 
-    private static func open(_ path: String) -> Int32? {
+    /// Nil when nobody listens there, which is how it looks when the app isn't running.
+    private static func open(_ path: String) throws -> Int32? {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let capacity = MemoryLayout.size(ofValue: address.sun_path)
@@ -89,7 +105,10 @@ enum Host {
             }
         }
         guard status == 0 else {
+            let reason = errno
             close(descriptor)
+            // The socket belongs to this user, so only a sandbox keeps the command from it.
+            guard reason != EPERM else { throw sandboxed }
             return nil
         }
         return descriptor

@@ -81,7 +81,12 @@ struct ShowCommand: AsyncParsableCommand {
         )
         var document = ShotDocument()
         try document.apply(list, to: image.image, renderer: record.renderer)
-        try Host.store.add(record, image: image.image)
+        do {
+            try Host.store.add(record, image: image.image)
+        } catch let error as CocoaError where error.code == .fileWriteNoPermission {
+            // The history belongs to this user, so only a sandbox keeps the command from it.
+            throw Host.sandboxed
+        }
         return record
     }
 }

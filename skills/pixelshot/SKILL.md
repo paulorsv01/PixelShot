@@ -27,6 +27,9 @@ A capture freezes the user's screen until they press Return, so say what you are
 first, and give the command a timeout of a few minutes. Exit code 3 means they refused: go on without the
 image, or ask. Windows of apps the user allowed in the settings are captured right away.
 
+`capture`, `show` and `window list` reach the app and the screen, which a sandbox doesn't let them do. Run those outside
+of yours from the start; an error from inside says nothing about the app.
+
 ## Measure
 
 Coordinates are pixels of the file, from its top-left corner. When you were shown the image at another size,
