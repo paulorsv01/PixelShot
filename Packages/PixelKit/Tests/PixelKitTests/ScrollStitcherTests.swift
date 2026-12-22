@@ -32,6 +32,7 @@ struct ScrollStitcherTests {
         let result = try #require(stitcher.makeImage().flatMap(PixelBuffer.init))
         #expect(result.height == 600)
         #expect(result.bytes == page.bytes)
+        #expect(stitcher.tail(rows: 300, maxPixels: 300)?.height == 300)
     }
 
     @Test func barsThatStayInPlaceAppearOnlyOnce() throws {
@@ -60,6 +61,19 @@ struct ScrollStitcherTests {
         #expect(stitcher.add(frame(page, at: 40)) == .unchanged)
         #expect(stitcher.add(frame(page, at: 100)) == .unchanged)
         #expect(stitcher.add(frame(page, at: 150)) == .appended(rows: 50))
+    }
+
+    /// Inside a plain block every row is the same, so only its edges tell how far it moved.
+    @Test func joinsPagesMadeOfPlainBlocks() throws {
+        let canvas = Canvas(width: 120, height: 600)
+        for block in 0 ..< 20 {
+            canvas.fill(PixelRect(x: 6, y: block * 30, width: 20 + block * 37 % 70, height: 7 + block * 5 % 12), .gray(0.3))
+        }
+        var stitcher = try #require(ScrollStitcher(frame(canvas.buffer, at: 0)))
+        for top in [3, 45, 110, 180, 240, 310, 370, 400] {
+            guard case .appended = stitcher.add(frame(canvas.buffer, at: top)) else { Issue.record("Refused \(top)"); return }
+        }
+        #expect(stitcher.makeImage().flatMap(PixelBuffer.init)?.bytes == canvas.buffer.bytes)
     }
 
     @Test func identicalRowsAreNotGuessed() throws {

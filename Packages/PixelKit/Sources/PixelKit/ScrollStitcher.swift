@@ -20,6 +20,12 @@ public struct ScrollStitcher: Sendable {
     private struct Frame {
         let buffer: PixelBuffer
         let rows: [Int]
+
+        /// What identifies each row that differs from the one above it. Rows inside a plain block are
+        /// all alike and would match several positions, so they have none.
+        var edges: [Int?] {
+            rows.indices.map { $0 > 0 && rows[$0] != rows[$0 - 1] ? [rows[$0 - 1], rows[$0]].hashValue : nil }
+        }
     }
 
     public static let maxHeight = 60_000
@@ -48,7 +54,7 @@ public struct ScrollStitcher: Sendable {
             return .lost
         }
         let shift: Int
-        switch Self.shift(from: reference.rows, to: next.rows) {
+        switch Self.shift(from: reference, to: next) {
         case .none: return .unchanged
         case .missing: return .lost
         case .ambiguous: return .ambiguous
@@ -67,19 +73,23 @@ public struct ScrollStitcher: Sendable {
         return .appended(rows: shift)
     }
 
-    public func makeImage() -> CGImage? {
-        let rest = (covered - position) ..< reference.buffer.height
-        let all = bytes + reference.buffer.bytes[rest.lowerBound * width * 4 ..< rest.upperBound * width * 4]
-        return PixelBuffer(width: width, height: all.count / (width * 4), bytes: all).makeImage(colorSpace: colorSpace)
-    }
+    public func makeImage() -> CGImage? { image(from: 0) }
 
-    /// A small picture of the last frame, enough to see where the capture is.
-    public func tail(maxPixels: Int) -> CGImage? {
-        guard let image = reference.buffer.makeImage(colorSpace: colorSpace) else { return nil }
+    /// A small picture of the last rows, enough to see where the capture is.
+    public func tail(rows: Int, maxPixels: Int) -> CGImage? {
+        guard let image = image(from: max(0, height - rows)) else { return nil }
         return try? ImageFile.resized(image, maxPixels: maxPixels)
     }
 
     // MARK: - Private
+
+    private func image(from start: Int) -> CGImage? {
+        let stride = width * 4
+        let rest = max(start, covered) - position ..< reference.buffer.height
+        let rows = bytes[min(start, covered) * stride ..< covered * stride]
+            + reference.buffer.bytes[rest.lowerBound * stride ..< rest.upperBound * stride]
+        return PixelBuffer(width: width, height: rows.count / stride, bytes: Array(rows)).makeImage(colorSpace: colorSpace)
+    }
 
     private mutating func append(_ frame: Frame, rows: Range<Int>, endingAt end: Int) {
         bytes += frame.buffer.bytes[rows.lowerBound * width * 4 ..< rows.upperBound * width * 4]
@@ -106,15 +116,16 @@ public struct ScrollStitcher: Sendable {
         case by(Int)
     }
 
-    /// Every changed row votes for how far it moved. Rows that appear all over the place, such as
-    /// blank ones, say nothing about the distance and don't vote.
-    private static func shift(from old: [Int], to new: [Int]) -> Shift {
-        let changed = new.indices.filter { old[$0] != new[$0] }
-        guard changed.count > 2 else { return .none }
-        let positions = Dictionary(grouping: changed) { old[$0] }
+    /// Every edge that isn't where it was votes for how far it moved. Edges that appear all over the
+    /// place, such as the lines of a list, say nothing about the distance and don't vote.
+    private static func shift(from old: Frame, to new: Frame) -> Shift {
+        guard zip(old.rows, new.rows).count(where: !=) > 2 else { return .none }
+        let (before, after) = (old.edges, new.edges)
+        let moved = before.indices.filter { before[$0] != after[$0] }
+        let positions = Dictionary(grouping: moved) { before[$0] }
         var votes: [Int: Int] = [:]
-        for row in changed {
-            guard let matches = positions[new[row]], matches.count <= 8 else { continue }
+        for row in moved {
+            guard let edge = after[row], let matches = positions[edge], matches.count <= 8 else { continue }
             for match in matches { votes[match - row, default: 0] += 1 }
         }
         let ranking = votes.sorted { $0.value > $1.value }

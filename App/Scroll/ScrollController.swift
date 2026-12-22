@@ -89,14 +89,17 @@ private struct ScrollControl: View {
 
     var body: some View {
         VStack(spacing: Space.m) {
-            ZStack(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: Radius.card).fill(.black.opacity(0.25))
-                if let preview = session.preview {
-                    Image(decorative: preview, scale: 1).resizable().aspectRatio(contentMode: .fit)
+            RoundedRectangle(cornerRadius: Radius.card)
+                .fill(.primary.opacity(0.08))
+                .overlay(alignment: .bottom) {
+                    if let preview = session.preview {
+                        Image(decorative: preview, scale: 1)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-            }
-            .frame(maxHeight: .infinity)
-            .clipShape(.rect(cornerRadius: Radius.card))
+                .clipShape(.rect(cornerRadius: Radius.card))
             Text(verbatim: "\(session.width) × \(session.height)").font(.readout)
             Label(message, systemImage: isWarning ? "exclamationmark.triangle.fill" : "arrow.down")
                 .font(.itemDetail)
@@ -113,6 +116,7 @@ private struct ScrollControl: View {
                 Button("Done", action: finish).buttonStyle(PillButtonStyle(isProminent: true))
             }
             .labelStyle(.iconOnly)
+            .buttonStyle(PillButtonStyle())
         }
         .padding(Space.l)
         .frame(width: Self.size.width, height: Self.size.height)

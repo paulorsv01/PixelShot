@@ -101,7 +101,7 @@ private actor StitchWorker {
     private func update(_ outcome: ScrollStitcher.Outcome, _ stitcher: ScrollStitcher, showsPreview: Bool) -> Update {
         Update(
             outcome: outcome, height: stitcher.height, undoCount: checkpoints.count,
-            preview: showsPreview ? stitcher.tail(maxPixels: 360) : nil
+            preview: showsPreview ? stitcher.tail(rows: stitcher.width * 3 / 2, maxPixels: 540) : nil
         )
     }
 }
