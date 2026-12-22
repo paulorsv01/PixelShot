@@ -68,7 +68,7 @@ Screenshots**, or pick others in the PixelShot settings.
 `pixelshot` comes inside the app. **Settings › Command Line** copies the command that puts it in your path.
 
 ```sh
-pixelshot capture window --app com.apple.iphonesimulator --output shot.png
+pixelshot capture window --app com.apple.Safari --output shot.png
 pixelshot image measure --input shot.png --around 20,40,300,120 --json
 pixelshot image compare --input before.png --with after.png --output diff.png
 pixelshot history list --query safari --limit 5

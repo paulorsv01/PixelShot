@@ -8,7 +8,7 @@ struct PixelShotCommand: AsyncParsableCommand {
         abstract: "Capture, measure, compare and annotate screenshots.",
         discussion: """
         Examples:
-          pixelshot capture window --app com.apple.iphonesimulator --output shot.png
+          pixelshot capture window --app com.apple.Safari --output shot.png
           pixelshot image measure --input shot.png --around 20,40,300,120 --json
           pixelshot image compare --input before.png --with after.png --output diff.png
           pixelshot history list --limit 5 --json

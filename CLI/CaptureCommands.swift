@@ -32,7 +32,7 @@ struct CaptureCommand: ParsableCommand {
             abstract: "Capture a window on its own, even when something covers it.",
             discussion: """
             Examples:
-              pixelshot capture window --app com.apple.iphonesimulator --output shot.png
+              pixelshot capture window --app com.apple.Safari --output shot.png
               pixelshot capture window --number 4321 --json
             """
         )

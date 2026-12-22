@@ -117,8 +117,11 @@ struct ImageCommand: ParsableCommand {
         @Option(help: "JSON file with the annotations. Use - for stdin.") var annotations: String
         @Option(name: [.short, .long], help: "Where to write the PNG. Use - for stdout.") var output: String
         @Option(help: "Backdrop colour: none, windowColor or transparent.") var backdrop = Backdrop.Fill.none
+        @Option(help: "Pixels per point, for the size of lines and labels. Defaults to what the file says, which is 1 for most phone screenshots.")
+        var scale: Double?
 
         func validate() throws {
+            if let scale, !(0.5 ... 8).contains(scale) { throw ValidationError("--scale goes from 0.5 to 8.") }
             if input == "-", annotations == "-" { throw ValidationError("Only one of --input and --annotations can be stdin.") }
             guard !Backdrop(fill: backdrop).usesWallpaper else { throw ValidationError("The wallpaper is only available in the app.") }
         }
@@ -132,10 +135,11 @@ struct ImageCommand: ParsableCommand {
                 throw Failure("Can't read the annotations. \(error.explanation)\n  See the format with: pixelshot image annotate --help")
             }
             let document = ShotDocument(layers: layers, backdrop: Backdrop(fill: backdrop))
-            guard let result = ShotRenderer(scale: image.scale).render(image.image, document: document) else {
+            let scale = scale.map { CGFloat($0) } ?? image.scale
+            guard let result = ShotRenderer(scale: scale).render(image.image, document: document) else {
                 throw ImageFileError.encodingFailed
             }
-            try Console.write(ImageFile.png(result, scale: image.scale), to: output)
+            try Console.write(ImageFile.png(result, scale: scale), to: output)
             if output != "-" { print("path: \(output)") }
         }
     }
