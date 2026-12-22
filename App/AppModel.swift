@@ -1,5 +1,6 @@
 import AppKit
 import PixelKit
+import SwiftUI
 
 /// Connects the parts: a shortcut opens the stage, the stage produces a capture, the capture goes to
 /// the history, the clipboard and the corner of the screen.
@@ -15,7 +16,7 @@ final class AppModel {
     private let scroll: ScrollController
     private let pins = PinController()
     private var thumbnails: ThumbnailController!
-    private var editor: EditorController!
+    private let windows = CaptureWindows()
     private var server: CaptureServer?
     /// Keeps a second shortcut from freezing the screen while the first one is still doing it.
     private var isFreezing = false
@@ -45,7 +46,6 @@ final class AppModel {
             pin: { [unowned self] id in pin(id) { self.history.close() } },
             dragFile: { [unowned self] id in dragFile(id) }
         ))
-        editor = EditorController { [unowned self] session in await finishEditing(session) }
     }
 
     func start() {
@@ -263,26 +263,35 @@ final class AppModel {
 
     private func edit(_ id: UUID) {
         thumbnails.stack.remove(id)
-        guard let record = library.record(id), !editor.focus(id) else { return }
+        guard let record = library.record(id), !windows.focus(id) else { return }
         attempt {
             let image = try self.library.store.image(id)
             let session = EditorSession(
-                record: record, image: image, wallpaper: self.library.store.wallpaper(id), actions: self.editorActions
+                record: record, image: image, wallpaper: self.library.store.wallpaper(id), actions: self.editorActions(id)
             )
-            self.editor.open(session)
+            self.windows.open(CaptureWindows.Content(
+                id: id, title: record.title,
+                size: CaptureWindows.size(
+                    for: CGSize(width: record.pixelWidth, height: record.pixelHeight), scale: record.scale,
+                    controls: CGSize(width: 290, height: 170), minimum: EditorView.minSize
+                ),
+                view: AnyView(EditorView(session: session)), hasChanges: { session.model.canUndo },
+                warning: String(localized: "Redacted areas are removed from the original for good."),
+                commit: { await self.finishEditing(session) }
+            ))
             if session.wallpaper == nil, let screen = NSScreen.main {
                 session.wallpaper = await self.capturer.wallpaper(for: screen.displayID)
             }
         }
     }
 
-    private var editorActions: EditorSession.Actions {
+    private func editorActions(_ id: UUID) -> EditorSession.Actions {
         EditorSession.Actions(
             copy: { image, record in self.attempt { try self.exporter.copy(image, scale: record.scale) } },
             save: { image, record in self.attempt { try self.exporter.save(image, of: record) } },
             pin: { image, record in self.pins.pin(image, scale: record.scale, on: NSScreen.main) },
             dragFile: { image, record in try? self.exporter.dragFile(image, of: record) },
-            finish: {}
+            finish: { self.windows.finish(id) }
         )
     }
 

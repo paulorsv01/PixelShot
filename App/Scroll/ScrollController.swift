@@ -5,7 +5,7 @@ import SwiftUI
 /// Runs a scrolling capture over the live screen: an outline around the region and a small control next to it.
 final class ScrollController {
     private let capturer: any ScreenCapturing
-    private var panels: [NSPanel] = []
+    private var panels: [FloatingPanel] = []
     private var decision: CheckedContinuation<Bool, Never>?
 
     init(capturer: any ScreenCapturing) {
@@ -17,12 +17,8 @@ final class ScrollController {
     /// Returns the joined image, or nil when the user cancels.
     func run(_ region: PixelRect, on display: FrozenDisplay, excluding windows: [CGWindowID]) async -> CGImage? {
         let session = ScrollSession(region: region)
-        let area = CGRect(
-            x: display.frame.minX + CGFloat(region.x) / display.scale,
-            y: display.frame.maxY - CGFloat(region.maxY) / display.scale,
-            width: CGFloat(region.width) / display.scale, height: CGFloat(region.height) / display.scale
-        )
-        panels = [outline(area), control(session, beside: area, in: display.frame)]
+        let area = display.screenRect(region)
+        panels = [FloatingPanel.outline(area), control(session, beside: area, in: display.frame)]
         panels.forEach { $0.orderFrontRegardless() }
         let hidden = windows + panels.map { CGWindowID($0.windowNumber) }
         let capture = Task {
@@ -42,18 +38,7 @@ final class ScrollController {
         decision = nil
     }
 
-    private func outline(_ area: CGRect) -> NSPanel {
-        let panel = makePanel(frame: area.insetBy(dx: -2, dy: -2))
-        panel.ignoresMouseEvents = true
-        // The dark hairline keeps the yellow one visible on a white page.
-        panel.contentView = NSHostingView(
-            rootView: Rectangle().strokeBorder(Color.ink.opacity(0.35))
-                .overlay { Rectangle().strokeBorder(Color.accentColor).padding(1) }
-        )
-        return panel
-    }
-
-    private func control(_ session: ScrollSession, beside area: CGRect, in screen: CGRect) -> NSPanel {
+    private func control(_ session: ScrollSession, beside area: CGRect, in screen: CGRect) -> FloatingPanel {
         let size = ScrollControl.size
         // Next to the region when there is room, otherwise over it. Captures leave this panel out anyway.
         let x = if area.maxX + 12 + size.width <= screen.maxX {
@@ -64,23 +49,10 @@ final class ScrollController {
             area.maxX - 12 - size.width
         }
         let y = min(max(area.midY - size.height / 2, screen.minY + 12), screen.maxY - size.height - 40)
-        let panel = makePanel(frame: CGRect(origin: CGPoint(x: x, y: y), size: size))
-        panel.isMovableByWindowBackground = true
-        panel.contentView = NSHostingView(rootView: ScrollControl(
+        let panel = FloatingPanel(frame: CGRect(origin: CGPoint(x: x, y: y), size: size), content: ScrollControl(
             session: session, finish: { [weak self] in self?.decide(true) }, cancel: { [weak self] in self?.decide(false) }
         ))
-        return panel
-    }
-
-    private func makePanel(frame: CGRect) -> NSPanel {
-        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
+        panel.isMovableByWindowBackground = true
         return panel
     }
 }
@@ -125,8 +97,6 @@ private struct ScrollControl: View {
         .padding(Space.l)
         .frame(width: Self.size.width, height: Self.size.height)
         .glassEffect(.regular, in: .rect(cornerRadius: Radius.panel))
-        // The keyboard stays with the app being scrolled, so this panel never becomes key.
-        .environment(\.appearsActive, true)
     }
 
     private var isWarning: Bool {
