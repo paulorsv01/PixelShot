@@ -42,6 +42,11 @@ struct IntroductionView: View {
                 .isPresent(introduction.step != .finish)
         }
         .animation(.smooth(duration: 0.4), value: introduction.step)
+        .task(id: introduction.hasJustBeenAllowed) {
+            // Long enough to see that it worked.
+            guard introduction.hasJustBeenAllowed, (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
+            if introduction.hasJustBeenAllowed { introduction.next() }
+        }
         .task {
             // System Settings doesn't tell when something changes there.
             while !Task.isCancelled {

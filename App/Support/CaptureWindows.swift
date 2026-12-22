@@ -67,6 +67,9 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Quitting closes the windows too, but it is not the user who is done with them.
+    func prepareToQuit() { open.values.forEach { $0.window.delegate = nil } }
+
     /// The size of the capture with room for the controls around it, as far as the screen allows.
     static func size(for pixels: CGSize, scale: CGFloat, controls: CGSize, minimum: CGSize) -> CGSize {
         let area = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1280, height: 800)
@@ -81,6 +84,8 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        // System Settings opens the app again and stays in front of it.
+        window.orderFrontRegardless()
     }
 
     func windowShouldClose(_ window: NSWindow) -> Bool {

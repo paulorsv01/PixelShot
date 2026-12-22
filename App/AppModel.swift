@@ -75,6 +75,8 @@ final class AppModel {
         do { try server.start() } catch { present(error) }
     }
 
+    func prepareToQuit() { windows.prepareToQuit() }
+
     func stop() { server?.stop() }
 
     /// Opening the app again while it runs brings up what was left open, or the history.

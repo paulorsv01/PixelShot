@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        model.prepareToQuit()
         guard model.isRecording else { return .terminateNow }
         Task {
             await model.finishRecording()

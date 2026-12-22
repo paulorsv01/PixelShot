@@ -24,6 +24,15 @@ import Testing
         ))
     }
 
+    private func show(_ introduction: Introduction) -> NSWindow {
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: IntroductionView.size), styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.contentView = NSHostingView(rootView: IntroductionView(introduction: introduction))
+        window.orderBack(nil)
+        return window
+    }
+
     private func advance(_ introduction: Introduction, to step: Introduction.Step) {
         while introduction.step != step {
             if introduction.step == .shortcuts { introduction.choose(.separate) }
@@ -78,6 +87,40 @@ import Testing
         #expect(second.canSeeScreen)
     }
 
+    /// The window goes away with the app that macOS closes, and the introduction was taken as over.
+    @Test func `Quitting doesn't count as closing the window`() throws {
+        let windows = CaptureWindows()
+        var closed = 0
+        for _ in 0 ..< 2 {
+            let title = UUID().uuidString
+            windows.open(.init(id: UUID(), title: title, size: CGSize(width: 200, height: 200), view: AnyView(EmptyView()), didClose: { closed += 1 }))
+            let window = try #require(NSApp.windows.first { $0.title == title })
+            if closed == 1 { windows.prepareToQuit() }
+            window.close()
+        }
+        #expect(closed == 1)
+    }
+
+    /// People were left on a page with nothing more to do in it.
+    @Test func `It goes on by itself once the permission is there`() async throws {
+        let introduction = introduction(preferences())
+        introduction.next()
+        let window = show(introduction)
+        defer { window.close() }
+        mac.canSeeScreen = true
+        for _ in 0 ..< 60 where introduction.step == .permission { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(introduction.step == .shortcuts)
+    }
+
+    @Test func `The permission is left out when it was given before`() {
+        mac.canSeeScreen = true
+        let introduction = introduction(preferences())
+        introduction.next()
+        #expect(introduction.step == .shortcuts)
+        introduction.back()
+        #expect(introduction.step == .welcome)
+    }
+
     /// The guide would stay over System Settings after the user gave up on it.
     @Test func `Going on without the permission puts the guide away`() {
         let introduction = introduction(preferences())
@@ -102,11 +145,7 @@ import Testing
     /// Controls that come and go in a window on the screen can hang SwiftUI, and the whole app with it.
     @Test func `Every step can be walked through on the screen`() async throws {
         let introduction = introduction(preferences())
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: IntroductionView.size), styleMask: .titled, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.alphaValue = 0
-        window.contentView = NSHostingView(rootView: IntroductionView(introduction: introduction))
-        window.orderBack(nil)
+        let window = show(introduction)
         defer { window.close() }
         for _ in 0 ..< 3 {
             for set in ShortcutSet.allCases {

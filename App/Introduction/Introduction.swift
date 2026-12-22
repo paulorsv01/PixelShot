@@ -108,10 +108,15 @@ final class Introduction {
         step == .finish ? onFinish?() : move(by: 1)
     }
 
+    /// The permission was given while its step is on the screen, or while macOS closed the app for it.
+    var hasJustBeenAllowed: Bool { step == .permission && canSeeScreen }
+
     private func move(by offset: Int) {
-        guard let step = Step(rawValue: step.rawValue + offset) else { return }
-        if self.step == .permission { system.stopAsking() }
-        self.step = step
+        guard var next = Step(rawValue: step.rawValue + offset) else { return }
+        if step == .permission { system.stopAsking() }
+        refresh()
+        if next == .permission, canSeeScreen { next = offset > 0 ? .shortcuts : .welcome }
+        step = next
         refresh()
     }
 
