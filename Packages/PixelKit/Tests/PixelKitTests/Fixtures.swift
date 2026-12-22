@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import CoreText
 import Foundation
 import Testing
 @testable import PixelKit
@@ -23,6 +24,17 @@ struct Canvas {
     func fill(_ rect: PixelRect, _ color: CGColor) {
         context.setFillColor(color)
         context.fill(CGRect(x: rect.x, y: height - rect.maxY, width: rect.width, height: rect.height))
+    }
+
+    /// Writes a line whose top-left corner is at a point.
+    func write(_ text: String, x: Int, y: Int, size: CGFloat, _ color: CGColor = .gray(0.1)) {
+        let font = CTFontCreateUIFontForLanguage(.system, size, nil)!
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
+        ]))
+        context.textPosition = CGPoint(x: CGFloat(x), y: CGFloat(height - y) - CTFontGetAscent(font))
+        CTLineDraw(line, context)
     }
 
     var image: CGImage { context.makeImage()! }

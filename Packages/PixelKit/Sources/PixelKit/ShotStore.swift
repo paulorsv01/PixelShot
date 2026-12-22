@@ -57,10 +57,12 @@ public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
         [name, windowTitle, appName].compactMap(\.self).first { !$0.isEmpty } ?? (isRecording ? "Recording" : "Screenshot")
     }
 
-    public func matches(_ query: String) -> Bool {
-        let words = query.split(separator: " ")
-        let text = [name, windowTitle, appName].compactMap(\.self).joined(separator: " ")
-        return words.allSatisfy { text.localizedStandardContains($0) }
+    /// `text` is what is written on the picture. Every word has to be there or in the names, in any order.
+    public func matches(_ query: String, text: String? = nil) -> Bool {
+        let names = [name, windowTitle, appName].compactMap(\.self).joined(separator: " ")
+        return query.split(separator: " ").allSatisfy { word in
+            names.localizedStandardContains(word) || text?.localizedStandardContains(word) == true
+        }
     }
 
     /// Window captures keep the transparent corners the system gave them.
@@ -95,6 +97,7 @@ public struct ShotStore: Sendable {
         static let record = "shot.json"
         static let thumbnail = "thumbnail.png"
         static let wallpaper = "wallpaper.png"
+        static let text = "text.json"
     }
 
     public func originalURL(_ id: UUID) -> URL { folder(id).appending(path: File.original) }
@@ -179,11 +182,11 @@ public struct ShotStore: Sendable {
             guard let burned = record.renderer.burningRedactions(of: record.document, into: image) else {
                 throw ImageFileError.encodingFailed
             }
+            // It still has the words that are about to be covered.
+            try removeText(of: record.id)
             try ImageFile.png(burned, scale: record.scale).write(to: originalURL(record.id), options: .atomic)
             image = burned
-            record.document.layers.removeAll {
-                if case .redaction = $0.content { true } else { false }
-            }
+            record.document.layers.removeAll(where: \.isRedaction)
         }
         if record.document.backdrop.usesWallpaper {
             if let wallpaper {
@@ -195,6 +198,25 @@ public struct ShotStore: Sendable {
         try writeThumbnail(record, image: image, wallpaper: wallpaper ?? self.wallpaper(record.id))
         try writeRecord(record)
         return record
+    }
+
+    // MARK: - Text
+
+    /// What is written on a capture, for finding it. Nil when nobody has read it yet.
+    public func text(of id: UUID) -> PictureText? {
+        (try? Data(contentsOf: textURL(id))).flatMap { try? JSONDecoder().decode(PictureText.self, from: $0) }
+    }
+
+    public func hasText(of id: UUID) -> Bool { FileManager.default.fileExists(atPath: textURL(id).path(percentEncoded: false)) }
+
+    /// The text has to come from the picture as it is stored now, without what was covered since.
+    public func saveText(_ text: PictureText, of id: UUID) throws {
+        try JSONEncoder().encode(text).write(to: textURL(id), options: .atomic)
+    }
+
+    public func removeText(of id: UUID) throws {
+        guard hasText(of: id) else { return }
+        try FileManager.default.removeItem(at: textURL(id))
     }
 
     public func delete(_ id: UUID) throws { try FileManager.default.removeItem(at: folder(id)) }
@@ -236,6 +258,8 @@ public struct ShotStore: Sendable {
     // MARK: - Files
 
     private func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
+
+    private func textURL(_ id: UUID) -> URL { folder(id).appending(path: File.text) }
 
     private func wallpaperURL(_ id: UUID) -> URL { folder(id).appending(path: File.wallpaper) }
 

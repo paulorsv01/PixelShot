@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import CoreImage
 
 public enum MovieFileError: LocalizedError {
     case unreadable, exportFailed
@@ -86,6 +87,34 @@ public enum MovieFile {
             // The preset alone still copies frames that are already compressed. A composition makes it draw them.
             composition: AVVideoComposition.videoComposition(withPropertiesOf: asset), to: output, progress: progress
         )
+    }
+
+    /// Writes the keys into the picture, for a recording that didn't have them on the screen it recorded.
+    ///
+    /// A recording only has a frame when something changed. `framesPerSecond` gives the keys frames of their own.
+    public static func addKeys(_ track: KeyTrack, to url: URL, scale: CGFloat, framesPerSecond: Int, output: URL) async throws {
+        let asset = AVURLAsset(url: url)
+        let size = try await details(url)
+        let renderer = KeyLabelRenderer(areaHeight: CGFloat(size.height) / scale, scale: scale)
+        var pictures: [KeyTrack.Label: CIImage] = [:]
+        for label in track.labels {
+            guard let image = renderer.image(of: label).map({ CIImage(cgImage: $0) }) else { continue }
+            pictures[label] = image.transformed(by: CGAffineTransform(
+                translationX: ((CGFloat(size.width) - image.extent.width) / 2).rounded(), y: renderer.margin * scale
+            ))
+        }
+        let drawing = try await AVVideoComposition(applyingFiltersTo: asset) { [pictures] frame in
+            guard let (label, opacity) = track.label(at: frame.compositionTime.seconds), let picture = pictures[label] else {
+                return AVCIImageFilteringResult(resultImage: frame.sourceImage)
+            }
+            let faded = opacity < 1 ? picture.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity)]) : picture
+            return AVCIImageFilteringResult(resultImage: faded.composited(over: frame.sourceImage).cropped(to: frame.sourceImage.extent))
+        }
+        let composition = AVVideoComposition(configuration: .init(
+            customVideoCompositorClass: drawing.customVideoCompositorClass, frameDuration: CMTime(value: 1, timescale: CMTimeScale(framesPerSecond)),
+            instructions: drawing.instructions, renderSize: drawing.renderSize, sourceTrackIDForFrameTiming: kCMPersistentTrackID_Invalid
+        ))
+        try await export(asset, preset: AVAssetExportPresetHighestQuality, composition: composition, to: output)
     }
 
     private static func export(

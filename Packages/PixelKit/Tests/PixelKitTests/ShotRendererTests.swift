@@ -27,7 +27,7 @@ import Testing
 
     @Test func redactionIsOpaqueToTheEdgeOfItsArea() throws {
         let canvas = Canvas(width: 40, height: 30, background: .blue)
-        let document = ShotDocument(layers: [Layer(content: .redaction(CGRect(x: 10.5, y: 5.5, width: 9, height: 9)))])
+        let document = ShotDocument(layers: [Layer(content: .redaction(CGRect(x: 10.5, y: 5.5, width: 9, height: 9)), style: .init(isFilled: true))])
         let output = try #require(ShotRenderer().render(canvas.image, document: document))
         let buffer = try #require(PixelBuffer(output))
         for point in [(10, 5), (19, 14), (15, 10)] {

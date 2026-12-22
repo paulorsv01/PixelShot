@@ -39,25 +39,49 @@ import Testing
         #expect(layer.style == Layer.Style(color: .blue, lineWidth: 6))
     }
 
-    @Test func redactedPixelsNoLongerExistInAnyStoredFile() throws {
+    /// Two secrets in the same place end up as the same files, so nothing in them tells one from the other.
+    @Test(arguments: [false, true]) func redactedPixelsNoLongerExistInAnyStoredFile(isSolid: Bool) throws {
+        func files(hiding rects: [PixelRect]) throws -> [[UInt8]] {
+            let folder = TemporaryFolder()
+            let store = ShotStore(root: folder.url)
+            let canvas = Canvas(width: 80, height: 40)
+            for rect in rects { canvas.fill(rect, .blue) }
+            var shot = record()
+            try store.add(shot, image: canvas.image)
+            shot.document.layers = [Layer(content: .redaction(CGRect(x: 9.4, y: 9.4, width: 41, height: 21)), style: .init(isFilled: isSolid))]
+            #expect(try store.saveEdits(shot).document.redactions.isEmpty)
+            return try [store.originalURL(shot.id), store.thumbnailURL(shot.id)].map {
+                try #require(try PixelBuffer(ImageFile.read($0))).bytes
+            }
+        }
+        let first = try files(hiding: [PixelRect(x: 10, y: 10, width: 6, height: 18)])
+        let second = try files(hiding: [PixelRect(x: 30, y: 12, width: 3, height: 9), PixelRect(x: 40, y: 20, width: 8, height: 6)])
+        #expect(first == second)
+    }
+
+    /// The words are found by searching the history, so they have to go away with the pixels.
+    @Test func coveredWordsAreGoneFromTheTextToo() throws {
         let folder = TemporaryFolder()
         let store = ShotStore(root: folder.url)
         var shot = record()
         try store.add(shot, image: secretImage())
-        shot.document.layers = [Layer(content: .redaction(CGRect(x: 9.4, y: 9.4, width: 31, height: 11)))]
-        let saved = try store.saveEdits(shot)
+        let text = PictureText(assembling: [.init("kitten-42", PixelRect(x: 10, y: 10, width: 30, height: 10))])
+        try store.saveText(text, of: shot.id)
+        #expect(store.text(of: shot.id) == text)
+        shot.document.layers = [Layer(content: .rectangle(CGRect(x: 9, y: 9, width: 31, height: 11)))]
+        try store.saveEdits(shot)
+        #expect(store.hasText(of: shot.id))
+        shot.document.layers.append(Layer(content: .redaction(CGRect(x: 9, y: 9, width: 31, height: 11))))
+        try store.saveEdits(shot)
+        #expect(store.text(of: shot.id) == nil)
+    }
 
-        #expect(saved.document.redactions.isEmpty)
-        for url in [store.originalURL(shot.id), store.thumbnailURL(shot.id)] {
-            let buffer = try #require(try PixelBuffer(ImageFile.read(url)))
-            let leaked = (0 ..< buffer.height).contains { y in
-                (0 ..< buffer.width).contains { x in
-                    let color = buffer.color(x, y)
-                    return Int(color[2]) - Int(color[0]) > 60
-                }
-            }
-            #expect(!leaked, "\(url.lastPathComponent) still shows the covered content")
-        }
+    @Test func searchLooksAtNamesAndAtWhatIsWritten() {
+        var shot = record()
+        shot.name = "Checkout"
+        #expect(shot.matches("checkout sessao", text: "Sua sessão terminou"))
+        #expect(!shot.matches("checkout sessao"))
+        #expect(!shot.matches("checkout amanhã", text: "Sua sessão terminou"))
     }
 
     @Test func pruneDropsOldCapturesButKeepsFavourites() throws {

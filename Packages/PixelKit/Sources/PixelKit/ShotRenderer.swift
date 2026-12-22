@@ -63,28 +63,29 @@ public struct ShotRenderer: Sendable {
         }
         context.translateBy(x: CGFloat(-visible.x), y: CGFloat(-visible.y))
         drawImage(image, in: full.cgRect, context: context)
-        let background = document.hasMeasurements ? PixelBuffer(image) : nil
+        let background = document.needsPixels ? PixelBuffer(image) : nil
         drawLayers(document.layers, ruler: document.ruler, canvas: full.cgRect, over: background, in: context)
         return context.makeImage()
     }
 
     /// Paints redactions into the pixels themselves, so the covered content no longer exists.
     public func burningRedactions(of document: ShotDocument, into image: CGImage) -> CGImage? {
-        renderContent(image, document: ShotDocument(layers: document.layers.filter {
-            if case .redaction = $0.content { true } else { false }
-        }))
+        renderContent(image, document: ShotDocument(layers: document.layers.filter(\.isRedaction)))
     }
 
     /// Expects a context whose origin is the top-left corner of the image. `background` is that image, which
-    /// decides the colour of the measurements. The words of the layer that is `writing` are left to whoever is
+    /// decides the colours of the measurements and of the redactions. The words of the layer that is `writing` are left to whoever is
     /// showing them being typed.
     public func drawLayers(
         _ layers: [Layer], ruler: Ruler, canvas: CGRect, over background: PixelBuffer?, writing: Layer.ID? = nil, in context: CGContext
     ) {
-        for layer in layers {
-            if case let .redaction(rect) = layer.content {
+        for (index, layer) in layers.filter(\.isRedaction).enumerated() {
+            guard case let .redaction(rect) = layer.content else { continue }
+            if layer.style.isFilled {
                 context.setFillColor(LayerColor.black.cgColor)
                 context.fill(rect.standardized.integral)
+            } else {
+                Mosaic(area: rect.standardized.integral, scale: scale, index: index).draw(over: background, in: context)
             }
         }
         drawSpotlights(layers, canvas: canvas, in: context)
@@ -391,9 +392,15 @@ public struct ShotRenderer: Sendable {
         return CGSize(width: size.width + 12 * scale, height: size.height + 4 * scale)
     }
 
-    /// A label that follows the pointer and changes sides where the canvas ends.
-    public func drawLabel(_ text: String, near pointer: CGPoint, canvas: CGRect, in context: CGContext) {
-        let size = labelSize(text)
+    /// A label that follows the pointer and changes sides where the canvas ends. `sample` is the colour under the pointer
+    /// and what to say about it.
+    public func drawLabel(
+        _ text: String, sample: (color: PixelColor, text: String)? = nil, near pointer: CGPoint, canvas: CGRect, in context: CGContext
+    ) {
+        let own = labelSize(text)
+        // Digits are all as wide, so the label only changes its size when the measurement does.
+        let sampleWidth = sample.map { labelSize($0.text).width + 14 * scale } ?? 0
+        let size = CGSize(width: own.width + sampleWidth, height: own.height)
         let gap = 12 * scale
         let fitsRight = pointer.x + gap + size.width <= canvas.maxX
         let fitsBelow = pointer.y + gap + size.height <= canvas.maxY
@@ -401,7 +408,22 @@ public struct ShotRenderer: Sendable {
             x: fitsRight ? pointer.x + gap + size.width / 2 : pointer.x - gap - size.width / 2,
             y: fitsBelow ? pointer.y + gap + size.height / 2 : pointer.y - gap - size.height / 2
         )
-        drawLabel(text, in: labelFrame(text, center: center, canvas: canvas, avoiding: []), context: context)
+        let frame = CGRect(
+            x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height
+        ).kept(inside: canvas)
+        drawPill(frame, in: context)
+        textLine(text, size: 11 * scale, color: .white)
+            .draw(center: CGPoint(x: frame.minX + own.width / 2, y: frame.midY), in: context)
+        guard let sample else { return }
+        let dot = CGRect(x: frame.minX + own.width, y: frame.midY - 5 * scale, width: 10 * scale, height: 10 * scale)
+        context.setFillColor(sample.color.cgColor)
+        context.fillEllipse(in: dot)
+        // Black on the black label would look like no colour at all.
+        context.setStrokeColor(LayerColor.white.cgColor.copy(alpha: 0.7) ?? LayerColor.white.cgColor)
+        context.setLineWidth(scale)
+        context.strokeEllipse(in: dot)
+        textLine(sample.text, size: 11 * scale, color: .white)
+            .draw(center: CGPoint(x: (dot.maxX + frame.maxX) / 2 - scale, y: frame.midY), in: context)
     }
 
     /// Over the top-left corner of a rectangle, or inside of it when there is no room above.
@@ -426,10 +448,14 @@ public struct ShotRenderer: Sendable {
         return frame.kept(inside: canvas)
     }
 
-    private func drawLabel(_ text: String, in frame: CGRect, context: CGContext) {
+    private func drawPill(_ frame: CGRect, in context: CGContext) {
         context.setFillColor(LayerColor.black.cgColor.copy(alpha: 0.86) ?? LayerColor.black.cgColor)
         context.addPath(roundedPath(frame, radius: frame.height / 2))
         context.fillPath()
+    }
+
+    private func drawLabel(_ text: String, in frame: CGRect, context: CGContext) {
+        drawPill(frame, in: context)
         textLine(text, size: 11 * scale, color: .white).draw(center: CGPoint(x: frame.midX, y: frame.midY), in: context)
     }
 

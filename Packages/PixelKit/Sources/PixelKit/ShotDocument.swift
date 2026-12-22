@@ -20,6 +20,9 @@ public struct ShotDocument: Codable, Hashable, Sendable {
 
     public var hasMeasurements: Bool { layers.contains(where: \.isMeasurement) }
 
+    /// Whether drawing the layers takes the pixels under them.
+    public var needsPixels: Bool { layers.contains { $0.isMeasurement || ($0.isRedaction && !$0.style.isFilled) } }
+
     public var redactions: [CGRect] {
         layers.compactMap { if case let .redaction(rect) = $0.content { rect } else { nil } }
     }
@@ -91,6 +94,10 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
         self.width = width
     }
 
+    public var isRedaction: Bool {
+        if case .redaction = content { true } else { false }
+    }
+
     /// Ties the end of an arrow to another layer, so it goes along when that one moves.
     public struct Anchor: Codable, Hashable, Sendable {
         public var layer: Layer.ID
@@ -122,7 +129,7 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
     public struct Style: Codable, Hashable, Sendable {
         public var color: LayerColor
         public var lineWidth: CGFloat
-        /// Shapes in one colour, and text as a note on that colour.
+        /// Shapes in one colour, text as a note on that colour, and a redaction as a black bar instead of a mosaic.
         public var isFilled: Bool
         public var isHandDrawn: Bool
 
