@@ -42,7 +42,7 @@ final class StageView: NSView {
         bar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(bar)
         NSLayoutConstraint.activate([
-            bar.centerXAnchor.constraint(equalTo: centerXAnchor),
+            bar.leadingAnchor.constraint(equalTo: centerXAnchor, constant: -StageBar.width / 2 - StageBar.margin),
             bar.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -28),
         ])
         refresh()
@@ -231,11 +231,19 @@ private final class StageOverlayView: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_: NSPoint) -> NSView? { nil }
 
-    func trackChanges() { _ = (shown, handles) }
+    func trackChanges() { _ = (shown, handles, size) }
+
+    /// The size of what is chosen, next to it. While dragging, it follows the pointer instead.
+    private var size: (text: String, rect: CGRect)? {
+        guard model.activeID == display.id, model.mode != .measure, model.mode != .reference, model.drag == nil,
+              let rect = model.highlight else { return nil }
+        return (Ruler.pixels.label(width: rect.width, height: rect.height), rect.cgRect)
+    }
 
     /// Where the area of a video can be pulled. Gone while it is, so that they don't hide the edge being placed.
     private var handles: [CGPoint] {
-        guard model.activeID == display.id, !model.isDragging, let rect = model.selection?.cgRect else { return [] }
+        guard model.activeID == display.id, !model.isDragging, !model.recordsDisplay,
+              let rect = model.selection?.cgRect else { return [] }
         return [rect.minX, rect.midX, rect.maxX].flatMap { x in
             [rect.minY, rect.midY, rect.maxY].map { CGPoint(x: x, y: $0) }
         }.filter { $0 != CGPoint(x: rect.midX, y: rect.midY) }
@@ -275,6 +283,7 @@ private final class StageOverlayView: NSView {
         if let label, let pointer {
             renderer.drawLabel(label, near: CGPoint(x: pointer.x, y: pointer.y), canvas: canvas, in: context)
         }
+        if let size { renderer.drawLabel(size.text, above: size.rect, canvas: canvas, in: context) }
         let radius = 4 * display.scale
         for handle in handles {
             let circle = CGRect(x: handle.x - radius, y: handle.y - radius, width: radius * 2, height: radius * 2)

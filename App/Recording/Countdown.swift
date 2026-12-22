@@ -52,27 +52,24 @@ final class CountdownController {
 }
 
 struct CountdownControl: View {
-    static let size = CGSize(width: 260, height: 60)
+    static let size = CGSize(width: 300, height: GlassBar.floatingHeight)
     let remaining: CountdownController.Remaining
     let purpose: CountdownController.Purpose
     let cancel: () -> Void
 
     var body: some View {
-        HStack(spacing: Space.m) {
-            Image(systemName: purpose == .video ? "record.circle" : "camera")
-                .font(.title3)
-                .foregroundStyle(.primary.opacity(0.7))
+        FloatingBar {
+            Image(systemName: purpose == .video ? "video" : "camera").foregroundStyle(.primary.opacity(0.7))
             Text(purpose == .video ? "Recording in" : "Capturing in").font(.itemTitle)
+            Spacer(minLength: 0)
             Text(verbatim: "\(remaining.seconds)")
                 .font(.readout)
                 .contentTransition(.numericText(countsDown: true))
                 .animation(.snappy, value: remaining.seconds)
-            Spacer(minLength: 0)
-            Button("Cancel", action: cancel).buttonStyle(PillButtonStyle())
+                .padding(.trailing, Space.s)
+        } action: {
+            Button("Cancel", action: cancel).buttonStyle(GlassButtonStyle(height: GlassBar.floatingHeight)).pointerOnly()
         }
-        .padding(.leading, Space.l)
-        .padding(.trailing, Space.m)
         .frame(width: Self.size.width, height: Self.size.height)
-        .glassEffect(.regular, in: .capsule)
     }
 }

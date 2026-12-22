@@ -32,8 +32,6 @@ struct PillButtonStyle: ButtonStyle {
     var isProminent = false
     /// Without a background until the pointer is over it, for choices next to each other.
     var isQuiet = false
-    /// For throwing something away.
-    var isDestructive = false
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
@@ -41,12 +39,12 @@ struct PillButtonStyle: ButtonStyle {
         let highlight = configuration.isPressed ? 0.28 : isHovered ? 0.22 : isQuiet ? 0 : 0.16
         configuration.label
             .font(.body.weight(isProminent ? .semibold : .medium))
-            .foregroundStyle(isProminent ? AnyShapeStyle(Color.ink) : isDestructive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .foregroundStyle(isProminent ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
             .padding(.horizontal, Space.m)
             .frame(minHeight: 28)
             .background(
-                isProminent || isDestructive
-                    ? AnyShapeStyle((isDestructive ? Color.red : .accentColor).opacity(configuration.isPressed ? 0.8 : 1))
+                isProminent
+                    ? AnyShapeStyle(Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1))
                     : AnyShapeStyle(.primary.opacity(highlight)),
                 in: .capsule
             )
@@ -61,6 +59,7 @@ struct PillToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: { configuration.label }
             .buttonStyle(PillButtonStyle(isProminent: configuration.isOn))
+            .pointerOnly()
             .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
     }
 }
@@ -79,6 +78,7 @@ struct KeyHint: View {
                 .background(.primary.opacity(0.14), in: .rect(cornerRadius: 5))
             Text(title).font(.itemDetail)
         }
+        .fixedSize()
         .accessibilityElement(children: .combine)
     }
 }
@@ -88,12 +88,15 @@ struct LengthBadge: View {
     let length: String
 
     var body: some View {
-        Label { Text(verbatim: length).monospacedDigit() } icon: { Image(systemName: "play.fill").imageScale(.small) }
-            .labelIconToTitleSpacing(Space.xs)
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, Space.s)
-            .frame(height: 22)
-            .background(.black.opacity(0.65), in: .capsule)
+        HStack(spacing: Space.xs) {
+            Image(systemName: "play.fill").imageScale(.small)
+            Text(verbatim: length).monospacedDigit()
+        }
+        .fixedSize()
+        .font(.callout.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, Space.s)
+        .frame(height: 22)
+        .background(.black.opacity(0.65), in: .capsule)
     }
 }

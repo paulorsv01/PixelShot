@@ -7,80 +7,80 @@ struct StageOptions: View {
     @State private var microphones = Microphone.connected
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            row("Timer") {
-                choices(Preferences.delays, selection: $preferences.delay) { $0 == 0 ? Text("None") : Text("\($0) s") }
+        VStack(spacing: Space.m) {
+            row("Timer", "timer") {
+                Segments(values: Preferences.delays, selection: $preferences.delay) { $0 == 0 ? Text("None") : Text("\($0) s") }
             }
             if medium == .video {
-                video
+                row("Frames per second", "film") {
+                    Segments(values: RecordingOptions.frameRates, selection: $preferences.recording.framesPerSecond) {
+                        Text(verbatim: "\($0)")
+                    }
+                }
+                Divider()
+                toggle("System audio", "speaker.wave.2", $preferences.recording.recordsSystemAudio)
+                microphone
+                Divider()
+                toggle("Pointer", "cursorarrow", $preferences.recording.showsPointer)
+                toggle("Highlight clicks", "cursorarrow.click", $preferences.recording.highlightsClicks)
             } else {
                 // Without a timer, the pointer is busy choosing on the frozen picture.
-                row("Show pointer") { toggle("Show pointer", $preferences.showsPointer) }
+                toggle("Pointer", "cursorarrow", $preferences.showsPointer)
                     .disabled(preferences.delay == 0)
                     .opacity(preferences.delay == 0 ? 0.4 : 1)
             }
         }
         .toggleStyle(.switch)
         .controlSize(.small)
-        .font(.itemTitle)
         .padding(Space.l)
         .frame(width: 340)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.panel))
-        // The stage may cover several displays, and only one of them has the keyboard.
-        .environment(\.appearsActive, true)
+        .glassEffect(.regular, in: .rect(cornerRadius: GlassBar.height / 2))
+        .animation(.snappy(duration: 0.25), value: preferences.recording.microphoneID == nil)
     }
 
-    @ViewBuilder private var video: some View {
-        row("Frames per second") {
-            choices(RecordingOptions.frameRates, selection: $preferences.recording.framesPerSecond) { Text(verbatim: "\($0)") }
-        }
-        Divider()
-        row("System audio") { toggle("System audio", $preferences.recording.recordsSystemAudio) }
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Microphone").padding(.bottom, Space.xs)
-            microphone(nil, name: String(localized: "None"))
-            ForEach(microphones) { microphone($0.id, name: $0.name) }
-        }
-        Divider()
-        row("Show pointer") { toggle("Show pointer", $preferences.recording.showsPointer) }
-        row("Highlight clicks") { toggle("Highlight clicks", $preferences.recording.highlightsClicks) }
-    }
-
-    private func row(_ title: LocalizedStringKey, @ViewBuilder control: () -> some View) -> some View {
-        HStack {
-            Text(title)
+    private func row(_ title: LocalizedStringKey, _ symbol: String, @ViewBuilder control: () -> some View) -> some View {
+        HStack(spacing: Space.m) {
+            Image(systemName: symbol).foregroundStyle(.primary.opacity(0.7)).frame(width: 20)
+            Text(title).font(.itemTitle)
             Spacer()
             control()
         }
-        .frame(minHeight: 24)
+        .frame(minHeight: 28)
     }
 
-    private func toggle(_ title: LocalizedStringKey, _ isOn: Binding<Bool>) -> some View {
-        Toggle(title, isOn: isOn).labelsHidden()
+    private func toggle(_ title: LocalizedStringKey, _ symbol: String, _ isOn: Binding<Bool>) -> some View {
+        row(title, symbol) { Toggle(title, isOn: isOn).labelsHidden().pointerOnly() }
     }
 
-    private func choices(_ values: [Int], selection: Binding<Int>, label: @escaping (Int) -> Text) -> some View {
-        HStack(spacing: 2) {
-            ForEach(values, id: \.self) { value in
-                Button { selection.wrappedValue = value } label: { label(value).monospacedDigit() }
-                    .buttonStyle(PillButtonStyle(isQuiet: selection.wrappedValue != value))
-                    .accessibilityAddTraits(selection.wrappedValue == value ? .isSelected : [])
-            }
+    // MARK: - Microphone
+
+    /// The list only shows up when there is something to choose.
+    @ViewBuilder private var microphone: some View {
+        let isOn = Binding { preferences.recording.microphoneID != nil } set: {
+            preferences.recording.microphoneID = $0 ? (Microphone.standard ?? microphones.first)?.id : nil
+        }
+        toggle("Microphone", "microphone", isOn).disabled(microphones.isEmpty)
+        if isOn.wrappedValue, microphones.count > 1 {
+            VStack(spacing: 0) { ForEach(microphones, content: choice) }
+                .padding(.leading, 20 + Space.m)
+                .padding(.top, -Space.s)
+                .transition(.opacity)
         }
     }
 
-    private func microphone(_ id: String?, name: String) -> some View {
-        let isSelected = preferences.recording.microphoneID == id
-        return Button { preferences.recording.microphoneID = id } label: {
+    private func choice(_ microphone: Microphone) -> some View {
+        let isSelected = preferences.recording.microphoneID == microphone.id
+        return Button { preferences.recording.microphoneID = microphone.id } label: {
             HStack(spacing: Space.s) {
-                Image(systemName: "checkmark").font(.callout.weight(.semibold)).opacity(isSelected ? 1 : 0)
-                Text(verbatim: name).font(.body).lineLimit(1)
+                Text(verbatim: microphone.name).lineLimit(1).foregroundStyle(.primary.opacity(isSelected ? 1 : 0.7))
                 Spacer(minLength: 0)
+                Image(systemName: "checkmark").font(.callout.weight(.semibold)).opacity(isSelected ? 1 : 0)
             }
-            .frame(minHeight: 24)
+            .frame(minHeight: 26)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .pointerOnly()
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

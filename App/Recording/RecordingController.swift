@@ -12,6 +12,8 @@ final class RecordingSession {
 
     private(set) var state = State.recording
     private(set) var interruption: RecordingInterruption?
+    /// Discarding deletes the movie for good, so the control asks first.
+    var isAskingToDiscard = false
     /// What was recorded before the last pause.
     private var recorded: Duration = .zero
     private var resumedAt = ContinuousClock.now
@@ -157,20 +159,19 @@ final class RecordingController {
 }
 
 struct RecordingControl: View {
-    static let size = CGSize(width: 320, height: 60)
+    static let size = CGSize(width: 340, height: GlassBar.floatingHeight)
     let session: RecordingSession
     let togglePause: () -> Void
-    @State private var isDiscarding = false
 
     var body: some View {
-        HStack(spacing: Space.s) {
+        FloatingBar {
             if let interruption = session.interruption {
                 Label(message(interruption), systemImage: "exclamationmark.triangle.fill").font(.itemTitle)
-            } else if isDiscarding {
+                Spacer(minLength: 0)
+            } else if session.isAskingToDiscard {
                 Text("Discard this recording?").font(.itemTitle)
                 Spacer(minLength: 0)
-                Button("Keep") { isDiscarding = false }.buttonStyle(PillButtonStyle())
-                Button("Discard", role: .destructive) { session.discard() }.buttonStyle(PillButtonStyle(isDestructive: true))
+                Button("Keep") { session.isAskingToDiscard = false }.buttonStyle(PillButtonStyle()).pointerOnly()
             } else {
                 indicator
                 TimelineView(.periodic(from: .now, by: 0.25)) { _ in
@@ -178,23 +179,33 @@ struct RecordingControl: View {
                 }
                 Spacer(minLength: 0)
                 Group {
-                    Button("Discard", systemImage: "trash") { isDiscarding = true }.help("Discard")
                     Button(
                         session.state == .paused ? "Resume" : "Pause", systemImage: session.state == .paused ? "play.fill" : "pause.fill",
                         action: togglePause
                     )
+                    .contentTransition(.symbolEffect(.replace))
                     .help(session.state == .paused ? "Resume" : "Pause")
+                    Button("Discard", systemImage: "trash") { session.isAskingToDiscard = true }.help("Discard")
                 }
                 .labelStyle(.iconOnly)
-                .buttonStyle(PillButtonStyle())
-                Button("Stop", systemImage: "stop.fill") { session.stop() }.buttonStyle(PillButtonStyle(isProminent: true))
+                .buttonStyle(PillButtonStyle(isQuiet: true))
+                .pointerOnly()
+            }
+        } action: {
+            if session.isAskingToDiscard, session.interruption == nil {
+                Button("Discard", role: .destructive) { session.discard() }
+                    .buttonStyle(GlassButtonStyle(tint: .red, height: GlassBar.floatingHeight))
+                    .pointerOnly()
+            } else if session.interruption == nil {
+                Button("Stop", systemImage: "stop.fill") { session.stop() }
+                    .buttonStyle(GlassButtonStyle(tint: .accentColor, height: GlassBar.floatingHeight))
+                    .pointerOnly()
             }
         }
+        .animation(.snappy(duration: 0.25), value: session.isAskingToDiscard)
+        .animation(.snappy(duration: 0.25), value: session.interruption)
         .disabled(session.state == .finishing)
-        .padding(.leading, Space.l)
-        .padding(.trailing, Space.m)
         .frame(width: Self.size.width, height: Self.size.height)
-        .glassEffect(.regular, in: .capsule)
     }
 
     @ViewBuilder private var indicator: some View {

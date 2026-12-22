@@ -1,18 +1,64 @@
 import PixelKit
 import SwiftUI
 
-/// The floating bar with the capture modes and the size of the current selection.
+/// The floating bar: what to do with the frozen screen, what of it, and what to do next.
 struct StageBar: View {
     let model: StageModel
     let preferences: Preferences
 
+    /// How wide the bar is for a picture. Its leading edge stays where that centers it, so that the first group never
+    /// moves away from the pointer when another choice changes the rest.
+    static let width = GlassChoices<Purpose>.choiceWidth * 7 + Space.xs * 4 + GlassBar.height * 2 + GlassBar.gap * 3
+    static let margin: CGFloat = 20
+
+    enum Purpose {
+        case photo, video, measure, compare
+    }
+
+    enum Target {
+        case area, window, screen, scroll
+    }
+
+    /// What changes the shape of the bar.
+    private struct Shape: Equatable {
+        let mode: StageModel.Mode
+        let medium: StageModel.Medium
+        let hasAction: Bool
+        let target: Target?
+        let isShowingOptions: Bool
+        let isSettingScale: Bool
+        let unit: Ruler.Unit
+    }
+
+    private var shape: Shape {
+        Shape(
+            mode: model.mode, medium: model.medium, hasAction: model.selection != nil || model.measuredBounds != nil, target: target,
+            isShowingOptions: model.isShowingOptions, isSettingScale: model.isSettingScale, unit: model.ruler.unit
+        )
+    }
+
     var body: some View {
-        VStack(alignment: model.isShowingOptions ? .trailing : .center, spacing: Space.m) {
-            if let request = model.request { notice(request) }
-            if model.isShowingOptions { StageOptions(preferences: preferences, medium: model.medium) }
-            bar
+        GlassEffectContainer(spacing: GlassBar.gap) {
+            VStack(alignment: model.isShowingOptions ? .options : .center, spacing: Space.m) {
+                if let request = model.request {
+                    notice(request)
+                } else if model.isShowingOptions {
+                    StageOptions(preferences: preferences, medium: model.medium)
+                        .alignmentGuide(.options) { $0[.trailing] }
+                        .transition(.scale(scale: 0.92, anchor: .bottomTrailing).combined(with: .opacity))
+                } else if model.isSettingScale {
+                    ScaleField(model: model)
+                } else if let hint {
+                    Text(hint).font(.itemTitle).modifier(Caption())
+                }
+                groups
+            }
         }
-        .padding(20)
+        .animation(.snappy(duration: 0.3), value: shape)
+        .padding(Self.margin)
+        .risesIn()
+        // The stage may cover several displays, and only one of them has the keyboard.
+        .environment(\.appearsActive, true)
     }
 
     /// Without this, a screen that freezes by itself would look like a fault.
@@ -28,74 +74,133 @@ struct StageBar: View {
                 KeyHint(key: "esc", title: "Refuse")
             }
         }
-        .padding(.horizontal, Space.l)
-        .padding(.vertical, Space.m)
-        .glassEffect(.regular, in: .capsule)
+        .modifier(Caption())
     }
 
-    private var bar: some View {
-        GlassEffectContainer(spacing: Space.s) {
-            HStack(spacing: Space.s) {
-                // A command only ever gets a picture.
-                if model.request == nil { mediumSwitch }
+    /// Only for gestures that nobody would guess, and gone as soon as there is something on the screen.
+    private var hint: LocalizedStringKey? {
+        guard model.highlight == nil else { return nil }
+        return switch model.mode {
+        case .area where model.medium == .video: "Drag over what to record"
+        case .scroll: "Drag over what scrolls"
+        case .measure where model.measuredBounds == nil: "Click to keep a gap, ⇧ for its other side, or drag around something"
+        case .reference: "Drag to line it up, or move it pixel by pixel with the arrows"
+        default: nil
+        }
+    }
 
-                HStack(spacing: 2) {
-                    mode("Area", symbol: "rectangle.dashed", key: "Drag to select", .area)
-                    mode("Window", symbol: "macwindow", key: "Space", .window)
-                    StageBarButton(title: "Screen", symbol: "display", help: "Return") { model.captureDisplay() }
-                    Group {
-                        mode("Scrolling", symbol: "arrow.up.and.down.text.horizontal", key: "S", .scroll)
-                        mode("Measure", symbol: "ruler", key: "M", .measure)
-                    }
-                    // They stay in place, so that nothing moves away from the pointer when the switch is clicked.
-                    .disabled(model.medium == .video)
-                    if model.reference != nil {
-                        mode("Reference", symbol: "square.on.square.dashed", key: "⌘V", .reference)
-                    }
-                }
-                .padding(Space.xs)
-                .glassEffect(.regular, in: .rect(cornerRadius: Radius.card + Space.xs))
+    // MARK: - Groups
 
-                HStack(spacing: 4) {
-                    size
-                    if model.medium == .video, model.selection != nil {
-                        Button("Record", systemImage: "record.circle") { model.confirm() }
-                            .buttonStyle(PillButtonStyle(isProminent: true))
-                            .help("Record (Return)")
-                            .padding(.horizontal, Space.xs)
-                    }
-                    if model.request == nil, model.mode.allowsVideo { optionsButton }
-                    Button("Close", systemImage: "xmark") { model.press(.escape) }
-                        .labelStyle(.iconOnly)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary.opacity(0.7))
-                        .buttonStyle(.plain)
-                        .frame(width: 34, height: 34)
-                        .contentShape(.rect)
-                        .help("Close (Esc)")
-                }
-                .padding(.leading, Space.l)
-                .padding(.trailing, Space.s)
-                .frame(maxHeight: .infinity)
-                .glassEffect(.regular, in: .rect(cornerRadius: Radius.card + Space.xs))
+    private var groups: some View {
+        HStack(spacing: GlassBar.gap) {
+            GlassChoices(choices: purposes, selection: purpose, select: select)
+            switch model.mode {
+            case .measure: GlassChoices(choices: units, selection: model.ruler.unit) { model.select($0) }
+            case .reference: if let reference = model.reference { ReferenceControls(reference: reference, model: model) }
+            case .area, .window, .scroll: GlassChoices(choices: targets, selection: target, select: select)
             }
-            .fixedSize()
+            if model.request == nil, model.mode.allowsVideo { optionsButton }
+            action
+            Button("Close", systemImage: "xmark") { model.press(.escape) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(GlassButtonStyle())
+                .pointerOnly()
+                .help("Close (Esc)")
+        }
+        .fixedSize()
+    }
+
+    private var purpose: Purpose {
+        switch model.mode {
+        case .measure: .measure
+        case .reference: .compare
+        case .area, .window, .scroll: model.medium == .video ? .video : .photo
         }
     }
 
-    private var mediumSwitch: some View {
-        HStack(spacing: 2) {
-            StageBarButton(title: "Photo", symbol: "camera", help: "V", isSelected: model.medium == .photo) { model.select(.photo) }
-            StageBarButton(title: "Video", symbol: "video", help: "V", isSelected: model.medium == .video) { model.select(.video) }
+    private var purposes: [GlassChoices<Purpose>.Choice] {
+        var choices: [GlassChoices<Purpose>.Choice] = [
+            .init(value: .photo, title: "Photo", icon: .symbol("camera"), help: "Take a picture (V)"),
+            .init(value: .measure, title: "Measure", icon: .symbol("ruler"), help: "Measure (M)"),
+        ]
+        // A command only ever gets a picture.
+        if model.request == nil {
+            choices.insert(.init(value: .video, title: "Video", icon: .symbol("video"), help: "Record a video (V)"), at: 1)
         }
-        .padding(Space.xs)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card + Space.xs))
+        if model.reference != nil {
+            choices.append(.init(value: .compare, title: "Compare", icon: .symbol("square.on.square.dashed"), help: "Compare with the pasted picture (⌘V)"))
+        }
+        return choices
+    }
+
+    private func select(_ purpose: Purpose) {
+        switch purpose {
+        case .photo: model.select(.photo)
+        case .video: model.select(.video)
+        case .measure: model.select(.measure)
+        case .compare: model.select(.reference)
+        }
+    }
+
+    private var target: Target? {
+        switch model.mode {
+        case .area: model.recordsDisplay ? .screen : .area
+        case .window: .window
+        case .scroll: .scroll
+        case .measure, .reference: nil
+        }
+    }
+
+    private var targets: [GlassChoices<Target>.Choice] {
+        var choices: [GlassChoices<Target>.Choice] = [
+            .init(value: .area, title: "Area", icon: .symbol("rectangle.dashed"), help: "Drag over an area"),
+            .init(value: .window, title: "Window", icon: .symbol("macwindow"), help: "Click a window (Space)"),
+            .init(value: .screen, title: "Screen", icon: .symbol("display"), help: "The whole display (Return)"),
+        ]
+        if model.medium == .photo {
+            choices.append(.init(value: .scroll, title: "Scrolling", icon: .symbol("arrow.up.and.down.text.horizontal"), help: "A page that scrolls (S)"))
+        }
+        return choices
+    }
+
+    private func select(_ target: Target) {
+        switch target {
+        case .area: model.select(.area)
+        case .window: model.select(.window)
+        case .screen: model.selectDisplay()
+        case .scroll: model.select(.scroll)
+        }
+    }
+
+    private let units: [GlassChoices<Ruler.Unit>.Choice] = [
+        .init(value: .px, title: "Pixels", icon: .text("px"), help: "Pixels of the image (U)"),
+        .init(value: .pt, title: "Points", icon: .text("pt"), help: "Points of the display (U)"),
+        .init(value: .dp, title: "Android", icon: .text("dp"), help: "Android dp. Click again to change the scale"),
+    ]
+
+    /// Drags and clicks take a picture right away. Only what can still change waits for this.
+    @ViewBuilder private var action: some View {
+        if model.selection != nil {
+            Button("Record", systemImage: "record.circle") { model.confirm() }
+                .labelStyle(.titleAndIcon)
+                .buttonStyle(GlassButtonStyle(tint: .accentColor))
+                .pointerOnly()
+                .help("Record (Return)")
+        } else if let measured = model.measuredBounds {
+            Button { model.confirm() } label: {
+                Label(model.ruler.label(width: measured.width, height: measured.height), systemImage: "camera")
+                    .monospacedDigit()
+            }
+            .buttonStyle(GlassButtonStyle(tint: .accentColor))
+            .pointerOnly()
+            .help("Capture what was measured (Return)")
+        }
     }
 
     /// Also shows at a glance what is on, since sound and a countdown surprise whoever forgot about them.
     private var optionsButton: some View {
         Button { model.isShowingOptions.toggle() } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.s) {
                 if model.medium == .video, preferences.recording.microphoneID != nil {
                     Image(systemName: "mic.fill").accessibilityLabel("Microphone on")
                 }
@@ -110,64 +215,30 @@ struct StageBar: View {
                 Image(systemName: "slider.horizontal.3").accessibilityLabel("Options")
             }
         }
-        .buttonStyle(PillButtonStyle(isQuiet: !model.isShowingOptions))
+        .buttonStyle(GlassButtonStyle())
+        .pointerOnly()
         .help("Options")
+        .alignmentGuide(.options) { $0[.trailing] }
+    }
+}
+
+private extension HorizontalAlignment {
+    /// The options open over the button that shows them.
+    enum Options: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[HorizontalAlignment.center] }
     }
 
-    private func mode(_ title: LocalizedStringKey, symbol: String, key: String, _ mode: StageModel.Mode) -> some View {
-        StageBarButton(title: title, symbol: symbol, help: key, isSelected: model.mode == mode) { model.select(mode) }
-    }
+    static let options = HorizontalAlignment(Options.self)
+}
 
-    @ViewBuilder private var size: some View {
-        switch model.mode {
-        case .measure where model.isSettingScale:
-            ScaleField(model: model)
-        case .measure:
-            HStack(spacing: Space.m) {
-                HStack(spacing: 2) {
-                    unit(.px, help: "Pixels")
-                    unit(.pt, help: "Points")
-                    unit(.dp, help: "Android dp. Click again to change the scale")
-                }
-                if let measured = model.measuredBounds {
-                    Button { model.confirm() } label: {
-                        Label(model.ruler.label(width: measured.width, height: measured.height), systemImage: "camera.fill")
-                            .monospacedDigit()
-                    }
-                    .buttonStyle(PillButtonStyle(isProminent: true))
-                    .help("Capture what was measured (Return)")
-                }
-            }
-        case .reference:
-            if let reference = model.reference { ReferenceControls(reference: reference, model: model) }
-        case .area, .window, .scroll:
-            Group {
-                if let rect = model.highlight {
-                    Text(verbatim: "\(rect.width) × \(rect.height)").font(.readout)
-                } else {
-                    Text(hint).font(.itemDetail).foregroundStyle(.primary.opacity(0.7))
-                }
-            }
-            .frame(minWidth: 128)
-        }
-    }
-
-    private var hint: LocalizedStringKey {
-        switch model.mode {
-        case .window: "Click a window"
-        case .area where model.medium == .video: "Drag, or Return for all"
-        case .scroll: "Drag over what scrolls"
-        default: "Drag to select"
-        }
-    }
-
-    private func unit(_ unit: Ruler.Unit, help: LocalizedStringKey) -> some View {
-        let isSelected = model.ruler.unit == unit
-        return Button { model.select(unit) } label: { Text(verbatim: unit.rawValue) }
-            .buttonStyle(PillButtonStyle(isQuiet: !isSelected))
-            .help(help)
-            .accessibilityLabel(help)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
+/// A line of text over the bar.
+private struct Caption: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, Space.l)
+            .frame(minHeight: 40)
+            .glassEffect(.regular, in: .capsule)
+            .glassEffectTransition(.materialize)
     }
 }
 
@@ -194,44 +265,16 @@ private struct ScaleField: View {
                     // Measuring again takes the keyboard away from the field.
                     .onChange(of: pixels) { isFocused = true }
                 Text(verbatim: "dp").font(.readout)
-                Button("Set", action: apply).buttonStyle(PillButtonStyle(isProminent: true))
+                Button("Set", action: apply).buttonStyle(PillButtonStyle(isProminent: true)).pointerOnly()
             } else {
                 Text("Measure something with a known size").font(.itemTitle)
             }
         }
-        .environment(\.appearsActive, true)
+        .modifier(Caption())
     }
 
     private func apply() {
         if let length { model.setScale(length: length) }
-    }
-}
-
-private struct StageBarButton: View {
-    let title: LocalizedStringKey
-    let symbol: String
-    let help: String
-    var isSelected = false
-    let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: Space.xs) {
-                Image(systemName: symbol).font(.title3).frame(height: 20)
-                Text(title).font(.subheadline)
-            }
-            .frame(minWidth: 62)
-            .padding(.vertical, Space.s)
-            .foregroundStyle(.primary.opacity(!isEnabled ? 0.3 : isSelected ? 1 : 0.8))
-            .background(.primary.opacity(isSelected ? 0.28 : isHovered && isEnabled ? 0.12 : 0), in: .rect(cornerRadius: Radius.card))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .help(help)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -246,22 +289,26 @@ private struct ReferenceControls: View {
             }), in: 0.1 ... 1) { Text("Opacity") }
                 .labelsHidden()
                 .frame(width: 110)
+                .pointerOnly()
                 .disabled(reference.showsDifference)
                 .help("Opacity")
             Toggle("Difference", isOn: .init(get: { reference.showsDifference }, set: { shows in
                 model.changeReference { $0.showsDifference = shows }
             }))
             .toggleStyle(PillToggleStyle())
+            .pointerOnly()
             .help("Show only what differs (D)")
             HStack(spacing: 2) {
                 Button("Smaller", systemImage: "minus") { model.press(.character("-")) }
                     .disabled(reference.zoom == StageModel.Reference.zooms.first)
+                    .pointerOnly()
                     .help("Smaller (−)")
                 Text(verbatim: "\(reference.zoom.formatted())×")
                     .font(.readout)
                     .frame(minWidth: 52)
                 Button("Larger", systemImage: "plus") { model.press(.character("+")) }
                     .disabled(reference.zoom == StageModel.Reference.zooms.last)
+                    .pointerOnly()
                     .help("Larger (+)")
             }
             .labelStyle(.iconOnly)
@@ -269,9 +316,12 @@ private struct ReferenceControls: View {
             Button("Remove", systemImage: "trash") { model.removeReference() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(PillButtonStyle(isQuiet: true))
+                .pointerOnly()
                 .help("Remove the reference (⌫)")
         }
-        // The stage may cover several displays, and only one of them has the keyboard.
-        .environment(\.appearsActive, true)
+        .padding(.leading, Space.xl)
+        .padding(.trailing, Space.m)
+        .frame(height: GlassBar.height)
+        .glassEffect(.regular, in: .capsule)
     }
 }

@@ -328,6 +328,23 @@ struct StageModelTests {
         #expect(model.medium == .photo && model.layers[1]?.count == 1)
     }
 
+    @Test func theWholeDisplayWaitsToBeRecordedAndADragReplacesIt() async {
+        let model = await video()
+        model.selectDisplay()
+        #expect(model.recordsDisplay && result.outcomes.isEmpty)
+        drag(model, from: (50, 50), to: (250, 200))
+        #expect(model.selection == PixelRect(x: 50, y: 50, width: 200, height: 150))
+        model.selectDisplay()
+        model.press(.confirm)
+        #expect(recording?.target == .area(Screens.display().bounds))
+    }
+
+    @Test func goingBackToPhotosLeavesMeasuring() async {
+        let model = await stage(.measure)
+        model.select(.photo)
+        #expect(model.mode == .area)
+    }
+
     @Test func aCommandNeverStartsAVideo() async {
         let model = await stage(request: .init())
         model.press(.character("v"))

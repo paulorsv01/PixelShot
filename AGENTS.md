@@ -56,8 +56,11 @@ Start from the system component. Our own touch is limited to what makes PixelSho
   shade; `ShotRenderer` picks it.
 - Sizes and distances use `Font.readout`. They are what people came for.
 - Spacing comes from `Space`, corners from `Radius`. An outer corner is the inner one plus the padding.
-- The stage, the thumbnails and the scrolling control float over other apps, often without the keyboard. System
-  buttons look disabled there; use `PillButtonStyle` and set `appearsActive`.
+- What floats over other apps, such as the stage bar and the recording control, often lacks the keyboard, and system
+  buttons look disabled there. Build it from `Glass.swift` and `PillButtonStyle`, and set `appearsActive`.
+- In a floating bar each group is one capsule of glass, and the next thing to do has its own, tinted yellow. Glass
+  never goes inside glass.
+- Every control in those bars is `pointerOnly()`. Swapping focusable controls on the screen hangs the app.
 
 ## Command line
 

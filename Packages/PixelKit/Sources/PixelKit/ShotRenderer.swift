@@ -335,6 +335,18 @@ public struct ShotRenderer: Sendable {
         _ = drawLabel(text, center: center, canvas: canvas, avoiding: [], in: context)
     }
 
+    /// Over the top-left corner of a rectangle, or inside of it when there is no room above.
+    public func drawLabel(_ text: String, above rect: CGRect, canvas: CGRect, in context: CGContext) {
+        let size = labelSize(text)
+        let gap = 8 * scale
+        let fitsAbove = rect.minY - gap - size.height >= canvas.minY
+        let center = CGPoint(
+            x: rect.minX + size.width / 2 + (fitsAbove ? 0 : gap),
+            y: fitsAbove ? rect.minY - gap - size.height / 2 : rect.minY + gap + size.height / 2
+        )
+        _ = drawLabel(text, center: center, canvas: canvas, avoiding: [], in: context)
+    }
+
     private func drawLabel(
         _ text: String, center: CGPoint, canvas: CGRect, avoiding taken: [CGRect], in context: CGContext
     ) -> CGRect {

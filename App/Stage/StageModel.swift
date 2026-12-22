@@ -195,12 +195,17 @@ final class StageModel {
         return selections[activeID]
     }
 
+    /// The whole display was chosen for a video.
+    var recordsDisplay: Bool { selection != nil && selection == active?.bounds }
+
     var isDragging: Bool { drag != nil || adjustment != nil }
 
     /// The sides of the selection under the pointer, empty for its inside. Nil when the pointer is away from it.
     var grip: Edges? {
         guard drag == nil, let selection, let pointer, let active else { return nil }
         if let adjustment { return adjustment.edges }
+        // There is nowhere to move or pull it, and a drag means that only a part is wanted after all.
+        guard !recordsDisplay else { return nil }
         let reach = Int(Self.gripReach * active.scale)
         func isNear(_ position: Int, _ side: Int) -> Bool { abs(position - side) <= reach }
         guard (selection.x - reach ... selection.maxX + reach).contains(pointer.x),
@@ -401,8 +406,12 @@ final class StageModel {
         guard mode != .reference || reference != nil else { return }
         stopGesture()
         isSettingScale = false
+        if recordsDisplay, let activeID { selections[activeID] = Self.lastRecordedAreas[activeID] }
         self.mode = mode
-        if !mode.allowsVideo { medium = .photo }
+        if !mode.allowsVideo {
+            medium = .photo
+            isShowingOptions = false
+        }
     }
 
     /// A command only ever asks for a picture.
@@ -410,7 +419,14 @@ final class StageModel {
         guard request == nil else { return }
         stopGesture()
         self.medium = medium
-        if medium == .video, !mode.allowsVideo { select(.area) }
+        if !mode.allowsVideo, medium == .video || mode != .scroll { select(.area) }
+    }
+
+    /// Takes the picture at once. A video still waits, because its options may need a change.
+    func selectDisplay() {
+        guard medium == .video, let active else { return captureDisplay() }
+        select(.area)
+        selections[active.id] = active.bounds
     }
 
     func captureDisplay(isPrivate: Bool = false) {
