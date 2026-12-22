@@ -22,8 +22,10 @@ struct StageBar: View {
                 systemImage: "terminal"
             )
             .font(.itemTitle)
-            if request.proposal != nil { KeyHint(key: "↩", title: "Allow") }
-            KeyHint(key: "⎋", title: "Refuse")
+            HStack(spacing: Space.m) {
+                if request.proposal != nil { KeyHint(key: "↩", title: "Allow") }
+                KeyHint(key: "esc", title: "Refuse")
+            }
         }
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)

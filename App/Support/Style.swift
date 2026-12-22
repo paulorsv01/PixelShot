@@ -64,7 +64,7 @@ struct KeyHint: View {
                 .padding(.horizontal, 6)
                 .frame(minWidth: 20, minHeight: 20)
                 .background(.primary.opacity(0.14), in: .rect(cornerRadius: 5))
-            Text(title).font(.itemDetail).foregroundStyle(.secondary)
+            Text(title).font(.itemDetail)
         }
         .accessibilityElement(children: .combine)
     }
