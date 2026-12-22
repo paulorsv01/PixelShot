@@ -26,7 +26,7 @@ final class HistoryController {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else { return }
         let area = screen.visibleFrame
-        let frame = CGRect(x: area.minX + 12, y: area.minY + 12, width: area.width - 24, height: 284)
+        let frame = CGRect(x: area.minX + 12, y: area.minY + 12, width: area.width - 24, height: 304)
         let panel = HistoryPanel(frame: frame)
         panel.onClose = { [weak self] in self?.close() }
         var actions = actions

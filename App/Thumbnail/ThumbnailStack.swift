@@ -130,12 +130,12 @@ struct ThumbnailStackView: View {
             Spacer(minLength: 0)
             ForEach(stack.items) { item in
                 ThumbnailCard(item: item, stack: stack, actions: actions)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
             }
         }
         .padding(Space.l)
         .frame(width: Self.width)
-        .animation(.snappy(duration: 0.25), value: stack.items.map(\.id))
+        .animation(.snappy(duration: 0.3, extraBounce: 0.1), value: stack.items.map(\.id))
     }
 }
 
@@ -149,12 +149,13 @@ private struct ThumbnailCard: View {
 
     var body: some View {
         Color(white: 0.1)
-            .overlay { picture }
+            .overlay { picture.blur(radius: isHovered ? 6 : 0) }
             .frame(width: 200, height: 126)
             .overlay(alignment: .bottomTrailing) {
                 if let length = item.length, !isHovered { LengthBadge(length: length).padding(Space.s) }
             }
-            .overlay { if isHovered { controls } }
+            .overlay { if isHovered { controls.transition(.opacity) } }
+            .animation(.smooth(duration: 0.15), value: isHovered)
             .overlay(alignment: .bottomLeading) { countdown }
             .clipShape(.rect(cornerRadius: Radius.card))
             .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(.white.opacity(0.35)) }
@@ -178,10 +179,15 @@ private struct ThumbnailCard: View {
 
     private var controls: some View {
         ZStack {
-            Rectangle().fill(reduceTransparency ? AnyShapeStyle(Color.black.opacity(0.85)) : AnyShapeStyle(.ultraThinMaterial))
+            // The capture stays recognizable under the buttons.
+            Color.black.opacity(reduceTransparency ? 0.85 : 0.4)
             VStack(spacing: Space.s) {
-                Button("Copy") { actions.copy(item.id) }.buttonStyle(PillButtonStyle(isProminent: true))
-                Button("Save") { actions.save(item.id) }.buttonStyle(PillButtonStyle())
+                Button { actions.copy(item.id) } label: { Text("Copy").frame(width: 48) }
+                    .buttonStyle(GlassButtonStyle(tint: .accentColor, height: 30))
+                    .pointerOnly()
+                Button { actions.save(item.id) } label: { Text("Save").frame(width: 48) }
+                    .buttonStyle(GlassButtonStyle(height: 30))
+                    .pointerOnly()
             }
             corner("Close", "xmark", .topLeading) { stack.remove(item.id) }
             corner("Pin", "pin", .topTrailing) { actions.pin(item.id) }
@@ -197,10 +203,13 @@ private struct ThumbnailCard: View {
     private func corner(
         _ title: LocalizedStringKey, _ symbol: String, _ alignment: Alignment, action: @escaping () -> Void
     ) -> some View {
-        Button(title, systemImage: symbol, action: action)
-            .labelStyle(.iconOnly)
+        Button(action: action) {
+            // The circles only come out the same with the same room for each symbol.
+            Image(systemName: symbol).frame(width: 14, height: 14).accessibilityLabel(title)
+        }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
+            .pointerOnly()
             .help(title)
             .padding(Space.s)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)

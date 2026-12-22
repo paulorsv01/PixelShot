@@ -44,11 +44,12 @@ struct HistoryView: View {
         VStack(spacing: Space.m) {
             header
             if visible.isEmpty { empty } else { strip }
-            shortcuts
+            footer
         }
         .padding(.vertical, Space.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .glassEffect(.regular, in: .rect(cornerRadius: Radius.panel))
+        .risesIn()
         .focusEffectDisabled()
         .background {
             // In the search field ⌘C belongs to the text.
@@ -69,12 +70,8 @@ struct HistoryView: View {
     }
 
     private var header: some View {
-        HStack(spacing: Space.xs) {
-            ForEach(Filter.allCases, id: \.self) { option in
-                Button { filter = option } label: { Text(option.title) }
-                    .buttonStyle(PillButtonStyle(isProminent: option == filter))
-                    .accessibilityAddTraits(option == filter ? .isSelected : [])
-            }
+        HStack {
+            Segments(values: Filter.allCases, selection: $filter, height: 32) { Text($0.title) }
             Spacer()
             SearchField(text: $query, prompt: String(localized: "Search app or name")) { isStripFocused = true }
                 .frame(width: 240)
@@ -127,14 +124,33 @@ struct HistoryView: View {
         .frame(maxHeight: .infinity)
     }
 
-    private var shortcuts: some View {
-        HStack(spacing: Space.xl) {
-            KeyHint(key: "↩", title: selected?.isRecording == true ? "Trim" : "Edit")
-            KeyHint(key: "⌘C", title: "Copy")
-            KeyHint(key: "Space", title: selected?.isRecording == true ? "Play" : "Preview")
-            KeyHint(key: "F", title: "Favorite")
-            KeyHint(key: "⌫", title: "Delete")
+    /// The size of what is selected and what can be done with it, by mouse or by key.
+    private var footer: some View {
+        HStack(spacing: Space.xs) {
+            if let selected {
+                Text(verbatim: "\(selected.pixelWidth) × \(selected.pixelHeight)").font(.readout)
+                if let length = selected.length {
+                    Text(verbatim: length).font(.itemDetail).monospacedDigit().foregroundStyle(.primary.opacity(0.7)).padding(.leading, Space.xs)
+                }
+                Spacer()
+                action(selected.isRecording ? "Trim" : "Edit", key: "↩") { actions.edit(selected.id) }
+                action("Copy", key: "⌘C") { actions.copy(selected.id) }
+                action(selected.isRecording ? "Play" : "Preview", key: "Space") { togglePreview(selected) }
+                action(selected.isFavorite ? "Unfavorite" : "Favorite", key: "F") {
+                    perform { try await library.toggleFavorite(selected.id) }
+                }
+                action("Delete", key: "⌫") { delete(selected) }
+            }
         }
+        .frame(height: 28)
+        .padding(.horizontal, Space.l)
+    }
+
+    private func action(_ title: LocalizedStringKey, key: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) { KeyHint(key: key, title: title) }
+            .buttonStyle(PillButtonStyle(isQuiet: true))
+            // The keys keep working on the strip after a click.
+            .pointerOnly()
     }
 
     @ViewBuilder private func menu(_ record: ShotRecord) -> some View {
@@ -155,15 +171,18 @@ struct HistoryView: View {
         guard let selected else { return .ignored }
         switch press.key {
         case .return: actions.edit(selected.id)
-        case .space:
-            selectedID = selected.id
-            isPreviewing.toggle()
+        case .space: togglePreview(selected)
         case .delete, .deleteForward: delete(selected)
         case "c": actions.copy(selected.id)
         case "f": perform { try await library.toggleFavorite(selected.id) }
         default: return .ignored
         }
         return .handled
+    }
+
+    private func togglePreview(_ record: ShotRecord) {
+        selectedID = record.id
+        isPreviewing.toggle()
     }
 
     private func move(by step: Int) {

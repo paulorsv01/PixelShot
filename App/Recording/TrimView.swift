@@ -101,14 +101,9 @@ private struct ExportControls: View {
             HStack(spacing: Space.m) {
                 feedback
                 if session.format == .gif { gifOptions }
-                Picker("Format", selection: $session.format) {
-                    Text(verbatim: "MP4").tag(TrimSession.Format.movie)
-                    Text(verbatim: "GIF").tag(TrimSession.Format.gif)
+                Segments(values: TrimSession.Format.allCases, selection: $session.format, height: 36) {
+                    Text(verbatim: $0 == .gif ? "GIF" : "MP4")
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.large)
-                .fixedSize()
                 GlassEffectContainer {
                     HStack(spacing: Space.s) {
                         ShareLink(item: ShareableRecording(session: session), preview: SharePreview(session.record.title))
