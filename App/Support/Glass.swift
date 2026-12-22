@@ -111,6 +111,8 @@ struct GlassButtonStyle: ButtonStyle {
             .foregroundStyle(tint == nil ? AnyShapeStyle(.primary) : tint == .red ? AnyShapeStyle(.white) : AnyShapeStyle(Color.ink))
             .padding(.horizontal, (height * 0.36).rounded())
             .frame(minWidth: height, minHeight: height)
+            // Glass loses its tint in a window without the keyboard, which is where most of these are.
+            .background(tint ?? .clear, in: .capsule)
             .glassEffect(.regular.tint(tint).interactive(), in: .capsule)
             .contentShape(.capsule)
             .opacity(isEnabled ? 1 : 0.4)
