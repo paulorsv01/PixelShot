@@ -70,12 +70,27 @@ struct Shortcut: Codable, Hashable {
         var unmanaged: Unmanaged<CFArray>?
         guard CopySymbolicHotKeys(&unmanaged) == noErr,
               let hotKeys = unmanaged?.takeRetainedValue() as? [[String: Any]] else { return false }
+        return isTaken(in: hotKeys, hasTouchBar: Self.hasTouchBar)
+    }
+
+    func isTaken(in hotKeys: [[String: Any]], hasTouchBar: Bool) -> Bool {
+        // The picture of the Touch Bar stays on in a Mac without one, where it does nothing and the settings hide it.
+        if !hasTouchBar, Int(keyCode) == kVK_ANSI_6, Int(modifiers) & ~controlKey == cmdKey | shiftKey { return false }
         return hotKeys.contains {
             $0[kHISymbolicHotKeyEnabled] as? Bool == true
                 && $0[kHISymbolicHotKeyCode] as? Int == Int(keyCode)
                 && $0[kHISymbolicHotKeyModifiers] as? Int == Int(modifiers)
         }
     }
+
+    /// Every model with a Touch Bar that runs macOS 26. Apple stopped making them.
+    private static let hasTouchBar: Bool = {
+        var model = [CChar](repeating: 0, count: 64)
+        var size = model.count
+        sysctlbyname("hw.model", &model, &size, nil, 0)
+        return ["MacBookPro16,1", "MacBookPro16,2", "MacBookPro16,4", "MacBookPro17,1", "Mac14,7"]
+            .contains(String(decoding: model.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self))
+    }()
 
     static func keyName(_ keyCode: UInt32) -> String {
         let named: [Int: String] = [
