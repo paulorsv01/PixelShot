@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import PixelShot
 
@@ -28,5 +29,82 @@ struct StageBarTests {
             }
         }
         #expect(model.mode == .window)
+    }
+
+    /// The options once made the view of the bar grow upwards under it, so every button jumped up and slid back down.
+    /// Now that view is as tall as the screen, and must not take the drags meant for it.
+    @Test func theOptionsOpenWithoutMovingTheBar() async throws {
+        let (stage, model, window) = try await stage()
+        defer { window.close() }
+        model.select(.video)
+
+        func bar() async throws -> CGRect {
+            try await Task.sleep(for: .milliseconds(600))
+            return try #require(stage.subviews.first { $0 is NSHostingView<StageBar> }).frame
+        }
+        /// What a click gets, with the origin at the top-left corner.
+        func isStage(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            stage.hitTest(stage.convert(CGPoint(x: x, y: y), to: stage.superview)) === stage
+        }
+
+        let closed = try await bar()
+        #expect(!isStage(Self.photo.x, Self.photo.y))
+        #expect(isStage(600, 300))
+        #expect(isStage(600, 600))
+        #expect(isStage(1100, 700))
+
+        model.isShowingOptions = true
+        #expect(try await bar() == closed)
+        #expect(!isStage(Self.photo.x, Self.photo.y))
+        #expect(!isStage(600, 600))
+        #expect(isStage(600, 300))
+        #expect(isStage(1100, 700))
+    }
+
+    /// With an area already chosen, moving away from its corner changes nothing but the cursor, which once stayed the
+    /// one that resizes.
+    @Test func theCursorFollowsThePointer() async throws {
+        let (stage, model, window) = try await stage()
+        defer { window.close() }
+        model.select(.video)
+        model.pointerDown(at: CGPoint(x: 100, y: 100), on: 1, modifiers: [])
+        model.pointerDragged(to: CGPoint(x: 500, y: 400), modifiers: [])
+        model.pointerUp(modifiers: [])
+
+        func cursor(at point: CGPoint) async throws -> NSCursor {
+            stage.mouseMoved(with: try #require(NSEvent.mouseEvent(
+                with: .mouseMoved, location: stage.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+            )))
+            try await Task.sleep(for: .milliseconds(100))
+            return stage.cursor
+        }
+
+        let corner = try await cursor(at: CGPoint(x: 500, y: 400))
+        #expect(corner != .crosshair && corner != .arrow)
+        #expect(try await cursor(at: CGPoint(x: 900, y: 500)) == .crosshair)
+        #expect(try await cursor(at: CGPoint(x: 300, y: 250)) == .openHand)
+        #expect(try await cursor(at: Self.photo) == .arrow)
+        #expect(try await cursor(at: CGPoint(x: 900, y: 500)) == .crosshair)
+    }
+
+    private static let size = CGSize(width: 1200, height: 800)
+    /// The first button of the bar, with the origin at the top-left corner.
+    private static let photo = CGPoint(x: size.width / 2 - StageBar.width / 2 + 30, y: size.height - 28 - StageBar.margin - 28)
+
+    private func stage() async throws -> (StageView, StageModel, NSWindow) {
+        let display = FrozenDisplay(
+            id: 1, frame: CGRect(origin: .zero, size: Self.size), scale: 1,
+            image: Screens.image(width: Int(Self.size.width), height: Int(Self.size.height), boxes: []), windows: []
+        )
+        let model = StageModel(displays: [display], mode: .area)
+        let stage = StageView(display: display, model: model, preferences: Preferences(defaults: UserDefaults(suiteName: "StageBarTests")!))
+        let window = NSWindow(contentRect: display.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.contentView = stage
+        window.orderBack(nil)
+        await model.prepare()
+        return (stage, model, window)
     }
 }

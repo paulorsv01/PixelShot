@@ -11,13 +11,17 @@ final class StageView: NSView {
     private let border = CAShapeLayer()
     private let reference = CALayer()
     private let overlay: StageOverlayView
-    private let bar: NSHostingView<StageBar>
+    private let bar: StageBarHost
+    private(set) var cursor = NSCursor.crosshair
+    private var isOverBar = false {
+        didSet { if isOverBar != oldValue { updateCursor() } }
+    }
 
     init(display: FrozenDisplay, model: StageModel, preferences: Preferences) {
         self.display = display
         self.model = model
         overlay = StageOverlayView(display: display, model: model)
-        bar = NSHostingView(rootView: StageBar(model: model, preferences: preferences))
+        bar = StageBarHost(rootView: StageBar(model: model, preferences: preferences, footprint: .init()))
         super.init(frame: CGRect(origin: .zero, size: display.frame.size))
         wantsLayer = true
 
@@ -43,6 +47,8 @@ final class StageView: NSView {
         addSubview(bar)
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: centerXAnchor, constant: -StageBar.width / 2 - StageBar.margin),
+            bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bar.topAnchor.constraint(equalTo: topAnchor),
             bar.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -28),
         ])
         refresh()
@@ -61,7 +67,7 @@ final class StageView: NSView {
             updateShapes()
             overlay.needsDisplay = true
             overlay.trackChanges()
-            window?.invalidateCursorRects(for: self)
+            updateCursor()
             // The keyboard comes back from the text field that asks for the scale.
             if !model.isSettingScale, window?.firstResponder !== self { window?.makeFirstResponder(self) }
         } onChange: { [weak self] in
@@ -121,7 +127,14 @@ final class StageView: NSView {
         addCursorRect(bounds, cursor: cursor)
     }
 
-    private var cursor: NSCursor {
+    /// Called while tracking changes, because leaving the edge of an area may change nothing but the cursor.
+    private func updateCursor() {
+        cursor = currentCursor
+        window?.invalidateCursorRects(for: self)
+    }
+
+    private var currentCursor: NSCursor {
+        guard !isOverBar else { return .arrow }
         guard model.mode != .reference else { return .openHand }
         guard model.activeID == display.id, let grip = model.grip else { return .crosshair }
         let position: NSCursor.FrameResizePosition? = switch grip {
@@ -145,11 +158,14 @@ final class StageView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         window?.makeKey()
-        model.pointerMoved(to: location(event), on: display.id)
+        mouseMoved(with: event)
     }
 
     override func mouseExited(with _: NSEvent) { model.pointerExited(display.id) }
-    override func mouseMoved(with event: NSEvent) { model.pointerMoved(to: location(event), on: display.id) }
+    override func mouseMoved(with event: NSEvent) {
+        isOverBar = superview.map { hitTest($0.convert(event.locationInWindow, from: nil)) !== self } ?? false
+        model.pointerMoved(to: location(event), on: display.id)
+    }
 
     override func mouseDown(with event: NSEvent) {
         model.pointerDown(at: location(event), on: display.id, modifiers: event.modifierFlags)
@@ -210,6 +226,24 @@ final class StageView: NSView {
 
     override func keyUp(with event: NSEvent) {
         if Int(event.keyCode) == kVK_Space { model.holdSpace(false) }
+    }
+}
+
+/// As tall as the display whatever is open. A view that grows with its content moves at once, while the content still
+/// animates from where it was, and the whole bar jumps.
+private final class StageBarHost: NSHostingView<StageBar> {
+    required init(rootView: StageBar) {
+        super.init(rootView: rootView)
+        sizingOptions = []
+        safeAreaRegions = []
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("Not used from a nib") }
+
+    /// What the bar leaves free belongs to the screen behind it.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        rootView.footprint.contains(convert(point, from: superview)) ? super.hitTest(point) : nil
     }
 }
 

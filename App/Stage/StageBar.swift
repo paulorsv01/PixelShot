@@ -5,6 +5,16 @@ import SwiftUI
 struct StageBar: View {
     let model: StageModel
     let preferences: Preferences
+    let footprint: Footprint
+
+    /// Where the bar has something on the screen. Its view is much larger than that.
+    final class Footprint {
+        fileprivate nonisolated static let space = "StageBar"
+        fileprivate(set) var groups = CGRect.zero
+        fileprivate(set) var accessory = CGRect.zero
+
+        func contains(_ point: CGPoint) -> Bool { groups.contains(point) || accessory.contains(point) }
+    }
 
     /// How wide the bar is for a picture. Its leading edge stays where that centers it, so that the first group never
     /// moves away from the pointer when another choice changes the rest.
@@ -39,26 +49,40 @@ struct StageBar: View {
 
     var body: some View {
         GlassEffectContainer(spacing: GlassBar.gap) {
-            VStack(alignment: model.isShowingOptions ? .options : .center, spacing: Space.m) {
-                if let request = model.request {
-                    notice(request)
-                } else if model.isShowingOptions {
-                    StageOptions(preferences: preferences, medium: model.medium)
-                        .alignmentGuide(.options) { $0[.trailing] }
-                        .transition(.scale(scale: 0.92, anchor: .bottomTrailing).combined(with: .opacity))
-                } else if model.isSettingScale {
-                    ScaleField(model: model)
-                } else if let hint {
-                    Text(hint).font(.itemTitle).modifier(Caption())
+            // On top of the bar and not in a stack with it, so that nothing that opens there can move the bar.
+            groups
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Footprint.space)) } action: { footprint.groups = $0 }
+                .overlay(alignment: Alignment(horizontal: model.isShowingOptions ? .options : .center, vertical: .top)) {
+                    // The stack stays when there is nothing in it, and then has no size.
+                    VStack { accessory }
+                        .fixedSize()
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Footprint.space)) } action: { footprint.accessory = $0 }
+                        .alignmentGuide(.top) { [gap = Space.m] in $0[.bottom] + gap }
                 }
-                groups
-            }
         }
         .animation(.snappy(duration: 0.3), value: shape)
         .padding(Self.margin)
         .risesIn()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .coordinateSpace(.named(Footprint.space))
         // The stage may cover several displays, and only one of them has the keyboard.
         .environment(\.appearsActive, true)
+    }
+
+    /// What there is to say or to set about the current choice.
+    @ViewBuilder private var accessory: some View {
+        if let request = model.request {
+            notice(request)
+        } else if model.isShowingOptions {
+            StageOptions(preferences: preferences, medium: model.medium)
+                .glassEffectTransition(.materialize)
+                .alignmentGuide(.options) { $0[.trailing] }
+                .transition(.scale(scale: 0.92, anchor: .bottomTrailing).combined(with: .opacity))
+        } else if model.isSettingScale {
+            ScaleField(model: model)
+        } else if let hint {
+            Text(hint).font(.itemTitle).modifier(Caption())
+        }
     }
 
     /// Without this, a screen that freezes by itself would look like a fault.

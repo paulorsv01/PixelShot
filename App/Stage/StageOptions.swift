@@ -34,6 +34,8 @@ struct StageOptions: View {
         .controlSize(.small)
         .padding(Space.l)
         .frame(width: 340)
+        // While the panel grows, the rows are already where they end up, over the bar.
+        .clipShape(.rect(cornerRadius: GlassBar.height / 2))
         .glassEffect(.regular, in: .rect(cornerRadius: GlassBar.height / 2))
         .animation(.snappy(duration: 0.25), value: preferences.recording.microphoneID == nil)
     }
