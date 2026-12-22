@@ -106,8 +106,8 @@ final class EditorController: NSObject, NSWindowDelegate {
         let area = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1280, height: 800)
         let scale = session.record.scale
         return CGSize(
-            width: min(max(CGFloat(session.record.pixelWidth) / scale + 290, 1000), area.width * 0.9),
-            height: min(max(CGFloat(session.record.pixelHeight) / scale + 170, 640), area.height * 0.9)
+            width: min(max(CGFloat(session.record.pixelWidth) / scale + 290, EditorView.minSize.width), area.width * 0.9),
+            height: min(max(CGFloat(session.record.pixelHeight) / scale + 170, EditorView.minSize.height), area.height * 0.9)
         )
     }
 

@@ -5,6 +5,9 @@ struct EditorView: View {
     let session: EditorSession
     private var model: EditorModel { session.model }
 
+    /// Narrower than this, the toolbar hides Done in its overflow menu.
+    static let minSize = CGSize(width: 1180, height: 640)
+
     var body: some View {
         NavigationSplitView {
             EditorSidebar(session: session)
@@ -17,7 +20,7 @@ struct EditorView: View {
         .navigationTitle(session.record.title)
         .navigationSubtitle(Text(verbatim: outputSize))
         .toolbar { toolbar }
-        .frame(minWidth: 1000, minHeight: 560)
+        .frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {

@@ -32,6 +32,8 @@ final class HistoryController {
         var actions = actions
         let edit = actions.edit
         actions.edit = { [weak self] in
+            // macOS only lets the app come forward while one of its panels has the keyboard.
+            NSApp.activate()
             self?.close()
             edit($0)
         }
