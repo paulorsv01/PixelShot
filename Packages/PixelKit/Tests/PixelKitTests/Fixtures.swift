@@ -75,19 +75,27 @@ enum SyntheticMovie {
         }
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
-        for (second, color) in colors.enumerated() {
-            for input in audio {
-                while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
-                input.append(try tone(startingAt: second))
+        // The writer holds one track back until the others catch up, so feeding them in a fixed order can wait forever.
+        // Here each one gets its next sample as soon as it takes it.
+        var pending: [(input: AVAssetWriterInput, samples: [() throws -> Void])] = audio.map { input in
+            (input, colors.indices.map { second in { input.append(try tone(startingAt: second)) } })
+        }
+        pending.append((video, (0 ..< colors.count * framesPerSecond).map { frame in
+            {
+                let time = CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(framesPerSecond))
+                adaptor.append(pixels(colors[frame / framesPerSecond], width: width, height: height), withPresentationTime: time)
             }
-            for frame in 0 ..< framesPerSecond {
-                while !video.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
-                let time = CMTime(value: CMTimeValue(second * framesPerSecond + frame), timescale: CMTimeScale(framesPerSecond))
-                adaptor.append(pixels(color, width: width, height: height), withPresentationTime: time)
+        }))
+        while !pending.isEmpty {
+            for index in pending.indices.reversed() {
+                while !pending[index].samples.isEmpty, pending[index].input.isReadyForMoreMediaData {
+                    try pending[index].samples.removeFirst()()
+                }
+                if pending[index].samples.isEmpty { pending.remove(at: index).input.markAsFinished() }
             }
+            try await Task.sleep(for: .milliseconds(2))
         }
         writer.endSession(atSourceTime: CMTime(value: CMTimeValue(colors.count), timescale: 1))
-        for input in [video] + audio { input.markAsFinished() }
         await writer.finishWriting()
         if let error = writer.error { throw error }
     }
