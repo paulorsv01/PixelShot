@@ -16,19 +16,28 @@ PixelShot joins what appears. A part it can't place is refused and it tells you,
 repeats content.
 
 **Record** an area, a window or a whole display, with the sound of the Mac, a microphone and the pointer if you
-want them. Pause, go on, and trim the ends. What stays goes out as MP4 or as a GIF.
+want them. Clicks can be highlighted and keys shown, only the shortcuts or everything you type. Pause, go on, and trim the
+ends. What stays goes out as MP4 or as a GIF.
+
+**Copy the text** of anything on the screen, even where it can't be selected. Click a paragraph or drag around some words.
 
 **Measure** gaps and objects to the pixel. Point at a gap to see its size and click to keep it, or drag roughly
-around an object and the measurement snaps to its edges.
+around an object and the measurement snaps to its edges. The colour under the pointer is there too, and whatever you
+measure says whether its text has enough contrast.
 
 **Annotate** with arrows, shapes, text, counters, highlights and spotlights, in clean lines or as if drawn by hand.
 Shapes and arrows carry notes, and an arrow follows what it points at. Coding agents can annotate too: ask one what is
 wrong with a screen, and it shows you on the screen itself.
 
-**Frame** the result with your own wallpaper, a blurred version of it or a matching colour. **Redact** with solid bars.
-Covered pixels are removed from the stored original too.
+**Frame** the result with your own wallpaper, a blurred version of it or a matching colour.
 
-**Find** past captures in a searchable history that cleans up after itself.
+**Redact** with solid bars or a pixelated look. The blocks are made up, so nothing can be read back from them, and what is
+covered is removed from the stored original too. PixelShot suggests what to cover: e-mails, phone numbers, keys and cards
+by their shape, and with Apple Intelligence also amounts, messages and names. Both work on your Mac.
+
+**Compare** two captures under a slider or next to each other, with everything that changed marked.
+
+**Find** past captures by app, by name or by what is written on them, in a history that cleans up after itself.
 
 ## Install
 
@@ -100,13 +109,14 @@ Screenshots**. Each one can be changed in the PixelShot settings.
 | Space | Switch to windows, then click one |
 | Return | Capture the display, or start recording |
 | V | Switch between photo and video |
-| M, S | Measure, capture a page that scrolls |
+| M, S, T | Measure, capture a page that scrolls, copy text |
 | R | Repeat the last area |
 | H, V | While measuring: drop a horizontal or vertical guide |
 | Shift, Space, arrows | While dragging: keep it square, move it, adjust it by one pixel |
 | ⌃ | While releasing: copy only, without keeping it in the history |
 | ⇧ | While measuring: click to keep the longer side of a gap |
 | ⌥ | While measuring: use the area exactly as drawn |
+| C | While measuring: copy the colour under the pointer |
 | `[` `]`, U | Edge sensitivity, unit (pixels, points or dp) |
 | ⌘V | Lay a copied picture over the screen, to compare it with a design |
 
@@ -121,6 +131,10 @@ And in the editor:
 | ⌘ | While drawing an arrow: leave it loose instead of tying it to what is under it |
 | ⌘D, ⌘A | Duplicate, select everything |
 | ⌘], ⌘[ | Bring to the front, send to the back |
+| Return | While redacting: cover everything checked in the suggestions |
+
+And in the history, T copies the text of a capture, A copies a message that lets a coding agent find it, and B compares it
+with the one before.
 
 ## Command line
 
@@ -130,14 +144,18 @@ And in the editor:
 pixelshot capture window --app com.apple.Safari --output shot.png
 pixelshot image measure --input shot.png --around 20,40,300,120 --json
 pixelshot image compare --input before.png --with after.png --output diff.png
+pixelshot image text --input shot.png --find "Save changes"
+pixelshot image color --input shot.png --around 20,40,300,24
+pixelshot image private --input shot.png
 pixelshot show --input shot.png --annotations notes.json
+pixelshot show --input after.png --before before.png
 pixelshot history list --query safari --limit 5
 ```
 
 Commands never see the screen by themselves. A capture freezes the screen and waits for you to press Return,
 except for windows of the apps you allow in the same settings.
 
-Files don't need the screen. Measuring, comparing and annotating them works on its own, and `pixelshot help`
+Files don't need the screen. Measuring, reading, comparing and annotating them works on its own, and `pixelshot help`
 lists everything else.
 
 <img src="docs/images/annotate.png" width="480" alt="The iOS Settings app with the gap between two cards, a row and an icon measured, and an arrow drawn by pixelshot image annotate">
@@ -162,7 +180,8 @@ Copy that folder to where your agent looks for skills, such as `~/.claude/skills
 ## Where things are
 
 Captures live in `~/Library/Application Support/com.pixelshot.app/History`, one folder each, with the original,
-the layers as JSON and a thumbnail. By default they are kept for 30 days, up to 5 GB of pictures and 20 GB of
+the layers as JSON, a thumbnail and the text that was read on it. Reading can be turned off in the settings, which also
+deletes those texts. By default they are kept for 30 days, up to 5 GB of pictures and 20 GB of
 recordings, and favourites stay until you delete them.
 
 `Packages/PixelKit` holds everything that doesn't need a screen: edge detection, the document format,

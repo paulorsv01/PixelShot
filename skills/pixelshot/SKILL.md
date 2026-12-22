@@ -1,6 +1,6 @@
 ---
 name: pixelshot
-description: Capture, measure, compare and annotate screenshots on macOS with the `pixelshot` command. Use to check a size or a gap against a spec, prove what a visual change did, or explain something on a screen by drawing on it, such as what is wrong with a layout.
+description: Capture, measure, read, compare and annotate screenshots on macOS with the `pixelshot` command. Use to check a size, a gap, a color or a contrast against a spec, find where some words are on a picture, prove what a visual change did, explain something on a screen by drawing on it, or cover private data before a picture is shared.
 ---
 
 # PixelShot
@@ -19,7 +19,8 @@ Pick the first source that fits:
    app or the user. For a phone, take the picture from the device, because a simulator window is scaled and
    its pixels are not the device's:
    `xcrun simctl io booted screenshot shot.png` or `adb exec-out screencap -p > shot.png`.
-2. **A past capture.** `pixelshot history list --query <words> --json`, then `pixelshot history export`.
+2. **A past capture.** `pixelshot history list --query <words> --json`, then `pixelshot history export`. The words can be
+   in the name, the app, or written on the picture.
 3. **A new capture.** `pixelshot capture window --app <bundle id> --output shot.png --json`. Prefer `window`
    over `area` and `display`: it leaves out whatever covers the window and everything else on screen.
 
@@ -41,6 +42,13 @@ convert first: `sips -g pixelWidth shot.png` gives the real width.
 Specs are in points or dp. Divide the pixels by the scale of the image: the `scale` field of a capture, 2 or 3
 for an iPhone, `adb shell wm density` ÷ 160 for Android.
 
+Words are the quickest way to a place: `pixelshot image text --input shot.png --find "Save" --json` gives the rectangle of
+every match. The reader leaves some room around the letters, so pass that rectangle to `--around` when you need the exact
+size. The first reading on a Mac takes a minute or two; let it finish.
+
+`pixelshot image color` gives the hex of a pixel with `--at`, and with `--around` the text and background of a line with
+the contrast and the WCAG level. Tell a wrong color by that hex, since a color seen in a picture is only an impression.
+
 When the result is the whole image or cuts through the object, the edge is softer or harder than expected:
 lower `--tolerance` for faint borders, raise it for gradients and shadows.
 
@@ -53,9 +61,12 @@ pixelshot image compare --input before.png --with after.png --output diff.png --
 ```
 
 Exit code 2 means they differ, which is the expected answer after a visual change. The change is proven when
-`bounds` covers what you meant to change and nothing else; look at `diff.png` when it covers more. Both images
+`regions` has what you meant to change and nothing else; look at `diff.png` when it has more. Both images
 need the same size, so keep the window or the device the same. Clocks, carets and animations also show up as
 differences; `xcrun simctl status_bar booted override --time 9:41` stops the clock of a simulator.
+
+To let the user see it, `pixelshot show --input after.png --before before.png` opens both under a slider with the changes
+marked.
 
 ## Explain on the picture
 
@@ -69,7 +80,8 @@ Annotations say *where*; use them whenever the answer is about something the use
 Steps:
 
 1. **Look at the picture** and list what you want to say, most important first. Five notes are read, fifteen are not.
-2. **Find what each one is about** with `image measure --around`. A guess from a scaled preview lands beside its target.
+2. **Find what each one is about** with `image text --find` or `image measure --around`. A guess from a scaled
+   preview lands beside its target.
 3. **Frame it and point at the frame:** a `rectangle` with an `id`, a few pixels bigger than what it holds, and an arrow
    with a `label` and that `id` in `to`. The arrow stops at the frame instead of covering the words inside, and without
    a `from` its note looks for a calm place by itself. Point at a coordinate only when there is nothing to frame.
@@ -93,4 +105,16 @@ everything on it once they press Done, their own drawings included. Exit code 3 
 `pixelshot history annotations --id <id>` prints the same list.
 
 A phone screenshot says nothing about its scale, so pass `--scale 3` or `--scale 2` for labels that can be read.
-Cover private data with a `redaction` before an image leaves this Mac.
+
+## Cover private data
+
+Before a picture leaves this Mac, cover what is private in it:
+
+```sh
+pixelshot image private --input shot.png --smart --names --json |
+  pixelshot image annotate --input shot.png --annotations - --output safe.png
+```
+
+`--smart` asks Apple Intelligence on this Mac; when the command says it is off, go on without it and tell the user. Both
+miss things, so look at `safe.png` and cover the rest with a `redaction` of your own. Done when nobody could be named,
+reached or charged from what is still readable. Share the new file and never the original.

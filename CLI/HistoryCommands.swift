@@ -12,9 +12,17 @@ struct HistoryCommand: ParsableCommand {
     struct List: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "List captures, newest first.",
-            discussion: "Example:\n  pixelshot history list --query safari --limit 5 --json"
+            discussion: """
+            Examples:
+              pixelshot history list --limit 5 --json
+              pixelshot history list --query "invoice safari"
+
+            A capture matches when every word is in its name, its window, its app or
+            what is written on it. The app reads new captures while it is open,
+            unless that is turned off in its settings.
+            """
         )
-        @Option(help: "Only captures whose name, window or app contains these words.") var query = ""
+        @Option(help: "Only captures with these words in the name, window, app or picture.") var query = ""
         @Option(help: "How many to list.") var limit = 20
         @OptionGroup var format: OutputOptions
 
@@ -23,8 +31,9 @@ struct HistoryCommand: ParsableCommand {
         }
 
         func run() throws {
-            let records = Host.store.records().filter { $0.matches(query) }.prefix(limit)
-            if format.json { return try Console.json(records.map { ShotSummary($0) }) }
+            let store = Host.store
+            let records = store.records().lazy.filter { $0.matches(query) || $0.matches(query, text: store.text(of: $0.id)?.string) }.prefix(limit)
+            if format.json { return try Console.json(records.map { ShotSummary($0) } as [ShotSummary]) }
             if records.isEmpty { return Console.message("Nothing in the history.") }
             for record in records {
                 let date = record.createdAt.formatted(.iso8601)

@@ -47,6 +47,8 @@ enum Host {
         return document
     }
 
+    static func compare(_ id: UUID, before: UUID) async throws { _ = try await ask(.compare(id, before: before), saying: nil) }
+
     private static func ask(_ request: HostRequest, saying message: String?) async throws -> HostResponse {
         var line = try JSONEncoder().encode(request)
         line.append(UInt8(ascii: "\n"))

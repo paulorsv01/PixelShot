@@ -3,11 +3,11 @@ import CoreGraphics
 import Foundation
 import PixelKit
 
-struct ImageCommand: ParsableCommand {
+struct ImageCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "image",
-        abstract: "Measure, compare and annotate image files. Works without the app.",
-        subcommands: [Measure.self, Compare.self, Annotate.self]
+        abstract: "Measure, read, compare and annotate image files. Works without the app.",
+        subcommands: [Measure.self, Color.self, Text.self, Private.self, Compare.self, Annotate.self]
     )
 
     struct Measure: ParsableCommand {
@@ -22,7 +22,7 @@ struct ImageCommand: ParsableCommand {
         @Option(name: [.short, .long], help: "Image file. Use - for stdin.") var input: String
         @Option(help: "Measure the free space around a point, as x,y.") var at: PixelPoint?
         @Option(help: "Measure the object inside a rectangle, as x,y,width,height.") var around: PixelRect?
-        @Option(help: "How different a colour must be to count as an edge, from 2 to 80.")
+        @Option(help: "How different a color must be to count as an edge, from 2 to 80.")
         var tolerance = EdgeDetector.defaultTolerance
         @OptionGroup var format: OutputOptions
 
@@ -46,10 +46,69 @@ struct ImageCommand: ParsableCommand {
         }
     }
 
+    struct Color: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Find the color of a pixel, or how well something reads on what is behind it.",
+            discussion: """
+            Examples:
+              pixelshot image color --input shot.png --at 120,80
+              pixelshot image color --input shot.png --around 20,40,300,24 --json
+
+            With --around it takes the most common color as the background and the
+            one that stands out most from it as the text. The level is the one of
+            WCAG 2: AAA, AA, AA large (24 px, icons and controls) or fail.
+
+            Colors are in sRGB, as in a style sheet, whatever display they came from.
+            """
+        )
+        @Option(name: [.short, .long], help: "Image file. Use - for stdin.") var input: String
+        @Option(help: "The color of a pixel, as x,y.") var at: PixelPoint?
+        @Option(help: "The contrast inside a rectangle, as x,y,width,height.") var around: PixelRect?
+        @OptionGroup var format: OutputOptions
+
+        private struct Sample: Encodable { let color: PixelColor }
+
+        private struct Result: Encodable {
+            let foreground: PixelColor
+            let background: PixelColor
+            let ratio: Double
+            let level: Contrast.Level
+        }
+
+        func validate() throws {
+            guard (at == nil) != (around == nil) else { throw ValidationError("Pass either --at or --around.") }
+        }
+
+        func run() throws {
+            let image = try Image(input)
+            let buffer = try image.buffer()
+            if let at {
+                guard let color = buffer.color(at: at) else { throw Failure("That point is outside the image, which is \(image.size).") }
+                return format.json ? try Console.json(Sample(color: color)) : print(color.hex)
+            }
+            guard let contrast = around.flatMap({ buffer.contrast(of: $0) }) else {
+                throw Failure("There is only one color in that area, or it is outside the image, which is \(image.size).")
+            }
+            if format.json {
+                return try Console.json(Result(
+                    foreground: contrast.foreground, background: contrast.background,
+                    ratio: (contrast.ratio * 100).rounded(.down) / 100, level: contrast.level
+                ))
+            }
+            print("\(contrast.foreground.hex) on \(contrast.background.hex), \(contrast.label), \(contrast.level.rawValue)")
+        }
+    }
+
     struct Compare: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Find where two images of the same size differ. Exits with 2 when they do.",
-            discussion: "Example:\n  pixelshot image compare --input before.png --with after.png --output diff.png"
+            discussion: """
+            Example:
+              pixelshot image compare --input before.png --with after.png --output diff.png
+
+            It lists one rectangle for each thing that changed. What is close
+            together counts as one thing.
+            """
         )
         @Option(name: [.short, .long], help: "First image. Use - for stdin.") var input: String
         @Option(help: "Second image.") var with: String
@@ -62,6 +121,7 @@ struct ImageCommand: ParsableCommand {
             let differentPixels: Int
             let totalPixels: Int
             let bounds: PixelRect?
+            let regions: [PixelRect]
         }
 
         func validate() throws {
@@ -72,7 +132,7 @@ struct ImageCommand: ParsableCommand {
         func run() throws {
             let first = try Image(input)
             let second = try Image(with)
-            guard let comparison = try ImageComparison(first.buffer(), second.buffer(), tolerance: tolerance) else {
+            guard let comparison = try ImageComparison(first.buffer(), second.buffer(colorSpace: first.image.colorSpace), tolerance: tolerance) else {
                 throw Failure("The images have different sizes: \(first.size) and \(second.size).")
             }
             if let output, let overlay = comparison.overlay.makeImage(colorSpace: first.image.colorSpace) {
@@ -81,10 +141,13 @@ struct ImageCommand: ParsableCommand {
             if format.json {
                 try Console.json(Result(
                     isEqual: comparison.bounds == nil, differentPixels: comparison.differentPixels,
-                    totalPixels: comparison.totalPixels, bounds: comparison.bounds
+                    totalPixels: comparison.totalPixels, bounds: comparison.bounds, regions: comparison.regions
                 ))
             } else if let bounds = comparison.bounds {
                 print("\(comparison.differentPixels) of \(comparison.totalPixels) pixels differ, inside \(bounds.width)x\(bounds.height) at \(bounds.x),\(bounds.y)")
+                if comparison.regions.count > 1 {
+                    for region in comparison.regions { print("  \(region.width)x\(region.height) at \(region.x),\(region.y)") }
+                }
             } else {
                 print("The images are equal.")
             }
@@ -111,6 +174,9 @@ struct ImageCommand: ParsableCommand {
               freehand                        "points": [[x, y], …]
               guide                           "axis": "horizontal", "position": y
 
+            A redaction is a mosaic of made-up blocks, with nothing left of what it
+            covers. With "filled": true it is a black bar.
+
             Everything but a text takes a "label", a note that finds a free place
             next to it. An arrow with a label needs no "from": the note goes over
             a calm part of the picture and the arrow leaves from it.
@@ -123,7 +189,7 @@ struct ImageCommand: ParsableCommand {
 
             All of them also take "color", "lineWidth", "filled" and "handDrawn".
             Colours are red, orange, yellow, green, blue, purple, black and white.
-            A filled text is a note in that colour. Without a "width", a text only
+            A filled text is a note in that color. Without a "width", a text only
             breaks its lines at the edge of the picture. A counter without a
             "number" takes the next one.
             """
@@ -131,7 +197,7 @@ struct ImageCommand: ParsableCommand {
         @Option(name: [.short, .long], help: "Image file. Use - for stdin.") var input: String
         @Option(help: "JSON file with the annotations. Use - for stdin.") var annotations: String
         @Option(name: [.short, .long], help: "Where to write the PNG. Use - for stdout.") var output: String
-        @Option(help: "Backdrop colour: none, windowColor or transparent.") var backdrop = Backdrop.Fill.none
+        @Option(help: "Backdrop color: none, windowColor or transparent.") var backdrop = Backdrop.Fill.none
         @Option(help: "Pixels per point, for the size of lines and labels. Defaults to what the file says, which is 1 for most phone screenshots.")
         var scale: Double?
 
@@ -188,8 +254,8 @@ struct Image {
 
     var size: String { "\(image.width)x\(image.height)" }
 
-    func buffer() throws -> PixelBuffer {
-        guard let buffer = PixelBuffer(image) else { throw Failure("Can't read the pixels of this image.") }
+    func buffer(colorSpace: CGColorSpace? = nil) throws -> PixelBuffer {
+        guard let buffer = PixelBuffer(image, colorSpace: colorSpace) else { throw Failure("Can't read the pixels of this image.") }
         return buffer
     }
 }
