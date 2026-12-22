@@ -9,6 +9,7 @@ final class StageView: NSView {
     private let model: StageModel
     private let dim = CAShapeLayer()
     private let border = CAShapeLayer()
+    private let reference = CALayer()
     private let overlay: StageOverlayView
     private let bar: NSHostingView<StageBar>
 
@@ -29,7 +30,9 @@ final class StageView: NSView {
         dim.fillRule = .evenOdd
         border.fillColor = nil
         for shape in [dim, border] { shape.frame = bounds }
-        for sublayer in [picture, dim, border] { layer?.addSublayer(sublayer) }
+        reference.contentsGravity = .resize
+        reference.magnificationFilter = .nearest
+        for sublayer in [picture, reference, dim, border] { layer?.addSublayer(sublayer) }
 
         overlay.frame = bounds
         overlay.autoresizingMask = [.width, .height]
@@ -56,6 +59,7 @@ final class StageView: NSView {
             updateShapes()
             overlay.needsDisplay = true
             overlay.trackChanges()
+            window?.invalidateCursorRects(for: self)
         } onChange: { [weak self] in
             // Fires before the new value is stored, so the redraw has to wait for the next turn.
             Task { @MainActor in self?.refresh() }
@@ -68,7 +72,7 @@ final class StageView: NSView {
         defer { CATransaction.commit() }
         let isActive = model.activeID == display.id
         let highlight = isActive ? model.highlight.map(pointRect) : nil
-        dim.isHidden = model.mode == .measure
+        dim.isHidden = model.mode == .measure || model.mode == .reference
         let path = CGMutablePath()
         path.addRect(bounds)
         if let highlight { path.addRect(highlight) }
@@ -78,6 +82,20 @@ final class StageView: NSView {
         border.lineWidth = model.drag == nil ? 3 : 1
         border.isHidden = model.mode == .measure && model.drag == nil
         bar.isHidden = !isActive || model.drag != nil
+        updateReference()
+    }
+
+    private func updateReference() {
+        guard let shown = model.reference, shown.displayID == display.id else {
+            reference.contents = nil
+            reference.isHidden = true
+            return
+        }
+        reference.isHidden = false
+        reference.contents = shown.image
+        reference.frame = pointRect(shown.frame)
+        reference.opacity = shown.showsDifference ? 1 : Float(shown.opacity)
+        reference.compositingFilter = shown.showsDifference ? "differenceBlendMode" : nil
     }
 
     private func pointRect(_ rect: PixelRect) -> CGRect {
@@ -94,7 +112,9 @@ final class StageView: NSView {
         ))
     }
 
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: model.mode == .reference ? .openHand : .crosshair)
+    }
 
     private func location(_ event: NSEvent) -> CGPoint {
         let point = convert(event.locationInWindow, from: nil)
@@ -140,6 +160,28 @@ final class StageView: NSView {
                   let character = event.charactersIgnoringModifiers?.lowercased().first else { return }
             model.press(.character(character), modifiers: event.modifierFlags)
         }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "v" else {
+            return super.performKeyEquivalent(with: event)
+        }
+        guard let image = Self.pastedImage() else {
+            NSSound.beep()
+            return true
+        }
+        model.paste(image)
+        return true
+    }
+
+    /// An image on the clipboard, or an image file copied in the Finder.
+    private static func pastedImage() -> CGImage? {
+        let pasteboard = NSPasteboard.general
+        // Files come first because the Finder also copies their icon as an image.
+        let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        if let image = files?.lazy.compactMap({ try? ImageFile.read($0) }).first { return image }
+        return [NSPasteboard.PasteboardType.png, .tiff].lazy
+            .compactMap { pasteboard.data(forType: $0).flatMap(ImageFile.decode) }.first
     }
 
     override func keyUp(with event: NSEvent) {

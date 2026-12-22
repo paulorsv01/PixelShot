@@ -61,6 +61,7 @@ Screenshots**, or pick others in the PixelShot settings.
 | ⌃ | While releasing: copy only, without keeping it in the history |
 | ⌥ | While measuring: use the area exactly as drawn |
 | `[` `]`, U | Edge sensitivity, pixels or points |
+| ⌘V | Lay a copied picture over the screen, to compare it with a design |
 
 ## Where things are
 

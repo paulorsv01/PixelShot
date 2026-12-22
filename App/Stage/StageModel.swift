@@ -7,7 +7,28 @@ import PixelKit
 @Observable
 final class StageModel {
     enum Mode: Equatable {
-        case capture, measure, scroll
+        case capture, measure, scroll, reference
+    }
+
+    /// A picture laid over the frozen screen to compare the two, such as an exported design.
+    struct Reference {
+        static let zooms: [CGFloat] = [0.25, 0.5, 1, 2, 3]
+
+        let image: CGImage
+        let displayID: CGDirectDisplayID
+        var origin: PixelPoint
+        var zoom: CGFloat = 1
+        var opacity = 0.5
+        /// Shows only what differs: equal pixels turn black.
+        var showsDifference = false
+
+        var frame: PixelRect {
+            PixelRect(
+                x: origin.x, y: origin.y,
+                width: max(1, Int((CGFloat(image.width) * zoom).rounded())),
+                height: max(1, Int((CGFloat(image.height) * zoom).rounded()))
+            )
+        }
     }
 
     enum Outcome {
@@ -50,6 +71,7 @@ final class StageModel {
     private(set) var pointer: PixelPoint?
     private(set) var drag: Drag?
     private(set) var layers: [CGDirectDisplayID: [Layer]] = [:]
+    private(set) var reference: Reference?
     private(set) var unit: Ruler.Unit = .px
     private(set) var tolerance = EdgeDetector.defaultTolerance
 
@@ -57,6 +79,8 @@ final class StageModel {
     private var buffers: [CGDirectDisplayID: PixelBuffer] = [:]
     /// Where the mouse went down. It becomes a drag only after moving far enough to be on purpose.
     @ObservationIgnored private var press: (point: PixelPoint, snaps: Bool)?
+    /// Where the reference was when the drag that moves it began.
+    @ObservationIgnored private var referenceStart: PixelPoint?
     private static let dragThreshold: CGFloat = 4
 
     init(displays: [FrozenDisplay], mode: Mode) {
@@ -122,12 +146,19 @@ final class StageModel {
         activeID = id
         pointer = pixel(location)
         press = (edge(location), snaps: !modifiers.contains(.option))
+        referenceStart = mode == .reference ? reference?.origin : nil
     }
 
     func pointerDragged(to location: CGPoint, modifiers: NSEvent.ModifierFlags) {
         guard let press, let active else { return }
         let end = edge(location)
         pointer = pixel(location)
+        if let referenceStart {
+            reference?.origin = PixelPoint(
+                x: referenceStart.x + end.x - press.point.x, y: referenceStart.y + end.y - press.point.y
+            )
+            return
+        }
         if drag == nil {
             let distance = hypot(CGFloat(end.x - press.point.x), CGFloat(end.y - press.point.y))
             guard distance >= Self.dragThreshold * active.scale else { return }
@@ -149,6 +180,7 @@ final class StageModel {
         defer {
             drag = nil
             press = nil
+            referenceStart = nil
         }
         guard press != nil, let active else { return }
         let isPrivate = modifiers.contains(.control)
@@ -163,6 +195,7 @@ final class StageModel {
             if let rect = drag?.rect.intersection(active.bounds) { onOutcome?(.scroll(active, rect)) }
         case .measure:
             drag == nil ? holdDistance() : holdBounds()
+        case .reference: break
         }
     }
 
@@ -178,7 +211,7 @@ final class StageModel {
         switch key {
         case .escape: cancel()
         case .confirm: confirm(isPrivate: modifiers.contains(.control))
-        case .delete: removeLastLayer()
+        case .delete: mode == .reference ? removeReference() : removeLastLayer()
         case let .arrow(dx, dy): nudge(dx: dx, dy: dy)
         case .character("m"): select(mode == .measure ? .capture : .measure)
         case .character("s"): select(mode == .scroll ? .capture : .scroll)
@@ -186,13 +219,39 @@ final class StageModel {
         case .character("u"): unit = unit == .px ? .pt : .px
         case .character("h"): addGuide(.horizontal)
         case .character("v"): addGuide(.vertical)
+        case .character("d") where mode == .reference: changeReference { $0.showsDifference.toggle() }
+        case .character("-"): zoomReference(by: -1)
+        case .character("="), .character("+"): zoomReference(by: 1)
         case .character("["): changeTolerance(by: -2)
         case .character("]"): changeTolerance(by: 2)
         case .character: break
         }
     }
 
+    /// Puts a picture in the middle of the display, one picture pixel for each screen pixel.
+    func paste(_ image: CGImage) {
+        guard let active else { return }
+        let center = CGPoint(x: active.bounds.width / 2, y: active.bounds.height / 2)
+        reference = Reference(
+            image: image, displayID: active.id,
+            origin: PixelPoint(x: Int(center.x) - image.width / 2, y: Int(center.y) - image.height / 2)
+        )
+        select(.reference)
+    }
+
+    func changeReference(_ change: (inout Reference) -> Void) {
+        guard var reference else { return }
+        change(&reference)
+        self.reference = reference
+    }
+
+    func removeReference() {
+        reference = nil
+        if mode == .reference { select(.capture) }
+    }
+
     func select(_ mode: Mode) {
+        guard mode != .reference || reference != nil else { return }
         drag = nil
         press = nil
         self.mode = mode
@@ -274,7 +333,18 @@ final class StageModel {
         tolerance = min(max(tolerance + step, range.lowerBound), range.upperBound)
     }
 
+    private func zoomReference(by step: Int) {
+        changeReference { reference in
+            let index = (Reference.zooms.firstIndex(of: reference.zoom) ?? 2) + step
+            guard Reference.zooms.indices.contains(index) else { return }
+            reference.zoom = Reference.zooms[index]
+        }
+    }
+
     private func nudge(dx: Int, dy: Int) {
+        if mode == .reference {
+            changeReference { $0.origin = PixelPoint(x: $0.origin.x + dx, y: $0.origin.y + dy) }
+        }
         guard let drag, let active else { return }
         self.drag?.end = PixelPoint(
             x: min(max(drag.end.x + dx, 0), active.bounds.width),

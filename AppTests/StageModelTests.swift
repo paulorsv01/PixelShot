@@ -150,4 +150,23 @@ struct StageModelTests {
         #expect(result.outcomes.count == 2)
         #expect(area?.rect == PixelRect(x: 10, y: 20, width: 100, height: 70))
     }
+
+    @Test func aPastedReferenceMovesWithoutTouchingTheCapture() async throws {
+        let model = await stage()
+        model.select(.reference)
+        #expect(model.mode == .capture)
+
+        model.paste(Screens.image(width: 100, height: 50, boxes: []))
+        #expect(model.reference?.frame == PixelRect(x: 150, y: 125, width: 100, height: 50))
+        drag(model, from: (200, 150), to: (180, 160))
+        model.press(.arrow(dx: 1, dy: 0))
+        #expect(model.reference?.origin == PixelPoint(x: 131, y: 135))
+        model.press(.character("-"))
+        #expect(model.reference?.frame == PixelRect(x: 131, y: 135, width: 50, height: 25))
+        #expect(result.outcomes.isEmpty)
+
+        model.press(.delete)
+        #expect(model.reference == nil)
+        #expect(model.mode == .capture)
+    }
 }

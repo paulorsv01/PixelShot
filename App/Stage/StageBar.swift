@@ -14,6 +14,9 @@ struct StageBar: View {
                     StageBarButton(title: "Screen", symbol: "display", help: "Return") { model.captureDisplay() }
                     mode("Scrolling", symbol: "arrow.up.and.down.text.horizontal", key: "S", .scroll)
                     mode("Measure", symbol: "ruler", key: "M", .measure)
+                    if model.reference != nil {
+                        mode("Reference", symbol: "square.on.square.dashed", key: "⌘V", .reference)
+                    }
                 }
                 .padding(Space.xs)
                 .glassEffect(.regular, in: .rect(cornerRadius: Radius.card + Space.xs))
@@ -50,6 +53,8 @@ struct StageBar: View {
             }
             .buttonStyle(PillButtonStyle(isProminent: true))
             .help("Capture what was measured (Return)")
+        } else if model.mode == .reference, let reference = model.reference {
+            ReferenceControls(reference: reference, model: model)
         } else if model.mode == .measure {
             Text(verbatim: model.ruler.unit.rawValue).font(.readout).frame(minWidth: 40).help("U changes the unit")
         } else {
@@ -89,5 +94,41 @@ private struct StageBarButton: View {
         .onHover { isHovered = $0 }
         .help(help)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct ReferenceControls: View {
+    let reference: StageModel.Reference
+    let model: StageModel
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Slider(value: .init(get: { reference.opacity }, set: { opacity in
+                model.changeReference { $0.opacity = opacity }
+            }), in: 0.1 ... 1) { Text("Opacity") }
+                .labelsHidden()
+                .frame(width: 110)
+                .disabled(reference.showsDifference)
+                .help("Opacity")
+            Toggle("Difference", isOn: .init(get: { reference.showsDifference }, set: { shows in
+                model.changeReference { $0.showsDifference = shows }
+            }))
+            .toggleStyle(.button)
+            .help("Show only what differs (D)")
+            Picker("Size", selection: .init(get: { reference.zoom }, set: { zoom in
+                model.changeReference { $0.zoom = zoom }
+            })) {
+                ForEach(StageModel.Reference.zooms, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .help("Size (− and +)")
+            Button("Remove", systemImage: "trash") { model.removeReference() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .help("Remove the reference (⌫)")
+        }
+        // The stage may cover several displays, and only one of them has the keyboard.
+        .environment(\.appearsActive, true)
     }
 }
