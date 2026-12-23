@@ -18,6 +18,7 @@ derived=$PWD/.build/xcode
 output=$PWD/.build/release
 tools=$derived/SourcePackages/artifacts/sparkle/Sparkle/bin
 
+never_started() { [[ $(gh run view $1 --json jobs --jq '[.jobs[].steps[]] | length') == 0 ]] }
 setting() { sed -n "s/^$1 = *//p" Config/PixelShot.xcconfig }
 version=$(setting MARKETING_VERSION)
 public_key=$(setting 'SPARKLE_PUBLIC_KEY\[config=Release\]')
@@ -46,7 +47,13 @@ if [[ $1 == --install ]]; then
     scripts/build.sh > /dev/null
 else
     print "Waiting for the build on GitHub."
-    gh run watch $run --exit-status > /dev/null || fail "It failed. Look at it with: gh run view $run --log-failed"
+    # GitHub gives up on a build that got no machine in 15 minutes, and has no setting for that. It is asked again for 2 hours.
+    until gh run watch $run --exit-status > /dev/null; do
+        never_started $run && (( SECONDS < 7200 )) || fail "It failed. Look at it with: gh run view $run --log-failed"
+        print "No machine was free. Asking for one again."
+        gh run rerun $run
+        sleep 10
+    done
     rm -rf $output && mkdir -p $output
     gh run download $run --name PixelShot-unsigned --dir $output
     # For the tools of Sparkle.
