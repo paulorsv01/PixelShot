@@ -70,7 +70,7 @@ private actor StitchWorker {
 
     private let previewRatio: CGFloat
     private var stitcher: ScrollStitcher?
-    private var checkpoints: [ScrollStitcher] = []
+    private var checkpoints: [ScrollStitcher.Checkpoint] = []
     private var lastAppend = ContinuousClock.now
     /// After an undo the screen is still further down, so nothing is added until the user goes back.
     private var waitsForReturn = false
@@ -78,37 +78,40 @@ private actor StitchWorker {
     init(previewRatio: CGFloat) { self.previewRatio = previewRatio }
 
     func add(_ frame: CGImage) -> Update? {
-        guard var stitcher else {
+        // In place, because a second copy of the stitcher would copy the whole page for each frame.
+        guard let before = stitcher?.checkpoint, let outcome = stitcher?.add(frame) else {
             stitcher = ScrollStitcher(frame)
-            return stitcher.map { update(.unchanged, $0, showsPreview: true) }
+            return update(.unchanged, showsPreview: true)
         }
-        let before = stitcher
-        let outcome = stitcher.add(frame)
         guard case .appended = outcome else {
             if outcome == .unchanged { waitsForReturn = false }
-            return update(outcome, before, showsPreview: false)
+            return update(outcome, showsPreview: false)
         }
-        guard !waitsForReturn else { return update(.lost, before, showsPreview: false) }
+        guard !waitsForReturn else {
+            stitcher?.restore(before)
+            return update(.lost, showsPreview: false)
+        }
         let now = ContinuousClock.now
         if checkpoints.isEmpty || now - lastAppend > .milliseconds(600) { checkpoints.append(before) }
         lastAppend = now
-        self.stitcher = stitcher
-        return update(outcome, stitcher, showsPreview: true)
+        return update(outcome, showsPreview: true)
     }
 
     func undo() -> Update? {
         guard let previous = checkpoints.popLast() else { return nil }
-        stitcher = previous
+        stitcher?.restore(previous)
         waitsForReturn = true
-        return update(.lost, previous, showsPreview: true)
+        return update(.lost, showsPreview: true)
     }
 
     func image() -> CGImage? { stitcher?.makeImage() }
 
-    private func update(_ outcome: ScrollStitcher.Outcome, _ stitcher: ScrollStitcher, showsPreview: Bool) -> Update {
-        Update(
-            outcome: outcome, height: stitcher.height, undoCount: checkpoints.count,
-            preview: showsPreview ? stitcher.tail(rows: Int(CGFloat(stitcher.width) * previewRatio), maxPixels: 1120) : nil
-        )
+    private func update(_ outcome: ScrollStitcher.Outcome, showsPreview: Bool) -> Update? {
+        stitcher.map { stitcher in
+            Update(
+                outcome: outcome, height: stitcher.height, undoCount: checkpoints.count,
+                preview: showsPreview ? stitcher.tail(rows: Int(CGFloat(stitcher.width) * previewRatio), maxPixels: 1120) : nil
+            )
+        }
     }
 }

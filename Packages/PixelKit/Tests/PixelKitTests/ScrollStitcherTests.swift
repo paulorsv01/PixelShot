@@ -97,4 +97,21 @@ struct ScrollStitcherTests {
         #expect(stitcher.add(frame(page, at: 20)) == .ambiguous)
         #expect(stitcher.height == 200)
     }
+
+    /// What was undone must neither stay below the page nor get in the way of what comes next.
+    @Test func goesOnFromAnEarlierMoment() throws {
+        let page = page(height: 700)
+        var stitcher = try #require(ScrollStitcher(frame(page, at: 0)))
+        #expect(stitcher.add(frame(page, at: 100)) == .appended(rows: 100))
+        let earlier = stitcher.checkpoint
+        #expect(stitcher.add(frame(page, at: 220)) == .appended(rows: 120))
+        #expect(stitcher.add(frame(page, at: 340)) == .appended(rows: 120))
+
+        stitcher.restore(earlier)
+        let shorter = try #require(stitcher.makeImage().flatMap(PixelBuffer.init))
+        #expect(shorter.bytes == Array(page.bytes[0 ..< 300 * page.width * 4]))
+
+        for position in [200, 300, 400, 500] { #expect(stitcher.add(frame(page, at: position)) == .appended(rows: 100)) }
+        #expect(try #require(stitcher.makeImage().flatMap(PixelBuffer.init)).bytes == page.bytes)
+    }
 }

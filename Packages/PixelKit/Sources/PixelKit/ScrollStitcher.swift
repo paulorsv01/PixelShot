@@ -17,7 +17,7 @@ public struct ScrollStitcher: Sendable {
         case full
     }
 
-    private struct Frame {
+    fileprivate struct Frame {
         let buffer: PixelBuffer
         let rows: [Int]
 
@@ -26,6 +26,13 @@ public struct ScrollStitcher: Sendable {
         var edges: [Int?] {
             rows.indices.map { $0 > 0 && rows[$0] != rows[$0 - 1] ? [rows[$0 - 1], rows[$0]].hashValue : nil }
         }
+    }
+
+    /// A moment to go back to. The rows of then are still the first ones later on, so it doesn't keep them again.
+    public struct Checkpoint: Sendable {
+        fileprivate let reference: Frame
+        fileprivate let position: Int
+        fileprivate let covered: Int
     }
 
     public static let maxHeight = 60_000
@@ -71,6 +78,13 @@ public struct ScrollStitcher: Sendable {
         reference = next
         if start < bottom { append(next, rows: start ..< bottom, endingAt: position + bottom) }
         return .appended(rows: shift)
+    }
+
+    public var checkpoint: Checkpoint { Checkpoint(reference: reference, position: position, covered: covered) }
+
+    public mutating func restore(_ checkpoint: Checkpoint) {
+        (reference, position, covered) = (checkpoint.reference, checkpoint.position, checkpoint.covered)
+        bytes.removeSubrange((covered * width * 4)...)
     }
 
     public func makeImage() -> CGImage? { image(from: 0) }
