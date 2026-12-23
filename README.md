@@ -23,7 +23,7 @@ while your desktop stays as it is.
 
 **Record** an area, a window or a whole display, with the sound of the Mac, a microphone and the pointer if you
 want them. Clicks can be highlighted and keys shown, only the shortcuts or everything you type. Your camera can float over
-it: drag it to another corner, or double-click to fill the recording with it. Afterwards, trim the ends, cut out what went
+it, and you see yourself before the recording starts: drag it to another corner, or double-click to fill the recording with it. Afterwards, trim the ends, cut out what went
 wrong in the middle, and let the slow parts play faster. Zoom in on every click with one button, and let the picture
 follow the pointer. Crop it, to 9:16 for a phone if you like, and put it on your wallpaper. It goes out as MP4, as
 large as it is or smaller, or as a GIF.
@@ -109,7 +109,7 @@ An app that sees the screen deserves questions. macOS keeps PixelShot in a sandb
 | Network | None. Looking for a new version is up to a process of its own, [Sparkle](https://sparkle-project.org), which asks GitHub once a day |
 | Files | The history, your Pictures folder, and what you open or choose |
 | Screen and sound of the Mac | After you allow it in System Settings, and only when you capture or record |
-| Microphone and camera | Only in recordings where you turn them on |
+| Microphone and camera | Only for recordings where you turn them on. macOS asks at that moment, and the camera shows you from when you choose what to record |
 | Other programs | Not listened to, unless you turn on the [command line](#command-line). Even then a capture waits for your Return, except of apps you choose |
 | Keys | Only [while a recording shows them](App/Recording/KeyMonitor.swift), and never in password fields |
 | Pointer | Only [while a recording shows it](App/Recording/PointerRecorder.swift), so that a zoom can follow it. It is kept with the recording |
@@ -164,7 +164,7 @@ Screenshots**. Each one can be changed in the PixelShot settings.
 |---|---|
 | Drag | Capture an area |
 | Space | Switch to windows, then click one |
-| Return | Capture the display, or start recording |
+| Return | Capture the display, or record what is chosen |
 | V | Switch between photo and video |
 | M, S, T | Measure, capture a page that scrolls, copy text |
 | R | Repeat the last area |

@@ -42,7 +42,7 @@ struct StageBar: View {
 
     private var shape: Shape {
         Shape(
-            mode: model.mode, medium: model.medium, hasAction: model.selection != nil || model.measuredBounds != nil, target: target,
+            mode: model.mode, medium: model.medium, hasAction: model.recordingTarget != nil || model.measuredBounds != nil, target: target,
             isShowingOptions: model.isShowingOptions, isSettingScale: model.isSettingScale, unit: model.ruler.unit
         )
     }
@@ -108,6 +108,7 @@ struct StageBar: View {
         guard model.highlight == nil else { return nil }
         return switch model.mode {
         case .area where model.medium == .video: "Drag over what to record"
+        case .window where model.medium == .video: "Click the window to record"
         case .scroll: "Drag over what scrolls"
         case .text: "Click some words or drag around them to copy"
         case .measure where model.measuredBounds == nil: "Click to keep a gap, ⇧ for its other side, drag around something, or press C to copy the color"
@@ -220,7 +221,7 @@ struct StageBar: View {
 
     /// Drags and clicks take a picture right away. Only what can still change waits for this.
     @ViewBuilder private var action: some View {
-        if model.selection != nil {
+        if model.recordingTarget != nil {
             Button("Record", systemImage: "record.circle") { model.confirm() }
                 .labelStyle(.titleAndIcon)
                 .buttonStyle(GlassButtonStyle(tint: .accent))

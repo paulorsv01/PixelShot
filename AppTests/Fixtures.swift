@@ -45,3 +45,18 @@ extension CGImage {
         return pixel
     }
 }
+
+/// A camera that is always there and only remembers what it was told.
+final class FakeFeed: CameraFeed {
+    let layer = CALayer()
+    var isMirrored = false
+    var onLoss: (() -> Void)?
+    var calls: [String] = []
+    var delay = Duration.zero
+    func start() async throws { try await Task.sleep(for: delay) }
+    func stop() { calls.append("stop") }
+    func record(to _: URL) async throws { calls.append("record") }
+    func pauseMovie() { calls.append("pause") }
+    func resumeMovie() { calls.append("resume") }
+    func finishMovie() async { calls.append("finish") }
+}

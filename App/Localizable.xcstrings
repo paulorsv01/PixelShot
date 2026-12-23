@@ -5345,6 +5345,26 @@
           }
         }
       }
+    },
+    "Click the window to record" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clique na janela que quer gravar"
+          }
+        }
+      }
+    },
+    "Drag to move it, double-click to fill the recording" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste para mover, clique duas vezes para preencher a gravação"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

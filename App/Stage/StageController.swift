@@ -10,10 +10,14 @@ final class StageController {
     private(set) var hasMeasured = false
 
     private let copy: (String) -> Void
+    let makeCamera: StageCamera.Make
+    private var camera: StageCamera?
+    private var isAsking = false
 
-    init(preferences: Preferences, copy: @escaping (String) -> Void) {
+    init(preferences: Preferences, copy: @escaping (String) -> Void, makeCamera: @escaping StageCamera.Make) {
         self.preferences = preferences
         self.copy = copy
+        self.makeCamera = makeCamera
     }
 
     var isOpen: Bool { model != nil }
@@ -43,6 +47,7 @@ final class StageController {
         let model = StageModel(displays: displays, mode: mode, medium: medium, request: request)
         model.onCopy = copy
         model.chosenShape = { [preferences] in preferences.areaShape }
+        model.ask = { [weak self] in await self?.ask(for: $0) ?? false }
         self.model = model
         panels = displays.map { display in
             let panel = StagePanel(frame: display.frame)
@@ -53,6 +58,10 @@ final class StageController {
             return panel
         }
         focusPanelUnderPointer(displays, model: model)
+        closeCamera()
+        camera = StageCamera(model: model, preferences: preferences, make: makeCamera) { [weak self] id in
+            zip(displays, self?.panels ?? []).first { $0.0.id == id }?.1.contentView as? StageView
+        }
         let preparation = Task { await model.prepare() }
         let outcome = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
@@ -68,11 +77,45 @@ final class StageController {
         }
         preparation.cancel()
         hasMeasured = model.layers.values.contains { !$0.isEmpty }
+        if case .record = outcome { camera?.leaveStage() } else { closeCamera() }
         close()
         return outcome
     }
 
     func cancel() { model?.onOutcome?(.cancelled) }
+
+    /// The camera that was already on when the recording was started.
+    func takeCamera() async -> CameraBubble? {
+        defer { camera = nil }
+        return await camera?.take()
+    }
+
+    func closeCamera() {
+        camera?.close()
+        camera = nil
+    }
+
+    /// macOS asks in a window of its own, which the frozen screen would cover.
+    private func ask(for access: RecordingAccess) async -> Bool {
+        guard !access.isGranted else { return true }
+        guard !isAsking else { return false }
+        isAsking = true
+        defer { isAsking = false }
+        let app = NSWorkspace.shared.frontmostApplication, keyPanel = panels.first(where: \.isKeyWindow) ?? panels.first
+        panels.forEach { $0.level = .normal }
+        let answer = await access.ask()
+        // The option stays on for the next time, when it can be used.
+        if answer == .openedSettings { cancel() }
+        guard isOpen, answer != .openedSettings else { return answer != .refused }
+        panels.forEach { $0.level = .screenSaver }
+        // Whatever gets recorded has to be in front again.
+        if let app, app != .current, NSApp.isActive {
+            NSApp.yieldActivation(to: app)
+            app.activate()
+        }
+        keyPanel?.makeKeyAndOrderFront(nil)
+        return answer == .granted
+    }
 
     private func close() {
         panels.forEach { $0.orderOut(nil) }

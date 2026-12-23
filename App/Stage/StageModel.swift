@@ -110,9 +110,13 @@ final class StageModel {
     private(set) var medium: Medium
     /// The area chosen on each display for a video. It can be adjusted until the recording starts.
     private var selections: [CGDirectDisplayID: PixelRect] = [:]
+    /// And the window.
+    private var chosenWindows: [CGDirectDisplayID: FrozenWindow] = [:]
     var isShowingOptions = false
     /// What the options say. Read each time, because they can change while the stage is open.
     @ObservationIgnored var chosenShape: () -> AreaShape = { AreaShape() }
+    /// Gets what an option needs from macOS, and says whether it can be turned on.
+    @ObservationIgnored var ask: @MainActor (RecordingAccess) async -> Bool = RecordingAccess.allows
     /// What is written on each display, for pointing at it. A drag doesn't need to wait for this.
     private(set) var texts: [CGDirectDisplayID: PictureText] = [:]
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -223,6 +227,7 @@ final class StageModel {
         guard let active else { return nil }
         if let drag { return drag.rect }
         if let selection { return selection }
+        if let chosenWindow { return chosenWindow.frame.intersection(active.bounds) }
         if let proposal { return proposal.rect.intersection(active.bounds) }
         if let placedArea { return placedArea }
         if let hoveredText { return hoveredText.padded(by: Int(4 * active.scale)).intersection(active.bounds) }
@@ -234,6 +239,18 @@ final class StageModel {
         guard medium == .video, mode == .area, let activeID else { return nil }
         return selections[activeID]
     }
+
+    /// The window waiting to be recorded.
+    var chosenWindow: FrozenWindow? {
+        guard medium == .video, mode == .window, let activeID else { return nil }
+        return chosenWindows[activeID]
+    }
+
+    /// What `confirm()` would record on the display with the pointer.
+    var recordingTarget: RecordingTarget? { selection.map(RecordingTarget.area) ?? chosenWindow.map(RecordingTarget.window) }
+
+    /// Whether something waits to be recorded on any display.
+    var canRecord: Bool { medium == .video && (mode == .area ? !selections.isEmpty : mode == .window && !chosenWindows.isEmpty) }
 
     /// The whole display was chosen for a video.
     var recordsDisplay: Bool { selection != nil && selection == active?.bounds }
@@ -371,7 +388,7 @@ final class StageModel {
         case .area, .window:
             if let rect = drag?.rect.intersection(active.bounds) {
                 if medium == .video {
-                    // Nothing crops a video later, so its area waits to be adjusted and confirmed.
+                    // A video waits to be confirmed, so that its area, its options and the camera can still change.
                     mode = .area
                     selections[active.id] = rect
                 } else {
@@ -380,7 +397,7 @@ final class StageModel {
             } else if let placedArea {
                 if medium == .video { selections[active.id] = placedArea } else { capture(placedArea, isPrivate: isPrivate) }
             } else if drag == nil, let window = hoveredWindow {
-                if medium == .video { return record(.window(window), isPrivate: isPrivate) }
+                if medium == .video { return chosenWindows[active.id] = window }
                 onOutcome?(.window(active, window, layers: heldLayers(in: window.frame), ruler: ruler, isPrivate: isPrivate))
             }
         case .scroll:
@@ -536,6 +553,8 @@ final class StageModel {
         guard let active else { return }
         if let selection {
             capture(selection, isPrivate: isPrivate)
+        } else if let chosenWindow {
+            record(.window(chosenWindow), isPrivate: isPrivate)
         } else if let measured = measuredBounds {
             onOutcome?(.area(active, measured, layers: [], ruler: ruler, isPrivate: isPrivate))
         } else if let window = proposal?.window {

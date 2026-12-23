@@ -4,19 +4,6 @@ import Testing
 @testable import PixelShot
 
 @MainActor struct CameraBubbleTests {
-    private final class FakeFeed: CameraFeed {
-        let layer = CALayer()
-        var isMirrored = false
-        var onLoss: (() -> Void)?
-        var calls: [String] = []
-        func start() async throws {}
-        func stop() { calls.append("stop") }
-        func record(to _: URL) async throws { calls.append("record") }
-        func pauseMovie() { calls.append("pause") }
-        func resumeMovie() { calls.append("resume") }
-        func finishMovie() async { calls.append("finish") }
-    }
-
     private let area = CGRect(x: 100, y: 200, width: 1000, height: 600)
     private let feed = FakeFeed()
 

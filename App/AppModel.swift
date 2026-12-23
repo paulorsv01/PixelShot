@@ -44,7 +44,12 @@ final class AppModel {
         screenAccess = ScreenAccessGuide { capturer.isAuthorized }
         library = ShotLibrary(store: store)
         exporter = ShotExporter(preferences: preferences, pasteboard: pasteboard)
-        stage = StageController(preferences: preferences, copy: exporter.copy)
+        stage = StageController(preferences: preferences, copy: exporter.copy) { [preferences, notices] id, area in
+            let camera = try CameraBubble(CameraSession(id: id), look: preferences.cameraLook, over: area)
+            camera.onChange = { preferences.cameraLook = $0 }
+            camera.onLoss = { notices.show("The camera is gone", symbol: "video.slash") }
+            return camera
+        }
         scroll = ScrollController(capturer: capturer)
         thumbnails = ThumbnailController(preferences: preferences, actions: ThumbnailActions(
             copy: { [unowned self] id in copy(id) { self.thumbnails.stack.remove(id) } },
@@ -362,21 +367,19 @@ final class AppModel {
             area = display.screenRect(chosen.frame)
             window = chosen
         }
+        // Whatever ends this before the recording has the camera also turns it off.
+        defer { stage.closeCamera() }
         var options = preferences.recording
-        if let microphone = options.microphoneID {
-            guard InputDevice.connected(.microphone).contains(where: { $0.id == microphone }) else { throw RecordingError.microphoneUnavailable }
-            if await !InputDevice.isAllowed(.microphone) {
-                guard explainMicrophone() else { return nil }
-                options.microphoneID = nil
+        if let microphone = options.microphoneID, !InputDevice.connected(.microphone).contains(where: { $0.id == microphone }) {
+            throw RecordingError.microphoneUnavailable
+        }
+        // An option can have been on since before macOS had to be asked.
+        for access in options.accesses {
+            switch await access.ask(offeringToGoOn: true) {
+            case .granted: break
+            case .goesOnWithout: options.turnOff(access)
+            case .refused, .openedSettings: return nil
             }
-        }
-        if options.cameraID != nil, await !InputDevice.isAllowed(.camera) {
-            guard explainCamera() else { return nil }
-            options.cameraID = nil
-        }
-        if options.shownKeys != nil, !KeyMonitor.isAllowed {
-            guard explainKeys() else { return nil }
-            options.shownKeys = nil
         }
         // Before the countdown, so that people have the time to look into it.
         let camera: CameraBubble? = if let id = options.cameraID { try await openCamera(id, over: area) } else { nil }
@@ -445,13 +448,13 @@ final class AppModel {
         return await capturer.wallpaper(for: display.id).map { DesktopCover($0, over: display.frame) }
     }
 
+    /// The one on the frozen screen, if it was there.
     private func openCamera(_ id: String, over area: CGRect) async throws -> CameraBubble {
-        let camera = try CameraBubble(CameraSession(id: id), look: preferences.cameraLook, over: area)
-        camera.onChange = { [preferences] in preferences.cameraLook = $0 }
-        camera.onLoss = { [notices] in notices.show("The camera is gone", symbol: "video.slash") }
-        // Nothing is on the screen yet, and a second shortcut must not start something else meanwhile.
+        // Nothing may be on the screen yet, and a second shortcut must not start something else meanwhile.
         isFreezing = true
         defer { isFreezing = false }
+        if let camera = await stage.takeCamera() { return camera }
+        let camera = try stage.makeCamera(id, area)
         do { try await camera.open() } catch {
             camera.close()
             throw error
@@ -463,50 +466,6 @@ final class AppModel {
         let folder = URL.untilNextLaunch.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
-    }
-
-    /// Returns true to go on without sound from the microphone.
-    private func explainMicrophone() -> Bool {
-        explain(
-            String(localized: "PixelShot can't use the microphone"),
-            String(localized: "Allow it in System Settings, Privacy & Security, Microphone, or record without it."),
-            goOn: String(localized: "Record Without It")
-        ) { SystemSettings.microphone.open() }
-    }
-
-    /// Returns true to go on without the camera.
-    private func explainCamera() -> Bool {
-        explain(
-            String(localized: "PixelShot can't use the camera"),
-            String(localized: "Allow it in System Settings, Privacy & Security, Camera, or record without it."),
-            goOn: String(localized: "Record Without the Camera")
-        ) { SystemSettings.camera.open() }
-    }
-
-    /// Returns true to go on without showing the keys.
-    private func explainKeys() -> Bool {
-        explain(
-            String(localized: "PixelShot can't see which keys you press"),
-            String(localized: "Allow it in System Settings, Privacy & Security, Input Monitoring. It only looks while it records, and nothing leaves this Mac."),
-            goOn: String(localized: "Record Without Them")
-        ) {
-            // Puts the app in the list, where it only has to be turned on.
-            CGRequestListenEventAccess()
-            SystemSettings.inputMonitoring.open()
-        }
-    }
-
-    private func explain(_ title: String, _ text: String, goOn: String, openSettings: () -> Void) -> Bool {
-        NSApp.activate()
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = text
-        alert.addButton(withTitle: String(localized: "Open System Settings"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.addButton(withTitle: goOn)
-        let answer = alert.runModal()
-        if answer == .alertFirstButtonReturn { openSettings() }
-        return answer == .alertThirdButtonReturn
     }
 
     // MARK: - Commands

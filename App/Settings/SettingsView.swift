@@ -197,10 +197,10 @@ private struct RecordingSettings: View {
             }
             Section {
                 Toggle("Record system audio", isOn: $preferences.recording.recordsSystemAudio)
-                DevicePicker(title: "Microphone", kind: .microphone, selection: $preferences.recording.microphoneID)
+                DevicePicker(title: "Microphone", kind: .microphone, selection: $preferences.recording.microphoneID.asking(for: .microphone))
             }
             Section {
-                DevicePicker(title: "Camera", kind: .camera, selection: $preferences.recording.cameraID)
+                DevicePicker(title: "Camera", kind: .camera, selection: $preferences.recording.cameraID.asking(for: .camera))
                 Picker("Shape", selection: $preferences.cameraLook.shape) {
                     ForEach(CameraLook.Shape.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -215,7 +215,7 @@ private struct RecordingSettings: View {
             Section {
                 Toggle("Show pointer", isOn: $preferences.recording.showsPointer)
                 Toggle("Highlight clicks", isOn: $preferences.recording.highlightsClicks)
-                Picker(selection: $preferences.recording.shownKeys) {
+                Picker(selection: $preferences.recording.shownKeys.asking(for: .keys)) {
                     Text("Never").tag(ShownKeys?.none)
                     ForEach(ShownKeys.allCases, id: \.self) { Text($0.title).tag(ShownKeys?.some($0)) }
                 } label: {

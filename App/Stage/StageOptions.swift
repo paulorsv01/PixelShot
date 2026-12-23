@@ -33,7 +33,7 @@ struct StageOptions: View {
                 toggle("Pointer", "cursorarrow", $preferences.recording.showsPointer)
                 toggle("Highlight clicks", "cursorarrow.click", $preferences.recording.highlightsClicks)
                 row("Keys", "keyboard") {
-                    Segments(values: [nil, .shortcuts, .all], selection: $preferences.recording.shownKeys) { Text($0?.shortTitle ?? "Off") }
+                    Segments(values: [nil, .shortcuts, .all], selection: $preferences.recording.shownKeys.asking(for: .keys, with: model.ask)) { Text($0?.shortTitle ?? "Off") }
                 }
             } else {
                 // Without a timer, the pointer is busy choosing on the frozen picture.
@@ -113,7 +113,7 @@ struct StageOptions: View {
 
     /// The name is only there when there is something to choose.
     private func device(_ title: LocalizedStringKey, _ symbol: String, _ kind: InputDevice.Kind) -> some View {
-        let devices = devices[kind] ?? [], selection = selection(kind)
+        let devices = devices[kind] ?? [], selection = selection(kind).asking(for: kind == .microphone ? .microphone : .camera, with: model.ask)
         return row(title, symbol) {
             if devices.count > 1, let chosen = devices.first(where: { $0.id == selection.wrappedValue }) {
                 Button { listed = kind } label: {

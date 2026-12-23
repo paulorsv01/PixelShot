@@ -365,9 +365,16 @@ struct StageModelTests {
         #expect(await stage().highlight == nil)
     }
 
-    @Test func clickingAWindowRecordsIt() async {
+    /// Nobody could look at the camera or change an option when a click on a window started the recording.
+    @Test func aWindowWaitsToBeRecordedToo() async {
         let model = await video(.window)
-        drag(model, from: (150, 100), to: (150, 100), modifiers: .control)
+        drag(model, from: (230, 100), to: (230, 100))
+        #expect(result.outcomes.isEmpty && model.recordingTarget == .window(Screens.back))
+        drag(model, from: (150, 100), to: (150, 100))
+        // It stays chosen on the way to the button.
+        model.pointerMoved(to: CGPoint(x: 230, y: 100), on: 1)
+        #expect(model.highlight == Screens.front.frame)
+        model.press(.confirm, modifiers: .control)
         #expect(recording?.target == .window(Screens.front))
         #expect(recording?.isPrivate == true)
     }

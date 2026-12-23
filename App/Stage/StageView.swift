@@ -13,8 +13,9 @@ final class StageView: NSView {
     private let overlay: StageOverlayView
     private let bar: StageBarHost
     private(set) var cursor = NSCursor.crosshair
-    private var isOverBar = false {
-        didSet { if isOverBar != oldValue { updateCursor() } }
+    /// What is over the frozen screen where the pointer is.
+    private weak var hovered: NSView? {
+        didSet { if hovered !== oldValue { updateCursor() } }
     }
 
     init(display: FrozenDisplay, model: StageModel, preferences: Preferences) {
@@ -97,6 +98,8 @@ final class StageView: NSView {
         updateReference()
     }
 
+    func show(_ camera: CameraBubble) { camera.show(on: self, below: bar) }
+
     private func updateReference() {
         guard let shown = model.reference, shown.displayID == display.id else {
             reference.contents = nil
@@ -137,7 +140,7 @@ final class StageView: NSView {
     }
 
     private var currentCursor: NSCursor {
-        guard !isOverBar else { return .arrow }
+        if let hovered { return hovered is CameraBubbleView ? .openHand : .arrow }
         guard model.mode != .reference else { return .openHand }
         guard model.activeID == display.id, let grip = model.grip else { return .crosshair }
         let position: NSCursor.FrameResizePosition? = switch grip {
@@ -166,7 +169,8 @@ final class StageView: NSView {
 
     override func mouseExited(with _: NSEvent) { model.pointerExited(display.id) }
     override func mouseMoved(with event: NSEvent) {
-        isOverBar = superview.map { hitTest($0.convert(event.locationInWindow, from: nil)) !== self } ?? false
+        let hit = superview.flatMap { hitTest($0.convert(event.locationInWindow, from: nil)) }
+        hovered = hit === self ? nil : hit
         model.pointerMoved(to: location(event), on: display.id)
     }
 

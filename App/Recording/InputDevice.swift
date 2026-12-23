@@ -26,7 +26,4 @@ struct InputDevice: Identifiable, Hashable {
         let preferred = AVCaptureDevice.default(for: kind.mediaType)
         return devices.first { $0.id == preferred?.uniqueID } ?? devices.first
     }
-
-    /// Asks the user the first time.
-    static func isAllowed(_ kind: Kind) async -> Bool { await AVCaptureDevice.requestAccess(for: kind.mediaType) }
 }

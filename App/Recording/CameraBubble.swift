@@ -4,7 +4,8 @@ import PixelKit
 import SwiftUI
 
 /// Who talks, over what is being recorded. An area is recorded with it on the screen. A window gets it once it is done,
-/// from a movie of its own, because nothing that floats over a window is part of it.
+/// from a movie of its own, because nothing that floats over a window is part of it. Before the recording it is a part of the
+/// frozen screen, which covers every panel.
 @Observable
 final class CameraBubble {
     /// Off for a moment, without ending anything.
@@ -18,9 +19,13 @@ final class CameraBubble {
     @ObservationIgnored var onChange: ((CameraLook) -> Void)?
     @ObservationIgnored var onLoss: (() -> Void)?
     @ObservationIgnored private let feed: any CameraFeed
-    @ObservationIgnored private let area: CGRect
+    /// What gets recorded, in AppKit's global coordinates.
+    @ObservationIgnored var area: CGRect
     @ObservationIgnored private let panel: FloatingPanel
     @ObservationIgnored private let view: CameraBubbleView
+    /// The frozen screen, while it is there.
+    @ObservationIgnored private weak var stage: NSView?
+    @ObservationIgnored private var isOnStage = false
     @ObservationIgnored private var clock: (() -> TimeInterval)?
     @ObservationIgnored private var movie: (url: URL, startedAt: ContinuousClock.Instant)?
     @ObservationIgnored private var lead: TimeInterval = 0
@@ -28,7 +33,6 @@ final class CameraBubble {
 
     private static let moveDuration: TimeInterval = 0.3
 
-    /// `area` is what gets recorded, in AppKit's global coordinates.
     init(_ feed: any CameraFeed, look: CameraLook, over area: CGRect) {
         self.feed = feed
         self.look = look
@@ -39,6 +43,7 @@ final class CameraBubble {
         panel.contentView = view
         panel.setFrame(screenFrame, display: false)
         view.roundness = roundness
+        view.isWithMenu = true
         view.onDrag = { [weak self] in self?.drag(to: $0) }
         view.onDrop = { [weak self] in self.map { $0.onChange?($0.look) } }
         view.onDoubleClick = { [weak self] in self?.toggleFill() }
@@ -52,12 +57,48 @@ final class CameraBubble {
 
     var windowID: CGWindowID { CGWindowID(panel.windowNumber) }
 
-    /// Shows up with a picture and never as a black hole.
+    /// Turns the camera on and returns once it has a picture, because nobody wants to see a black hole.
+    func start() async throws { try await feed.start() }
+
     func open() async throws {
-        try await feed.start()
+        try await start()
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         animate { panel.animator().alphaValue = 1 }
+    }
+
+    // MARK: - On the frozen screen
+
+    /// Puts it where the recording will have it, under the controls that are there.
+    func show(on stage: NSView, below controls: NSView) {
+        isOnStage = true
+        if stage !== self.stage {
+            self.stage = stage
+            view.isWithMenu = false
+            view.alphaValue = 0
+            stage.addSubview(view, positioned: .below, relativeTo: controls)
+        }
+        view.frame = target
+        guard view.isHidden || view.alphaValue == 0, isShown else { return }
+        view.isHidden = false
+        animate { view.animator().alphaValue = 1 }
+    }
+
+    /// While another area is being chosen.
+    func hideOnStage() { if isOnStage { view.isHidden = true } }
+
+    /// Goes on over the live screen, in the same place.
+    func leaveStage() {
+        guard isOnStage || !panel.isVisible else { return }
+        isOnStage = false
+        stage = nil
+        view.isWithMenu = true
+        view.isHidden = false
+        view.alphaValue = 1
+        panel.contentView = view
+        panel.setFrame(screenFrame, display: true)
+        panel.alphaValue = isShown ? 1 : 0
+        panel.orderFrontRegardless()
     }
 
     /// Makes a movie of the camera, for a recording that can't see the bubble.
@@ -85,6 +126,7 @@ final class CameraBubble {
     }
 
     func close() {
+        if isOnStage { view.removeFromSuperview() }
         panel.orderOut(nil)
         guard let movie else { return feed.stop() }
         Task { [feed] in
@@ -103,7 +145,8 @@ final class CameraBubble {
         self.isShown = isShown
         panel.ignoresMouseEvents = !isShown
         note(over: Self.moveDuration)
-        animate { panel.animator().alphaValue = isShown ? 1 : 0 }
+        let opacity: CGFloat = isShown ? 1 : 0
+        animate { if isOnStage { view.animator().alphaValue = opacity } else { panel.animator().alphaValue = opacity } }
     }
 
     func toggleFill() {
@@ -116,7 +159,7 @@ final class CameraBubble {
         guard !fillsArea else { return }
         let height = look.frame(in: area.size).height
         look.move(to: CGPoint(x: origin.x - area.minX, y: area.maxY - origin.y - height), in: area.size)
-        panel.setFrameOrigin(screenFrame.origin)
+        if isOnStage { view.frame = target } else { panel.setFrameOrigin(screenFrame.origin) }
         note(over: 0)
     }
 
@@ -129,7 +172,7 @@ final class CameraBubble {
 
     private func place() {
         note(over: Self.moveDuration)
-        animate { panel.animator().setFrame(screenFrame, display: true) }
+        animate { if isOnStage { view.animator().frame = target } else { panel.animator().setFrame(screenFrame, display: true) } }
         view.setRoundness(roundness, over: Self.moveDuration)
     }
 
@@ -154,6 +197,12 @@ final class CameraBubble {
 
     var screenFrame: CGRect {
         CGRect(x: area.minX + frame.minX, y: area.maxY - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    /// The same in the view of the frozen screen.
+    private var target: CGRect {
+        guard let stage, let window = stage.window else { return .zero }
+        return stage.convert(window.convertFromScreen(screenFrame), from: nil)
     }
 
     private var placement: CameraTrack.Placement {
@@ -207,11 +256,18 @@ extension CameraLook.Shape {
     }
 }
 
-private final class CameraBubbleView: NSView {
+final class CameraBubbleView: NSView {
     var onDrag: ((CGPoint) -> Void)?
     var onDrop: (() -> Void)?
     var onDoubleClick: (() -> Void)?
     var makeMenu: (() -> NSMenu?)?
+    /// The frozen screen would cover it.
+    var isWithMenu = false {
+        didSet {
+            toolTip = isWithMenu ? String(localized: "Drag to move it, double-click to fill the recording, right-click for more")
+                : String(localized: "Drag to move it, double-click to fill the recording")
+        }
+    }
     var roundness: CGFloat = 0.5 { didSet { needsLayout = true } }
     private let picture: CALayer
     /// Where the bubble was picked up.
@@ -223,7 +279,6 @@ private final class CameraBubbleView: NSView {
         wantsLayer = true
         layer?.masksToBounds = true
         layer?.addSublayer(picture)
-        toolTip = String(localized: "Drag to move it, double-click to fill the recording, right-click for more")
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         setAccessibilityLabel(String(localized: "Camera"))
@@ -257,11 +312,12 @@ private final class CameraBubbleView: NSView {
 
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
     override func menu(for _: NSEvent) -> NSMenu? { makeMenu?() }
+    override func rightMouseDown(with event: NSEvent) { if isWithMenu { super.rightMouseDown(with: event) } }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { return onDoubleClick?() ?? () }
-        grip = event.locationInWindow
+        grip = convert(event.locationInWindow, from: nil)
     }
 
     override func mouseDragged(with _: NSEvent) {
