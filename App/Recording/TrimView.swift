@@ -31,7 +31,7 @@ struct TrimView: View {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { session.finish() }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(MainActionStyle())
                         .help("Keep the trim and close")
                         .disabled(session.progress != nil)
                 }
@@ -94,7 +94,7 @@ private struct ExportControls: View {
         if let progress = session.progress {
             HStack(spacing: Space.m) {
                 Text(session.format == .gif ? "Making the GIF" : "Making the movie").font(.itemDetail).foregroundStyle(.secondary)
-                ProgressView(value: progress).frame(width: 180)
+                ProgressView(value: progress).tint(Color.accent).frame(width: 180)
                 Button("Cancel") { session.cancelExport() }.buttonStyle(.glass).controlSize(.large)
             }
         } else {
@@ -228,7 +228,7 @@ private struct Timeline: View {
         Rectangle().fill(.black.opacity(0.6)).frame(width: max(0, to - from)).offset(x: from).allowsHitTesting(false)
     }
 
-    /// Neutral until something is cut, so that yellow means there is a trim.
+    /// Neutral until something is cut, so that the accent means there is a trim.
     private var tint: AnyShapeStyle { session.isWhole ? AnyShapeStyle(.gray) : AnyShapeStyle(.tint) }
 
     private var frame: some View {

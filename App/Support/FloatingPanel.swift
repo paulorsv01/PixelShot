@@ -20,11 +20,11 @@ final class FloatingPanel: NSPanel {
 
     /// A thin line around an area, outside of it.
     static func outline(_ area: CGRect) -> FloatingPanel {
-        // The dark hairline keeps the yellow one visible on a white page.
+        // The dark hairline keeps the bright one visible on a white page.
         let panel = FloatingPanel(
             frame: area.insetBy(dx: -2, dy: -2),
             content: Rectangle().strokeBorder(Color.ink.opacity(0.35))
-                .overlay { Rectangle().strokeBorder(Color.accentColor).padding(1) }
+                .overlay { Rectangle().strokeBorder(Color.accent).padding(1) }
         )
         panel.ignoresMouseEvents = true
         return panel

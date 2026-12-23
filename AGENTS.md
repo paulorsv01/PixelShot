@@ -65,15 +65,17 @@ maintainer included. The command line only talks to the app it is embedded in.
 
 Start from the system component. Our own touch is limited to what makes PixelShot recognizable:
 
-- Yellow is scarce: a line one point thick, or a fill with `Color.ink` on top for the main action and small chips.
-  Large surfaces stay neutral, and it is unreadable as text.
+- The accent, yellow unless people choose another one, is scarce: a line one point thick, or a fill with `Color.ink` on top
+  for the main action and small chips. Large surfaces stay neutral, and it is unreadable as text.
+- It comes from `Color.accent` and `Accent.current`, since `accentColor` is the one of macOS. Tint controls and never a
+  whole window, which would color the words of its buttons. `MainActionStyle` and `AccentToggleStyle` do that.
 - Lines sit on whole pixels and never cover more than they have to. Over light content, measurements use a deeper
   shade; `ShotRenderer` picks it.
 - Sizes and distances use `Font.readout`. They are what people came for.
 - Spacing comes from `Space`, corners from `Radius`. An outer corner is the inner one plus the padding.
 - What floats over other apps, such as the stage bar and the recording control, often lacks the keyboard, and system
   buttons look disabled there. Build it from `Glass.swift` and `PillButtonStyle`, and set `appearsActive`.
-- In a floating bar each group is one capsule of glass, and the next thing to do has its own, tinted yellow. Glass
+- In a floating bar each group is one capsule of glass, and the next thing to do has its own, tinted with the accent. Glass
   never goes inside glass.
 - Every control in those bars is `pointerOnly()`. Swapping focusable controls on the screen hangs the app.
 

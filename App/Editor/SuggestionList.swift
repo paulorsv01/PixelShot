@@ -18,9 +18,8 @@ struct SuggestionList: View {
                 Button { model.cover(chosen) } label: {
                     Text("Cover \(chosen.count)").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(MainActionStyle())
                 .controlSize(.large)
-                .foregroundStyle(Color.ink)
                 .help("Cover what is checked (Return)")
             }
             // Under the button, which stays in place while more is found.

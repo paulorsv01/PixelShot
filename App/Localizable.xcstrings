@@ -208,6 +208,16 @@
         }
       }
     },
+    "Accent color" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cor de ênfase"
+          }
+        }
+      }
+    },
     "Add App…" : {
       "localizations" : {
         "pt-BR" : {
@@ -1491,6 +1501,16 @@
         }
       }
     },
+    "Graphite" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grafite"
+          }
+        }
+      }
+    },
     "Green" : {
       "localizations" : {
         "pt-BR" : {
@@ -1941,6 +1961,16 @@
         }
       }
     },
+    "Never" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca"
+          }
+        }
+      }
+    },
     "Next to macOS" : {
       "localizations" : {
         "pt-BR" : {
@@ -2267,6 +2297,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fixar"
+          }
+        }
+      }
+    },
+    "Pink" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rosa"
           }
         }
       }
@@ -3390,6 +3430,16 @@
         }
       }
     },
+    "Teal" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turquesa"
+          }
+        }
+      }
+    },
     "Text" : {
       "localizations" : {
         "pt-BR" : {
@@ -3942,16 +3992,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sua vez"
-          }
-        }
-      }
-    },
-    "Never" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nunca"
           }
         }
       }

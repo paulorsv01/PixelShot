@@ -31,7 +31,8 @@ ends. What stays goes out as MP4 or as a GIF.
 
 **Measure** gaps and objects to the pixel. Point at a gap to see its size and click to keep it, or drag roughly
 around an object and the measurement snaps to its edges. The colour under the pointer is there too, and whatever you
-measure says whether its text has enough contrast.
+measure says whether its text has enough contrast. The lines are yellow until you choose another of the eight accents in the
+settings.
 
 **Annotate** with arrows, shapes, text, counters, highlights and spotlights, in clean lines or as if drawn by hand.
 Shapes and arrows carry notes, and an arrow follows what it points at. Coding agents can annotate too: ask one what is

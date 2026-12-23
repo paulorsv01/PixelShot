@@ -17,6 +17,12 @@ final class Preferences {
 
     @ObservationIgnored private let defaults: UserDefaults
 
+    var accent: Accent {
+        didSet {
+            defaults.set(accent.rawValue, forKey: Key.accent)
+            Accent.current = accent
+        }
+    }
     var thumbnailTime: ThumbnailTime { didSet { defaults.set(thumbnailTime.rawValue, forKey: Key.thumbnailTime) } }
     var thumbnailCorner: Corner { didSet { defaults.set(thumbnailCorner.rawValue, forKey: Key.thumbnailCorner) } }
     /// Seconds between choosing what to capture and capturing it. Zero uses the frozen picture.
@@ -64,6 +70,7 @@ final class Preferences {
             Key.historyGigabytes: 5,
             Key.recordingGigabytes: 20,
         ])
+        accent = defaults.string(forKey: Key.accent).flatMap(Accent.init) ?? .yellow
         thumbnailTime = ThumbnailTime(rawValue: defaults.integer(forKey: Key.thumbnailTime)) ?? .medium
         thumbnailCorner = defaults.string(forKey: Key.thumbnailCorner).flatMap(Corner.init) ?? .left
         delay = defaults.integer(forKey: Key.delay)
@@ -91,6 +98,7 @@ final class Preferences {
         }
         let step = defaults.integer(forKey: Key.introductionStep)
         introductionStep = step < 0 ? nil : step
+        Accent.current = accent
     }
 
     var retention: RetentionPolicy {
@@ -107,6 +115,7 @@ final class Preferences {
     }
 
     private enum Key {
+        static let accent = "accent"
         static let thumbnailTime = "thumbnailTime"
         static let thumbnailCorner = "thumbnailCorner"
         static let delay = "delay"

@@ -1,3 +1,4 @@
+import PixelKit
 import SwiftUI
 
 /// The few visual decisions that don't come from the system. Everything else uses native components.
@@ -15,10 +16,57 @@ enum Radius {
     static let panel: CGFloat = card + Space.l
 }
 
+extension Accent {
+    /// The one chosen in the settings. What draws reads it here, so that a change reaches everything that is open.
+    static var current: Accent {
+        get { ChosenAccent.shared.accent }
+        set { ChosenAccent.shared.accent = newValue }
+    }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .yellow: "Yellow"
+        case .orange: "Orange"
+        case .pink: "Pink"
+        case .purple: "Purple"
+        case .blue: "Blue"
+        case .teal: "Teal"
+        case .green: "Green"
+        case .graphite: "Graphite"
+        }
+    }
+}
+
+@Observable
+private final class ChosenAccent {
+    static let shared = ChosenAccent()
+    var accent = Accent.yellow
+}
+
+/// The system would give what is on the accent of macOS. A tint on the whole window would also color the words of its buttons.
+struct AccentToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View { Toggle(configuration).tint(Color.accent) }
+}
+
+/// The button that does what a window is for. Its words are always dark, because the system puts white ones on some accents.
+struct MainActionStyle: PrimitiveButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label.foregroundStyle(isEnabled ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.secondary))
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Color.accent)
+    }
+}
+
 extension Color {
-    /// Goes on top of the yellow accent, which is only ever used as a fill and never as text.
+    /// The accent of the app. `accentColor` is the one of macOS, which differs when people chose one there.
+    static var accent: Color { Color(cgColor: Accent.current.cgColor) }
+    /// Goes on top of the accent, which is only ever used as a fill and never as text.
     static let ink = Color(red: 0.11, green: 0.10, blue: 0.07)
-    /// What is chosen in a control that isn't the main action, so that the yellow stays with the one that is.
+    /// What is chosen in a control that isn't the main action, so that the accent stays with the one that is.
     static let quietSelection = Color(nsColor: NSColor(name: nil) { appearance in
         NSColor(white: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.42 : 1, alpha: 1)
     })
@@ -51,7 +99,7 @@ struct PillButtonStyle: ButtonStyle {
             .frame(minHeight: 28)
             .background(
                 isProminent
-                    ? AnyShapeStyle(Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1))
+                    ? AnyShapeStyle(Color.accent.opacity(configuration.isPressed ? 0.8 : 1))
                     : AnyShapeStyle(.primary.opacity(highlight)),
                 in: .capsule
             )

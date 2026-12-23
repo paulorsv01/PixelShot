@@ -34,7 +34,7 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
 
     func open(_ content: Content) {
         guard !focus(content.id) else { return }
-        let host = NSHostingController(rootView: content.view)
+        let host = NSHostingController(rootView: content.view.toggleStyle(AccentToggleStyle()))
         host.sceneBridgingOptions = [.toolbars, .title]
         let window = NSWindow(contentViewController: host)
         window.styleMask.insert(.fullSizeContentView)

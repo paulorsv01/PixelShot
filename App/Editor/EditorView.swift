@@ -38,14 +38,16 @@ struct EditorView: View {
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .confirmationAction) {
             Button("Done") { session.finish() }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(MainActionStyle())
                 .help("Keep the changes and close")
         }
     }
 
     private func toggle(_ tool: EditorModel.Tool) -> some View {
         Toggle(isOn: .init(get: { model.tool == tool }, set: { _ in model.tool = tool })) {
-            Label { Text(tool.title) } icon: { Image(systemName: tool.symbol) }
+            Label { Text(tool.title) } icon: {
+                Image(systemName: tool.symbol).foregroundStyle(model.tool == tool ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
+            }
         }
         .help(Text("\(Text(tool.title)) (\(String(tool.key).uppercased()))"))
     }
@@ -268,6 +270,7 @@ private struct SliderRow: View {
                 if !isEditing { commit() }
             }
             .labelsHidden()
+            .tint(Color.accent)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)

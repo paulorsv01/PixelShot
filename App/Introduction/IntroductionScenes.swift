@@ -44,7 +44,7 @@ struct TourScene: View {
             MiniPhone().place(in: phone).opacity(phase == .capture || phase == .record ? 0.35 : 0.9)
 
             // The selection, which also stays around what is being recorded.
-            Rectangle().strokeBorder(Color.accentColor)
+            Rectangle().strokeBorder(Color.accent)
                 .place(in: selection)
                 .opacity(phase == .capture || phase == .record ? 1 : 0)
             Readout("\(Int(window.width)) × \(Int(window.height))")
@@ -52,7 +52,7 @@ struct TourScene: View {
                 .opacity(phase == .capture ? 1 : 0)
 
             Gap()
-                .stroke(Color.accentColor, lineWidth: 1)
+                .stroke(Color.accent, lineWidth: 1)
                 .frame(width: phase == .measure ? phone.minX - window.maxX : 0, height: 11)
                 .position(x: (window.maxX + phone.minX) / 2, y: 150)
                 .opacity(phase == .measure ? 1 : 0)
@@ -156,7 +156,7 @@ struct PermissionScene: View {
 
             Image(systemName: "plus").font(.body.weight(.medium))
                 .frame(width: 22, height: 22)
-                .overlay { if route == .choose { Rectangle().strokeBorder(Color.accentColor).opacity(phase == .reach ? 1 : 0) } }
+                .overlay { if route == .choose { Rectangle().strokeBorder(Color.accent).opacity(phase == .reach ? 1 : 0) } }
                 .position(Self.plus)
             Image(systemName: "minus").font(.body.weight(.medium)).foregroundStyle(.tertiary)
                 .position(x: Self.plus.x + 24, y: Self.plus.y)
@@ -286,7 +286,7 @@ struct MenuScene: View {
                 Spacer()
                 Image("MenuBarIcon")
                     .padding(6)
-                    .overlay { Rectangle().strokeBorder(Color.accentColor) }
+                    .overlay { Rectangle().strokeBorder(Color.accent) }
                 Image(systemName: "wifi")
                 Image(systemName: "switch.2")
                 Text(verbatim: "9:41")
@@ -333,7 +333,7 @@ private struct Readout: View {
             .foregroundStyle(Color.ink)
             .padding(.horizontal, Space.s)
             .frame(height: 26)
-            .background(Color.accentColor, in: .rect(cornerRadius: 6))
+            .background(Color.accent, in: .rect(cornerRadius: 6))
             .fixedSize()
     }
 }
@@ -365,7 +365,7 @@ private nonisolated struct Gap: Shape {
 
 private struct MiniSwitch: View {
     let isOn: Bool
-    var color = Color.accentColor
+    var color = Color.accent
 
     var body: some View {
         Capsule()
@@ -382,7 +382,7 @@ private struct RecordingPill: View {
             Text(verbatim: "0:07").font(.readout)
             RoundedRectangle(cornerRadius: 3).fill(Color.ink).frame(width: 10, height: 10)
                 .frame(width: 26, height: 26)
-                .background(Color.accentColor, in: .circle)
+                .background(Color.accent, in: .circle)
         }
         .padding(.leading, Space.m)
         .padding(.trailing, 5)

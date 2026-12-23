@@ -192,7 +192,7 @@ public struct ShotRenderer: Sendable {
         case let .counter(center, number):
             drawCounter(number, center: center, style: layer.style, in: context)
         case .distance, .bounds, .guide:
-            drawMeasurement(layer.content, canvas: canvas, over: background, in: context)
+            drawMeasurement(layer.content, accent: layer.accent ?? .yellow, canvas: canvas, over: background, in: context)
         }
     }
 
@@ -243,14 +243,14 @@ public struct ShotRenderer: Sendable {
 
     /// The lines of a measurement without its number, for one that is still changing.
     public func drawMeasurement(
-        _ content: Layer.Content, canvas: CGRect, over background: PixelBuffer?, in context: CGContext
+        _ content: Layer.Content, accent: Accent, canvas: CGRect, over background: PixelBuffer?, in context: CGContext
     ) {
         let lines = lines(of: content, canvas: canvas)
         if case let .bounds(rect) = content {
-            context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: 0.1) ?? LayerColor.yellow.cgColor)
+            context.setFillColor(accent.cgColor.copy(alpha: 0.1) ?? accent.cgColor)
             context.fill(rect.cgRect)
         }
-        context.setFillColor(Self.lineColor(along: lines, over: background))
+        context.setFillColor(Self.lineColor(accent, along: lines, over: background))
         context.fill(lines)
     }
 
@@ -286,9 +286,9 @@ public struct ShotRenderer: Sendable {
         }
     }
 
-    /// A thin yellow line is lost on a light background, so a deeper shade takes over there.
-    private static func lineColor(along lines: [CGRect], over background: PixelBuffer?) -> CGColor {
-        guard let background else { return LayerColor.yellow.cgColor }
+    /// A thin bright line is lost on a light background, so a deeper shade takes over there.
+    private static func lineColor(_ accent: Accent, along lines: [CGRect], over background: PixelBuffer?) -> CGColor {
+        guard let background else { return accent.cgColor }
         let samples = lines.flatMap { line in
             (0 ..< 16).compactMap { step -> Double? in
                 let progress = (CGFloat(step) + 0.5) / 16
@@ -298,7 +298,7 @@ public struct ShotRenderer: Sendable {
             }
         }
         let isLight = samples.reduce(0, +) > 0.67 * Double(samples.count)
-        return isLight ? CGColor(srgbRed: 0.8, green: 0.44, blue: 0, alpha: 1) : LayerColor.yellow.cgColor
+        return isLight ? accent.deepColor : accent.cgColor
     }
 
     /// How far the ends of a distance stand out, in line widths.

@@ -88,13 +88,18 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
     /// What the ends of an arrow or a line are attached to.
     public var start: Anchor?
     public var end: Anchor?
+    /// The colour of a measurement, which keeps the one it was made with. Nil is yellow, the only one before 0.3.3.
+    public var accent: Accent?
 
-    public init(id: UUID = UUID(), content: Content, style: Style = Style(), label: String? = nil, width: CGFloat? = nil) {
+    public init(
+        id: UUID = UUID(), content: Content, style: Style = Style(), label: String? = nil, width: CGFloat? = nil, accent: Accent? = nil
+    ) {
         self.id = id
         self.content = content
         self.style = style
         self.label = label
         self.width = width
+        self.accent = accent
     }
 
     public var isRedaction: Bool {

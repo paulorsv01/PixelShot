@@ -47,7 +47,7 @@ final class ComparisonCanvasView: NSView {
 
     private func refresh() {
         withObservationTracking {
-            _ = (comparison.position, comparison.marksChanges, comparison.changes, comparison.before.record.id, comparison.after.record.id)
+            _ = (comparison.position, comparison.marksChanges, comparison.changes, comparison.before.record.id, comparison.after.record.id, Accent.current)
             let isSlider = comparison.layout == .slider
             let size = CGSize(width: isSlider ? page.width : page.width * 2 + Self.gap, height: page.height)
             if frame.size != size {
@@ -94,14 +94,14 @@ final class ComparisonCanvasView: NSView {
         context.restoreGState()
         guard comparison.marksChanges, let changes = comparison.changes else { return }
         context.scaleBy(x: 1 / scale, y: 1 / scale)
-        ComparisonPicture.outline(changes, scale: scale * unit, in: context)
+        ComparisonPicture.outline(changes, accent: .current, scale: scale * unit, in: context)
     }
 
     private func drawLine(_ context: CGContext) {
-        // Dark on both sides, because the yellow line disappears on a white page.
+        // Dark on both sides, because the bright line disappears on a white page.
         context.setFillColor(NSColor.black.withAlphaComponent(0.55).cgColor)
         context.fill(CGRect(x: lineX - 1.5 * unit, y: 0, width: 3 * unit, height: page.height))
-        context.setFillColor(LayerColor.yellow.cgColor)
+        context.setFillColor(Accent.current.cgColor)
         context.fill(CGRect(x: lineX - 0.5 * unit, y: 0, width: unit, height: page.height))
 
         let center = CGPoint(x: lineX, y: visibleMiddle)
@@ -109,7 +109,7 @@ final class ComparisonCanvasView: NSView {
         let circle = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
         context.saveGState()
         context.setShadow(offset: CGSize(width: 0, height: -1), blur: 6, color: NSColor.black.withAlphaComponent(0.5).cgColor)
-        context.setFillColor(LayerColor.yellow.cgColor)
+        context.setFillColor(Accent.current.cgColor)
         context.fillEllipse(in: circle)
         context.restoreGState()
         context.setStrokeColor(NSColor(Color.ink).cgColor)

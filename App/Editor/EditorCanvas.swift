@@ -51,7 +51,7 @@ final class EditorCanvasView: NSView {
     private func refresh() {
         withObservationTracking {
             _ = (model.document, model.selection, model.selectionArea, model.attachingID, model.editingID, model.tool, session.wallpaper)
-            _ = (model.suggestions, model.privacy?.hoveredID)
+            _ = (model.suggestions, model.privacy?.hoveredID, Accent.current)
             update()
         } onChange: { [weak self] in
             Task { @MainActor in self?.refresh() }
@@ -166,7 +166,7 @@ final class EditorCanvasView: NSView {
             context.addPath(CGPath(roundedRect: frame, cornerWidth: 3 * unit, cornerHeight: 3 * unit, transform: nil))
             context.strokePath()
         }
-        context.setStrokeColor(LayerColor.yellow.cgColor)
+        context.setStrokeColor(Accent.current.cgColor)
         context.setLineWidth(1.5 * unit)
         let layers = model.selectedLayers
         let handles = layers.count == 1 ? layers[0].handles(renderer: model.renderer) : []
@@ -175,20 +175,20 @@ final class EditorCanvasView: NSView {
         for handle in handles {
             let circle = CGRect(x: handle.x - 5 * unit, y: handle.y - 5 * unit, width: 10 * unit, height: 10 * unit)
                 .offsetBy(dx: handles.count == 1 ? 4 * unit : 0, dy: 0)
-            context.setFillColor(LayerColor.yellow.cgColor)
+            context.setFillColor(Accent.current.cgColor)
             context.fillEllipse(in: circle)
             context.setStrokeColor(LayerColor.black.cgColor)
             context.strokeEllipse(in: circle)
         }
         if let target = model.document.layers.first(where: { $0.id == model.attachingID }) {
-            context.setStrokeColor(LayerColor.yellow.cgColor)
+            context.setStrokeColor(Accent.current.cgColor)
             context.setLineWidth(2.5 * unit)
             outline(target, distance: 5)
         }
         if let area = model.selectionArea {
-            context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: 0.12) ?? LayerColor.yellow.cgColor)
+            context.setFillColor(Accent.current.cgColor.copy(alpha: 0.12) ?? Accent.current.cgColor)
             context.fill(area)
-            context.setStrokeColor(LayerColor.yellow.cgColor)
+            context.setStrokeColor(Accent.current.cgColor)
             context.setLineWidth(unit)
             context.stroke(area)
         }
@@ -205,15 +205,15 @@ final class EditorCanvasView: NSView {
                 context.saveGState()
                 context.setAlpha(suggestion.isChosen || isHovered ? 1 : 0.55)
                 context.addPath(path)
-                context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: isHovered ? 0.35 : 0.14) ?? LayerColor.yellow.cgColor)
+                context.setFillColor(Accent.current.cgColor.copy(alpha: isHovered ? 0.35 : 0.14) ?? Accent.current.cgColor)
                 context.fillPath()
-                // The dark line keeps the yellow one visible on a white page.
+                // The dark line keeps the bright one visible on a white page.
                 context.addPath(path)
                 context.setStrokeColor(LayerColor.black.cgColor)
                 context.setLineWidth(1.5 * unit)
                 context.strokePath()
                 context.addPath(path)
-                context.setStrokeColor(LayerColor.yellow.cgColor)
+                context.setStrokeColor(Accent.current.cgColor)
                 context.setLineDash(phase: 0, lengths: [4 * unit, 3 * unit])
                 context.strokePath()
                 context.restoreGState()
@@ -229,7 +229,7 @@ final class EditorCanvasView: NSView {
         context.addPath(path)
         context.setFillColor(CGColor(gray: 0, alpha: 0.55))
         context.fillPath(using: .evenOdd)
-        context.setStrokeColor(LayerColor.yellow.cgColor)
+        context.setStrokeColor(Accent.current.cgColor)
         context.setLineWidth(1.5 * hairline)
         context.stroke(crop)
     }

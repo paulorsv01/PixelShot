@@ -212,7 +212,7 @@ struct RecordingControl: View {
                     .pointerOnly()
             } else if session.interruption == nil {
                 Button("Stop", systemImage: "stop.fill") { session.stop() }
-                    .buttonStyle(GlassButtonStyle(tint: .accentColor, height: GlassBar.floatingHeight))
+                    .buttonStyle(GlassButtonStyle(tint: .accent, height: GlassBar.floatingHeight))
                     .pointerOnly()
             }
         }

@@ -171,7 +171,7 @@ struct ScreenAccessView: View {
                     .font(.body.weight(.bold))
                     .foregroundStyle(Color.ink)
                     .frame(width: 30, height: 30)
-                    .background(Color.accentColor, in: .circle)
+                    .background(Color.accent, in: .circle)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.itemTitle)
                     Text(detail).font(.itemDetail).foregroundStyle(.secondary)

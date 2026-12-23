@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Dark in every appearance, like the icon and the frozen screen: the scene at the top shows what the text says, and
-/// the lines are the only thing in yellow besides what to do next.
+/// the lines are the only thing in the accent besides what to do next.
 struct IntroductionView: View {
     static let size = CGSize(width: 680, height: 640)
 
@@ -119,7 +119,7 @@ struct IntroductionView: View {
                     .buttonStyle(.glass)
                     .isPresent(isMissingPermission)
                 Button(action: proceed) { Text(proceedTitle).fontWeight(.semibold).frame(minWidth: 72) }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(MainActionStyle())
                     .keyboardShortcut(.defaultAction)
                     .disabled(!introduction.canContinue)
             }
@@ -214,7 +214,7 @@ private struct ChoiceCard: View {
             .padding(Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.primary.opacity(isSelected ? 0.14 : isHovered ? 0.1 : 0.06), in: .rect(cornerRadius: Radius.card))
-            .overlay { if isSelected { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Color.accentColor) } }
+            .overlay { if isSelected { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Color.accent) } }
             .contentShape(.rect(cornerRadius: Radius.card))
         }
         .buttonStyle(.plain)
@@ -350,7 +350,7 @@ private struct FinishingTouches: View {
 private struct SwitchRowStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         LabeledContent {
-            Toggle(isOn: configuration.$isOn) {}.toggleStyle(.switch).labelsHidden()
+            Toggle(isOn: configuration.$isOn) {}.toggleStyle(.switch).tint(Color.accent).labelsHidden()
         } label: {
             configuration.label.font(.itemTitle)
         }
@@ -363,7 +363,7 @@ private struct CheckCircle: View {
     var body: some View {
         Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
             .symbolRenderingMode(.palette)
-            .foregroundStyle(isOn ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.tertiary), Color.accentColor)
+            .foregroundStyle(isOn ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.tertiary), Color.accent)
             .font(.title2)
             .contentTransition(.symbolEffect(.replace))
     }

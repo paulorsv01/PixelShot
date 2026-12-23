@@ -1,4 +1,5 @@
 import AppKit
+import PixelKit
 import SwiftUI
 
 struct SettingsView: View {
@@ -14,6 +15,7 @@ struct SettingsView: View {
             Tab("Command Line", systemImage: "terminal") { CommandLineSettings(preferences: model.preferences) }
         }
         .frame(width: 520)
+        .toggleStyle(AccentToggleStyle())
         .onAppear { NSApp.activate() }
     }
 }
@@ -39,6 +41,7 @@ private struct GeneralSettings: View {
                 Text("Show pointer in screenshots")
                 Text("When capturing the screen or using the timer.")
             }
+            LabeledContent("Accent color") { AccentPicker(accent: $preferences.accent) }
             LoginToggle()
             LabeledContent("Permission, shortcuts and a first try") {
                 Button("Show Introduction") { model.showIntroduction() }
@@ -50,6 +53,32 @@ private struct GeneralSettings: View {
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             if case let .success(folder) = result { preferences.exportFolder = folder }
         }
+    }
+}
+
+/// Colours in a row, like the ones in the settings of macOS.
+private struct AccentPicker: View {
+    @Binding var accent: Accent
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            ForEach(Accent.allCases, id: \.self) { choice in
+                Button { accent = choice } label: { swatch(choice) }
+                .buttonStyle(.plain)
+                .help(Text(choice.title))
+                .accessibilityLabel(Text(choice.title))
+                .accessibilityAddTraits(choice == accent ? .isSelected : [])
+            }
+        }
+    }
+
+    private func swatch(_ choice: Accent) -> some View {
+        Circle()
+            .fill(Color(cgColor: choice.cgColor))
+            .overlay { Circle().strokeBorder(.primary.opacity(0.15)) }
+            .overlay { if choice == accent { Circle().fill(Color.ink).frame(width: 6, height: 6) } }
+            .frame(width: 18, height: 18)
+            .contentShape(.circle)
     }
 }
 

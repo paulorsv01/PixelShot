@@ -53,7 +53,7 @@ struct StageOptions: View {
     }
 
     private func toggle(_ title: LocalizedStringKey, _ symbol: String, _ isOn: Binding<Bool>) -> some View {
-        row(title, symbol) { Toggle(title, isOn: isOn).labelsHidden().pointerOnly() }
+        row(title, symbol) { Toggle(title, isOn: isOn).labelsHidden().tint(Color.accent).pointerOnly() }
     }
 
     // MARK: - Keys

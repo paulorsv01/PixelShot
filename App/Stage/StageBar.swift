@@ -216,7 +216,7 @@ struct StageBar: View {
         if model.selection != nil {
             Button("Record", systemImage: "record.circle") { model.confirm() }
                 .labelStyle(.titleAndIcon)
-                .buttonStyle(GlassButtonStyle(tint: .accentColor))
+                .buttonStyle(GlassButtonStyle(tint: .accent))
                 .pointerOnly()
                 .help("Record (Return)")
         } else if let measured = model.measuredBounds {
@@ -224,7 +224,7 @@ struct StageBar: View {
                 Label(model.ruler.label(width: measured.width, height: measured.height), systemImage: "camera")
                     .monospacedDigit()
             }
-            .buttonStyle(GlassButtonStyle(tint: .accentColor))
+            .buttonStyle(GlassButtonStyle(tint: .accent))
             .pointerOnly()
             .help("Capture what was measured (Return)")
         }
@@ -379,6 +379,7 @@ private struct ReferenceControls: View {
                 model.changeReference { $0.opacity = opacity }
             }), in: 0.1 ... 1) { Text("Opacity") }
                 .labelsHidden()
+                .tint(Color.accent)
                 .frame(width: 110)
                 .pointerOnly()
                 .disabled(reference.showsDifference)

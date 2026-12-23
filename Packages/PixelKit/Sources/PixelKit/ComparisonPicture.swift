@@ -48,15 +48,15 @@ public struct ComparisonPicture {
     }
 
     /// Expects a context whose origin is at the top left. Around what changed and not over it.
-    public static func outline(_ regions: [PixelRect], scale: CGFloat, in context: CGContext) {
+    public static func outline(_ regions: [PixelRect], accent: Accent = .yellow, scale: CGFloat, in context: CGContext) {
         for region in regions {
             let frame = region.cgRect.insetBy(dx: -5 * scale, dy: -5 * scale)
             let path = CGPath(roundedRect: frame, cornerWidth: 5 * scale, cornerHeight: 5 * scale, transform: nil)
             context.addPath(path)
-            context.setFillColor(LayerColor.yellow.cgColor.copy(alpha: 0.10) ?? LayerColor.yellow.cgColor)
+            context.setFillColor(accent.cgColor.copy(alpha: 0.10) ?? accent.cgColor)
             context.fillPath()
-            // The dark edge keeps the yellow line in sight on a white page.
-            for (color, width) in [(LayerColor.black.cgColor.copy(alpha: 0.55), 2.5), (LayerColor.yellow.cgColor, 1)] {
+            // The dark edge keeps the bright line in sight on a white page.
+            for (color, width) in [(LayerColor.black.cgColor.copy(alpha: 0.55), 2.5), (accent.cgColor, 1)] {
                 context.addPath(path)
                 context.setStrokeColor(color ?? LayerColor.black.cgColor)
                 context.setLineWidth(width * scale)

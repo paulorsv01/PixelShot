@@ -64,7 +64,7 @@ private struct NoticeView: View {
                     .font(.body.weight(.bold))
                     .foregroundStyle(Color.ink)
                     .frame(width: 28, height: 28)
-                    .background(Color.accentColor, in: .circle)
+                    .background(Color.accent, in: .circle)
             } else {
                 ProgressView().controlSize(.small).frame(width: 28, height: 28)
             }

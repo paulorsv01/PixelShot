@@ -250,7 +250,7 @@ private struct HistoryCard: View {
                 .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(.primary.opacity(0.12)) }
                 .overlay {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: Radius.card + 2).strokeBorder(Color.accentColor, lineWidth: 2).padding(-2)
+                        RoundedRectangle(cornerRadius: Radius.card + 2).strokeBorder(Color.accent, lineWidth: 2).padding(-2)
                     }
                 }
             VStack(alignment: .leading, spacing: 2) {

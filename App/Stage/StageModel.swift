@@ -603,7 +603,7 @@ final class StageModel {
 
     private func add(_ content: Layer.Content) {
         guard let activeID else { return }
-        layers[activeID, default: []].append(Layer(content: content))
+        layers[activeID, default: []].append(Layer(content: content, accent: .current))
     }
 
     private func changeUnit() {

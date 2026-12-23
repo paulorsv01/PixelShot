@@ -37,9 +37,14 @@ struct ComparisonView: View {
             .tint(Color.quietSelection)
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            Toggle("Mark Changes", systemImage: "rectangle.dashed", isOn: $comparison.marksChanges)
-                .keyboardShortcut("d")
-                .help("Mark what changed (⌘D)")
+            Toggle(isOn: $comparison.marksChanges) {
+                Label { Text("Mark Changes") } icon: {
+                    Image(systemName: "rectangle.dashed")
+                        .foregroundStyle(comparison.marksChanges ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
+                }
+            }
+            .keyboardShortcut("d")
+            .help("Mark what changed (⌘D)")
             Button("Swap", systemImage: "arrow.left.arrow.right") { comparison.swap() }
                 .help("Swap before and after")
         }

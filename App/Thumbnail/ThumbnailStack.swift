@@ -211,7 +211,7 @@ private struct ThumbnailCard: View {
             Color.black.opacity(reduceTransparency ? 0.85 : 0.4)
             VStack(spacing: Space.s) {
                 Button { actions.copy(item.id) } label: { Text("Copy").frame(width: 48) }
-                    .buttonStyle(GlassButtonStyle(tint: .accentColor, height: 30))
+                    .buttonStyle(GlassButtonStyle(tint: .accent, height: 30))
                     .pointerOnly()
                 Button { actions.save(item.id) } label: { Text("Save").frame(width: 48) }
                     .buttonStyle(GlassButtonStyle(height: 30))
@@ -246,7 +246,7 @@ private struct ThumbnailCard: View {
 
     @ViewBuilder private var countdown: some View {
         if let lifetime = item.lifetime {
-            Rectangle().fill(Color.accentColor).frame(width: ThumbnailStackView.card.width * item.remaining / lifetime, height: 3)
+            Rectangle().fill(Color.accent).frame(width: ThumbnailStackView.card.width * item.remaining / lifetime, height: 3)
         }
     }
 }

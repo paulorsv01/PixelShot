@@ -33,7 +33,6 @@ final class StageView: NSView {
         dim.fillColor = NSColor.black.withAlphaComponent(0.3).cgColor
         dim.fillRule = .evenOdd
         border.fillColor = nil
-        border.strokeColor = LayerColor.yellow.cgColor
         border.lineWidth = 1
         for shape in [dim, border] { shape.frame = bounds }
         reference.contentsGravity = .resize
@@ -92,6 +91,7 @@ final class StageView: NSView {
             CGPath(rect: $0.insetBy(dx: -0.5, dy: -0.5).intersection(bounds.insetBy(dx: 0.5, dy: 0.5)), transform: nil)
         }
         border.isHidden = model.mode == .measure
+        border.strokeColor = Accent.current.cgColor
         bar.isHidden = !isActive || model.isDragging
         updateReference()
     }
@@ -267,7 +267,7 @@ private final class StageOverlayView: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_: NSPoint) -> NSView? { nil }
 
-    func trackChanges() { _ = (shown, handles, size, model.hoveredColor, model.copiedColor) }
+    func trackChanges() { _ = (shown, handles, size, model.hoveredColor, model.copiedColor, Accent.current) }
 
     /// Shown with the gap under the pointer.
     private var sample: (color: PixelColor, text: String)? {
@@ -319,7 +319,7 @@ private final class StageOverlayView: NSView {
             context.saveGState()
             // The side that a click leaves behind.
             if !isKept { context.setAlpha(0.45) }
-            renderer.drawMeasurement(content, canvas: canvas, over: background, in: context)
+            renderer.drawMeasurement(content, accent: .current, canvas: canvas, over: background, in: context)
             context.restoreGState()
         }
         if let label, let pointer {
@@ -329,7 +329,7 @@ private final class StageOverlayView: NSView {
         let radius = 4 * display.scale
         for handle in handles {
             let circle = CGRect(x: handle.x - radius, y: handle.y - radius, width: radius * 2, height: radius * 2)
-            context.setFillColor(LayerColor.yellow.cgColor)
+            context.setFillColor(Accent.current.cgColor)
             context.fillEllipse(in: circle)
             context.setStrokeColor(NSColor(Color.ink).withAlphaComponent(0.6).cgColor)
             context.setLineWidth(display.scale)

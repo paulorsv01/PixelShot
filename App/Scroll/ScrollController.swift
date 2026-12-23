@@ -86,7 +86,7 @@ private struct ScrollStrip: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.accentColor).frame(height: 1).opacity(session.status.isWarning ? 0 : 1)
+                    Rectangle().fill(Color.accent).frame(height: 1).opacity(session.status.isWarning ? 0 : 1)
                 }
                 .frame(height: height)
                 .clipShape(.rect(cornerRadius: 6))
@@ -138,7 +138,7 @@ struct ScrollControl: View {
             .pointerOnly()
         } action: {
             Button("Done", action: finish)
-                .buttonStyle(GlassButtonStyle(tint: .accentColor, height: GlassBar.floatingHeight))
+                .buttonStyle(GlassButtonStyle(tint: .accent, height: GlassBar.floatingHeight))
                 .pointerOnly()
         }
         .animation(.snappy(duration: 0.25), value: session.status)
