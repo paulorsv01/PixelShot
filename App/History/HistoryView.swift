@@ -31,7 +31,7 @@ struct HistoryView: View {
     let actions: HistoryActions
     @State private var filter = Filter.all
     @State private var query = ""
-    @State private var selectedID: UUID?
+    @State var selection = HistorySelection()
     @State private var isPreviewing = false
     @State private var renaming: ShotRecord?
     @State private var newName = ""
@@ -39,8 +39,13 @@ struct HistoryView: View {
 
     private var visible: [ShotRecord] { library.records.filter { filter.includes($0) && library.matches($0, query) } }
     private var selected: ShotRecord? { selected(in: visible) }
+    /// More than one, in the order in which they were chosen. Empty when there is only one.
+    private var several: [ShotRecord] { selection.hasSeveral ? selection.ids.compactMap(library.record) : [] }
 
-    private func selected(in visible: [ShotRecord]) -> ShotRecord? { visible.first { $0.id == selectedID } ?? visible.first }
+    private func selected(in visible: [ShotRecord]) -> ShotRecord? {
+        let id = selection.current(in: visible.map(\.id))
+        return visible.first { $0.id == id }
+    }
 
     var body: some View {
         // Once for everything below, because it looks through the text of every capture.
@@ -49,7 +54,7 @@ struct HistoryView: View {
         VStack(spacing: Space.m) {
             header
             if visible.isEmpty { empty } else { strip(visible, selected: selected) }
-            footer(selected)
+            footer(selected, several: several)
         }
         .padding(.vertical, Space.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -65,7 +70,7 @@ struct HistoryView: View {
         }
         .onAppear { isStripFocused = true }
         .onChange(of: visible.map(\.id)) { _, ids in
-            if let selectedID, !ids.contains(selectedID) { self.selectedID = nil }
+            selection.keep(ids)
         }
         .alert("Rename capture", isPresented: .init(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
@@ -90,12 +95,14 @@ struct HistoryView: View {
                 LazyHStack(alignment: .top, spacing: Space.l) {
                     ForEach(visible) { record in
                         HistoryCard(
-                            record: record, library: library, query: query, isSelected: record.id == selected?.id
+                            record: record, library: library, query: query,
+                            isSelected: record.id == selected?.id || selection.ids.contains(record.id),
+                            position: selection.position(of: record.id)
                         )
                         .id(record.id)
                         .onTapGesture(count: 2) { actions.edit(record.id) }
                         .simultaneousGesture(TapGesture().onEnded {
-                            selectedID = record.id
+                            choose(record, in: visible)
                             isStripFocused = true
                         })
                         .onDrag { actions.dragFile(record.id).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
@@ -113,7 +120,7 @@ struct HistoryView: View {
             .focused($isStripFocused)
             .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
                 move(by: press.key == .leftArrow ? -1 : 1)
-                withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(selectedID) }
+                withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(selection.ids.last) }
                 return .handled
             }
             .onKeyPress(action: handle)
@@ -130,9 +137,17 @@ struct HistoryView: View {
     }
 
     /// The size of what is selected and what can be done with it, by mouse or by key.
-    private func footer(_ selected: ShotRecord?) -> some View {
+    private func footer(_ selected: ShotRecord?, several: [ShotRecord]) -> some View {
         HStack(spacing: Space.xs) {
-            if let selected {
+            if !several.isEmpty {
+                Text("\(several.count) selected").font(.readout)
+                Spacer()
+                if canJoin(several) {
+                    action("Join Side by Side", key: "H") { join(isStacked: false) }
+                    action("Join in a Column", key: "V") { join(isStacked: true) }
+                }
+                action("Delete", key: "⌫") { delete(several) }
+            } else if let selected {
                 Text(verbatim: "\(selected.pixelWidth) × \(selected.pixelHeight)").font(.readout)
                 if let length = selected.length {
                     Text(verbatim: length).font(.itemDetail).monospacedDigit().foregroundStyle(.primary.opacity(0.7)).padding(.leading, Space.xs)
@@ -147,7 +162,7 @@ struct HistoryView: View {
                 action(selected.isFavorite ? "Unfavorite" : "Favorite", key: "F") {
                     perform { try await library.toggleFavorite(selected.id) }
                 }
-                action("Delete", key: "⌫") { delete(selected) }
+                action("Delete", key: "⌫") { delete([selected]) }
             }
         }
         .frame(height: 28)
@@ -162,6 +177,19 @@ struct HistoryView: View {
     }
 
     @ViewBuilder private func menu(_ record: ShotRecord) -> some View {
+        if selection.position(of: record.id) != nil {
+            if canJoin(several) {
+                Button("Join Side by Side", systemImage: "rectangle.split.2x1") { join(isStacked: false) }
+                Button("Join in a Column", systemImage: "rectangle.split.1x2") { join(isStacked: true) }
+                Divider()
+            }
+            Button("Delete", systemImage: "trash", role: .destructive) { delete(several) }
+        } else {
+            menuOfOne(record)
+        }
+    }
+
+    @ViewBuilder private func menuOfOne(_ record: ShotRecord) -> some View {
         Button(record.isRecording ? "Trim" : "Edit", systemImage: record.isRecording ? "scissors" : "pencil") { actions.edit(record.id) }
         Button("Copy", systemImage: "doc.on.doc") { actions.copy(record.id) }
         if !record.isRecording { Button("Copy Text", systemImage: "text.viewfinder") { actions.copyText(record.id) } }
@@ -177,15 +205,16 @@ struct HistoryView: View {
         }
         Button("Rename…", systemImage: "character.cursor.ibeam") { startRenaming(record) }
         Divider()
-        Button("Delete", systemImage: "trash", role: .destructive) { delete(record) }
+        Button("Delete", systemImage: "trash", role: .destructive) { delete([record]) }
     }
 
     private func handle(_ press: KeyPress) -> KeyPress.Result {
         guard let selected else { return .ignored }
+        guard !selection.hasSeveral else { return handleSeveral(press) }
         switch press.key {
         case .return: actions.edit(selected.id)
         case .space: togglePreview(selected)
-        case .delete, .deleteForward: delete(selected)
+        case .delete, .deleteForward: delete([selected])
         case "c": actions.copy(selected.id)
         case "t" where !selected.isRecording: actions.copyText(selected.id)
         case "a": actions.handOff(selected.id)
@@ -196,23 +225,49 @@ struct HistoryView: View {
         return .handled
     }
 
+    private func handleSeveral(_ press: KeyPress) -> KeyPress.Result {
+        switch press.key {
+        case .delete, .deleteForward: delete(several)
+        case "h" where canJoin(several): join(isStacked: false)
+        case "v" where canJoin(several): join(isStacked: true)
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    /// As in the Finder: ⌘ adds one and ⇧ everything up to it.
+    private func choose(_ record: ShotRecord, in visible: [ShotRecord]) {
+        let visible = visible.map(\.id)
+        if NSEvent.modifierFlags.contains(.command) {
+            selection.toggle(record.id, in: visible)
+        } else if NSEvent.modifierFlags.contains(.shift) {
+            selection.extend(to: record.id, in: visible)
+        } else {
+            selection.choose(record.id)
+        }
+    }
+
+    private func canJoin(_ records: [ShotRecord]) -> Bool { !records.contains(where: \.isRecording) }
+
+    private func join(isStacked: Bool) { actions.join(selection.ids, isStacked) }
+
     private func togglePreview(_ record: ShotRecord) {
-        selectedID = record.id
+        selection.choose(record.id)
         isPreviewing.toggle()
     }
 
     private func move(by step: Int) {
         let visible = visible
         guard let selected = selected(in: visible), let index = visible.firstIndex(of: selected) else { return }
-        selectedID = visible[min(max(index + step, 0), visible.count - 1)].id
+        selection.choose(visible[min(max(index + step, 0), visible.count - 1)].id)
     }
 
-    private func delete(_ record: ShotRecord) {
+    private func delete(_ records: [ShotRecord]) {
         let visible = visible
-        let index = visible.firstIndex(of: record) ?? 0
-        let neighbors = visible.filter { $0.id != record.id }
-        selectedID = neighbors.isEmpty ? nil : neighbors[min(index, neighbors.count - 1)].id
-        perform { try await library.delete(record.id) }
+        let index = visible.firstIndex(where: records.contains) ?? 0
+        let neighbors = visible.filter { !records.contains($0) }
+        selection.choose(neighbors.isEmpty ? nil : neighbors[min(index, neighbors.count - 1)].id)
+        perform { for record in records { try await library.delete(record.id) } }
     }
 
     private func startRenaming(_ record: ShotRecord) {
@@ -221,7 +276,7 @@ struct HistoryView: View {
     }
 
     private func previewBinding(_ record: ShotRecord) -> Binding<Bool> {
-        Binding { isPreviewing && selectedID == record.id } set: { if !$0 { isPreviewing = false } }
+        Binding { isPreviewing && selection.ids == [record.id] } set: { if !$0 { isPreviewing = false } }
     }
 
     private func perform(_ work: @escaping () async throws -> Void) {
@@ -236,6 +291,8 @@ private struct HistoryCard: View {
     let library: ShotLibrary
     let query: String
     let isSelected: Bool
+    /// Its place among several that are selected.
+    let position: Int?
     @State private var image: CGImage?
 
     var body: some View {
@@ -245,6 +302,14 @@ private struct HistoryCard: View {
                 .overlay { picture }
                 .overlay(alignment: .bottomTrailing) {
                     if let length = record.length { LengthBadge(length: length).padding(Space.s) }
+                }
+                .overlay(alignment: .topLeading) {
+                    if let position {
+                        Text(verbatim: "\(position)").font(.itemTitle).monospacedDigit().foregroundStyle(Color.ink)
+                            .frame(minWidth: 22, minHeight: 22)
+                            .background(Color.accent, in: .capsule)
+                            .padding(Space.s)
+                    }
                 }
                 .frame(width: 210, height: 128)
                 .clipShape(.rect(cornerRadius: Radius.card))

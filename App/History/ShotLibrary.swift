@@ -80,6 +80,18 @@ final class ShotLibrary {
         return record
     }
 
+    /// Makes one picture of several, with everything that was drawn on them, and leaves them as they are.
+    func join(_ ids: [UUID], isStacked: Bool) async throws -> ShotRecord {
+        let records = ids.compactMap(record).filter { !$0.isRecording }
+        let scale = records.map(\.scale).max() ?? 1
+        let image = try await Self.write(store) { store in
+            let images = try records.map { try store.render($0) }
+            guard let image = JoinedPicture(images, isStacked: isStacked, spacing: Int(16 * scale)).render() else { throw ImageFileError.encodingFailed }
+            return image
+        }
+        return try await add(image, scale: scale)
+    }
+
     @concurrent private static func picture(_ url: URL) async throws -> (CGImage, scale: CGFloat) {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard let image = ImageFile.decode(data) else { throw ImageFileError.unreadable(url) }

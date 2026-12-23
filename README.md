@@ -195,7 +195,7 @@ And in the editor:
 | Return | While redacting: cover everything checked in the suggestions |
 
 And in the history, T copies the text of a capture, A copies a message that lets a coding agent find it, and B compares it
-with the one before.
+with the one before. ⌘-click several to join them in one picture, side by side or in a column, in the order you clicked.
 
 ## Command line
 
@@ -209,6 +209,7 @@ pixelshot image compare --input before.png --with after.png --output diff.png
 pixelshot image text --input shot.png --find "Save changes"
 pixelshot image color --input shot.png --around 20,40,300,24
 pixelshot image private --input shot.png
+pixelshot image join --input cart.png pay.png done.png --output flow.png
 pixelshot show --input shot.png --annotations notes.json
 pixelshot show --input after.png --before before.png
 pixelshot history list --query safari --limit 5
@@ -217,7 +218,7 @@ pixelshot history list --query safari --limit 5
 Commands never see the screen by themselves. A capture freezes the screen and waits for you to press Return,
 except for windows of the apps you allow in the same settings.
 
-Files don't need the screen. Measuring, reading, comparing and annotating them works on its own, and `pixelshot help`
+Files don't need the screen. Measuring, reading, comparing, annotating and joining them works on its own, and `pixelshot help`
 lists everything else.
 
 <img src="docs/images/annotate.png" width="480" alt="The iOS Settings app with the gap between two cards, a row and an icon measured, and an arrow drawn by pixelshot image annotate">

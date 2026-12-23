@@ -105,6 +105,9 @@ To let the user answer on the picture, add `--wait --json` and a timeout of a fe
 everything on it once they press Done, their own drawings included. Exit code 3 means they closed it. Later,
 `pixelshot history annotations --id <id>` prints the same list.
 
+For a flow of several screens, `pixelshot image join --input one.png two.png --output flow.png --json` puts them side by
+side and says where each one went, so that one set of annotations covers them all.
+
 A phone screenshot says nothing about its scale, so pass `--scale 3` or `--scale 2` for labels that can be read.
 
 ## Cover private data

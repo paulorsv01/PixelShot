@@ -70,6 +70,7 @@ final class AppModel {
                 handOff(id)
             },
             compare: { [unowned self] id in compare(id) },
+            join: { [unowned self] ids, isStacked in join(ids, isStacked: isStacked) },
             dragFile: { [unowned self] id in dragFile(id) }
         ))
         recorder = RecordingController { [unowned self] in present($0) }
@@ -757,6 +758,10 @@ final class AppModel {
         }
         let (before, after) = record.createdAt < other.createdAt ? (record, other) : (other, record)
         attempt { try self.openComparison(before: before, after: after) }
+    }
+
+    private func join(_ ids: [UUID], isStacked: Bool) {
+        attempt { try await self.edit(self.library.join(ids, isStacked: isStacked).id) }
     }
 
     private func openComparison(before: ShotRecord, after: ShotRecord) throws {

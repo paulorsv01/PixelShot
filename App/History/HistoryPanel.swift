@@ -58,6 +58,7 @@ struct HistoryActions {
     var copyText: (UUID) -> Void
     var handOff: (UUID) -> Void
     var compare: (UUID) -> Void
+    var join: (_ ids: [UUID], _ isStacked: Bool) -> Void
     var dragFile: (UUID) -> URL?
 }
 

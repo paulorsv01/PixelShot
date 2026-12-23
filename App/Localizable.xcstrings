@@ -4905,6 +4905,36 @@
           }
         }
       }
+    },
+    "%lld selected" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selecionadas"
+          }
+        }
+      }
+    },
+    "Join Side by Side" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unir lado a lado"
+          }
+        }
+      }
+    },
+    "Join in a Column" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unir em coluna"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

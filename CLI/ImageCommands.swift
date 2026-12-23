@@ -6,8 +6,8 @@ import PixelKit
 struct ImageCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "image",
-        abstract: "Measure, read, compare and annotate image files. Works without the app.",
-        subcommands: [Measure.self, Color.self, Text.self, Private.self, Compare.self, Annotate.self]
+        abstract: "Measure, read, compare, annotate and join image files. Works without the app.",
+        subcommands: [Measure.self, Color.self, Text.self, Private.self, Compare.self, Annotate.self, Join.self]
     )
 
     struct Measure: ParsableCommand {
@@ -228,6 +228,57 @@ struct ImageCommand: AsyncParsableCommand {
             for problem in document.readingProblems(renderer: renderer, canvas: canvas) { Console.message("Warning: \(problem)") }
             try Console.write(result, scale: scale, to: output)
             if output != "-" { print("path: \(output)") }
+        }
+    }
+
+    struct Join: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Put several images in one, side by side.",
+            discussion: """
+            Example:
+              pixelshot image join --input cart.png pay.png done.png --output flow.png
+
+            No image changes size. It lists where each one went, which is what
+            annotations on the result need. What is between them is transparent.
+            """
+        )
+        @Option(name: [.short, .long], parsing: .upToNextOption, help: "Image files, in order.") var input: [String]
+        @Flag(help: "One below the other.") var stacked = false
+        @Option(help: "Pixels between two images.") var spacing = 32
+        @Option(name: [.short, .long], help: "Where to write the image.") var output: String
+        @OptionGroup var format: OutputOptions
+
+        private struct Result: Encodable {
+            struct Picture: Encodable {
+                let input: String
+                let rect: PixelRect
+            }
+
+            let path: String
+            let width: Int
+            let height: Int
+            let images: [Picture]
+        }
+
+        func validate() throws {
+            guard input.count > 1 else { throw ValidationError("--input needs at least two images.") }
+            guard input.count(where: { $0 == "-" }) < 2 else { throw ValidationError("Only one image can be stdin.") }
+            guard spacing >= 0 else { throw ValidationError("--spacing can't be negative.") }
+            if output == "-" { throw ValidationError("--output needs a file, because the result goes to stdout.") }
+        }
+
+        func run() throws {
+            let images = try input.map(Image.init)
+            let joined = JoinedPicture(images.map(\.image), isStacked: stacked, spacing: spacing)
+            guard let picture = joined.render() else { throw Failure("The result would be too large.") }
+            try Console.write(picture, scale: images.map(\.scale).max() ?? 1, to: output)
+            let places = zip(input, joined.frames).map { Result.Picture(input: $0, rect: $1) }
+            if format.json {
+                try Console.json(Result(path: output, width: picture.width, height: picture.height, images: places))
+            } else {
+                print("path: \(output)")
+                for place in places { print("  \(place.input): \(place.rect.width)x\(place.rect.height) at \(place.rect.x),\(place.rect.y)") }
+            }
         }
     }
 }
