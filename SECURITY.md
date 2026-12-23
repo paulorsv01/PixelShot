@@ -15,11 +15,22 @@ PixelShot promises these, so breaking any of them is a vulnerability:
 - **What is cut from a recording is gone** from the file too.
 - **A command gets no picture of the screen without Return**, except from the windows of apps that you allowed in the
   settings.
-- **Nothing leaves the Mac.** The only request goes to GitHub, to look for a new version.
+- **Nothing leaves the Mac.** The app runs in a sandbox without a network. The only request goes to GitHub, to look for a new
+  version, and another process makes it: the one that downloads for Sparkle.
 - **Updates only come from the maintainer.** An update that isn't signed with the project's key is refused.
 - **A release is the public code.** GitHub builds it and vouches for the commit, and `scripts/verify.sh` shows that signing it
   changed nothing else.
 - **Keys are only watched while recording**, when you asked to show them, and never in a password field.
+
+## What it can't promise
+
+PixelShot has no Apple Developer account, which leaves two gaps that are better known than found:
+
+- **Apple doesn't know the maintainer and has not scanned the app.** Its certificate is self-signed, and it isn't notarized.
+- **The app may load libraries signed by others** (`disable-library-validation`), since without an account macOS sees no
+  relation between it and the copy of Sparkle inside of it. Whoever changes a file of the app still breaks its signature.
+
+Any program that runs as you can read the history, like the rest of your files.
 
 Suggestions of what to redact can miss something. That is a bug, and a normal issue with a made-up example is the
 place for it.

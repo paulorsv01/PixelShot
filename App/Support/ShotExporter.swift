@@ -66,7 +66,10 @@ final class ShotExporter {
 
     private func exportURL(_ record: ShotRecord, extension fileExtension: String) throws -> URL {
         let folder = preferences.exportFolder
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard FileManager.default.isWritableFile(atPath: folder.path(percentEncoded: false)) else {
+            throw ExportError.folderUnavailable(folder)
+        }
         return Self.availableURL(for: fileName(record), extension: fileExtension, in: folder)
     }
 
@@ -109,7 +112,19 @@ final class ShotExporter {
 }
 
 extension URL {
-    /// Files for other apps to pick up and recordings that are not in the history yet.
-    static let untilNextLaunch = temporaryDirectory
-        .appending(path: Bundle.main.bundleIdentifier ?? "PixelShot", directoryHint: .isDirectory)
+    /// Files for other apps to pick up and recordings that are not in the history yet. Not in the container, which macOS
+    /// keeps other apps out of.
+    static let untilNextLaunch = Bundle.main.bundleIdentifier.map(AppFolder.url)?
+        .appending(path: "Until Next Launch", directoryHint: .isDirectory) ?? temporaryDirectory.appending(path: "PixelShot")
+}
+
+enum ExportError: LocalizedError {
+    case folderUnavailable(URL)
+
+    var errorDescription: String? {
+        switch self {
+        case let .folderUnavailable(folder):
+            String(localized: "PixelShot can't save in “\(folder.lastPathComponent)”. Choose the folder again in Settings, Saving.")
+        }
+    }
 }

@@ -41,6 +41,9 @@ maintainer included. The command line only talks to the app it is embedded in.
   start at the bottom, are converted only where windows are placed and events arrive.
 - **The screen belongs to the user.** A command never gets a picture without Return on the frozen screen, except
   for the apps allowed in the settings. Keep that decision in `AppModel.respond(to:)`.
+- **The app lives in a sandbox without a network.** Whatever needs more doesn't belong in it. A folder opens only when people
+  choose it, and a bookmark is what remembers that. Files for other apps go to `URL.untilNextLaunch`, because macOS keeps
+  everybody out of the container, where only the socket of the command line is. `AppFolder.home` is the home of the user.
 - **Redaction destroys.** Done burns the bars into the stored original, and the text read from it is read again. A
   redaction that only draws over the picture is a leak, and so is a word that the history still finds. The blocks
   of `Mosaic` are made up, and two colors are all it takes from the picture, because real pixelation can be undone.

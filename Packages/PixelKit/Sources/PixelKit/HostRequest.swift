@@ -10,9 +10,9 @@ public enum HostRequest: Codable, Hashable, Sendable {
     /// Opens a picture of the history next to an earlier one.
     case compare(UUID, before: UUID)
 
-    /// Next to the history, inside a folder only the user can open.
+    /// Inside a folder only the user can open. The sandbox of the app allows no socket outside of its container.
     public static func socketURL(bundleIdentifier: String) -> URL {
-        AppFolder.url(bundleIdentifier: bundleIdentifier).appending(path: "cli.sock")
+        AppFolder.home.appending(path: "Library/Containers/\(bundleIdentifier)/Data/cli/app.sock")
     }
 }
 
@@ -37,8 +37,13 @@ public enum HostResponse: Codable, Hashable, Sendable {
 
 /// Where the app keeps its files. Debug builds have their own identifier and therefore their own folder.
 public enum AppFolder {
+    /// The one of the user. In a sandbox, the usual ways to ask for it give the container of the app.
+    public static let home: URL = getpwuid(getuid()).map {
+        URL(filePath: String(cString: $0.pointee.pw_dir), directoryHint: .isDirectory)
+    } ?? .homeDirectory
+
     public static func url(bundleIdentifier: String) -> URL {
-        URL.applicationSupportDirectory.appending(path: bundleIdentifier, directoryHint: .isDirectory)
+        home.appending(path: "Library/Application Support/\(bundleIdentifier)", directoryHint: .isDirectory)
     }
 
     public static func history(bundleIdentifier: String) -> URL {

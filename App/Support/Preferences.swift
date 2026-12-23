@@ -41,7 +41,14 @@ final class Preferences {
     var annotationStyle: Layer.Style { didSet { defaults.set(try? JSONEncoder().encode(annotationStyle), forKey: Key.annotationStyle) } }
     var savesAutomatically: Bool { didSet { defaults.set(savesAutomatically, forKey: Key.savesAutomatically) } }
     var copiesAutomatically: Bool { didSet { defaults.set(copiesAutomatically, forKey: Key.copiesAutomatically) } }
-    var exportFolder: URL { didSet { defaults.set(exportFolder.path(percentEncoded: false), forKey: Key.exportFolder) } }
+    /// The sandbox only opens folders that people chose, and forgets them when the app quits. The bookmark remembers it.
+    var exportFolder: URL {
+        didSet {
+            defaults.set(exportFolder.path(percentEncoded: false), forKey: Key.exportFolder)
+            _ = exportFolder.startAccessingSecurityScopedResource()
+            defaults.set(try? exportFolder.bookmarkData(options: .withSecurityScope), forKey: Key.exportBookmark)
+        }
+    }
     /// The files that finished pictures become.
     var picture: PictureOptions { didSet { defaults.set(try? JSONEncoder().encode(picture), forKey: Key.picture) } }
     var fileName: FileNamePattern { didSet { defaults.set(fileName.text, forKey: Key.fileName) } }
@@ -96,8 +103,8 @@ final class Preferences {
             .flatMap { try? JSONDecoder().decode(Layer.Style.self, from: $0) } ?? Layer.Style()
         savesAutomatically = defaults.bool(forKey: Key.savesAutomatically)
         copiesAutomatically = defaults.bool(forKey: Key.copiesAutomatically)
-        exportFolder = defaults.string(forKey: Key.exportFolder).map { URL(filePath: $0, directoryHint: .isDirectory) }
-            ?? URL.picturesDirectory.appending(path: "PixelShot", directoryHint: .isDirectory)
+        exportFolder = Self.chosenFolder(defaults)
+            ?? AppFolder.home.appending(path: "Pictures/PixelShot", directoryHint: .isDirectory)
         picture = defaults.data(forKey: Key.picture)
             .flatMap { try? JSONDecoder().decode(PictureOptions.self, from: $0) } ?? PictureOptions()
         fileName = defaults.string(forKey: Key.fileName).map(FileNamePattern.init) ?? .standard
@@ -125,6 +132,14 @@ final class Preferences {
         )
     }
 
+    private static func chosenFolder(_ defaults: UserDefaults) -> URL? {
+        var isStale = false
+        if let bookmark = defaults.data(forKey: Key.exportBookmark),
+           let folder = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &isStale),
+           folder.startAccessingSecurityScopedResource() { return folder }
+        return defaults.string(forKey: Key.exportFolder).map { URL(filePath: $0, directoryHint: .isDirectory) }
+    }
+
     private func saveShortcuts() {
         let all = Dictionary(uniqueKeysWithValues: shortcuts.map { ($0.key.rawValue, $0.value) })
         defaults.set(try? JSONEncoder().encode(all), forKey: Key.shortcuts)
@@ -145,6 +160,7 @@ final class Preferences {
         static let savesAutomatically = "savesAutomatically"
         static let copiesAutomatically = "copiesAutomatically"
         static let exportFolder = "exportFolder"
+        static let exportBookmark = "exportBookmark"
         static let picture = "picture"
         static let fileName = "fileName"
         static let historyDays = "historyDays"

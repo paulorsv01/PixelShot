@@ -4475,6 +4475,16 @@
           }
         }
       }
+    },
+    "PixelShot can't save in “%@”. Choose the folder again in Settings, Saving." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O PixelShot não consegue salvar em “%@”. Escolha a pasta de novo em Ajustes, Arquivos."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

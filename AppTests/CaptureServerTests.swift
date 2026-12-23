@@ -27,6 +27,15 @@ struct CaptureServerTests {
         return try JSONDecoder().decode(HostResponse.self, from: answer)
     }
 
+    /// In the sandbox of the app, the usual folders are other ones, and the command would look for both in the wrong place.
+    @Test func theAppAndTheCommandAgreeOnWhereThingsAre() throws {
+        let bundle = try #require(Bundle.main.bundleIdentifier)
+        let history = AppFolder.history(bundleIdentifier: bundle)
+        #expect(!history.path(percentEncoded: false).contains("Containers"))
+        #expect(FileManager.default.isWritableFile(atPath: history.deletingLastPathComponent().path(percentEncoded: false)))
+        #expect(HostRequest.socketURL(bundleIdentifier: bundle).path(percentEncoded: false).hasPrefix(NSHomeDirectory()))
+    }
+
     @Test func answersEachRequestAndRefusesNonsense() async throws {
         let id = UUID()
         let wanted = HostRequest.capture(.window(bundleIdentifier: "com.example.app", number: nil))

@@ -93,6 +93,26 @@ never opens it:
 scripts/verify.sh v0.4.0
 ```
 
+## What it can reach
+
+An app that sees the screen deserves questions. macOS keeps PixelShot in a sandbox, and these are its limits:
+
+| | |
+|---|---|
+| Network | None. Looking for a new version is up to a process of its own, [Sparkle](https://sparkle-project.org), which asks GitHub once a day |
+| Files | The history, your Pictures folder, and what you open or choose |
+| Screen and sound of the Mac | After you allow it in System Settings, and only when you capture or record |
+| Microphone and camera | Only in recordings where you turn them on |
+| Keys | Only [while a recording shows them](App/Recording/KeyMonitor.swift), and never in password fields |
+
+You don't have to believe this page. macOS says what it allows, and there is no `network` in the list:
+
+```sh
+codesign --display --entitlements - /Applications/PixelShot.app
+```
+
+[SECURITY.md](SECURITY.md) has what counts as a vulnerability, and what a signature without Apple can't give you.
+
 ## Build
 
 Building needs Xcode 27 or later.
