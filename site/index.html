@@ -215,27 +215,74 @@
         </div>
       </section>
 
-      <section id="install" class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
+      <section id="limits" class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
         <div class="mx-auto grid max-w-7xl gap-12 px-6 lg:grid-cols-12">
           <div class="min-w-0 lg:col-span-5">
             <h2 class="max-w-[18ch] font-display text-4xl font-semibold tracking-tight text-balance wide">Nothing leaves your Mac.</h2>
             <p class="mt-6 max-w-[48ch] text-lg text-pretty text-ink/75 dark:text-white/75">
-              No account, no upload, no analytics. PixelShot asks GitHub once a day whether there is a new version, and you can turn that off. This page doesn’t track you either.
+              An app that sees your screen deserves questions. macOS keeps this one in a sandbox without a network, and these are its limits. No account, no upload, no analytics. This page doesn’t track you either.
             </p>
+            <p class="mt-6 max-w-[48ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">
+              Don’t take our word for it. Ask macOS what it allows, and there is no network in the answer:
+            </p>
+            <pre class="mt-3 font-mono text-sm/6 wrap-anywhere whitespace-pre-wrap"><code>codesign --display --entitlements - /Applications/PixelShot.app</code></pre>
           </div>
           <div class="min-w-0 lg:col-span-7">
-            <h3 class="font-semibold">Install it from Terminal</h3>
-            <div class="mt-4 flex items-center gap-4 rounded-xl py-2 pr-2 pl-5 inset-ring inset-ring-ink/15 dark:inset-ring-white/20">
-              <pre class="min-w-0 grow py-2 font-mono text-sm/6 wrap-anywhere whitespace-pre-wrap"><code id="command">curl -fsSL https://raw.githubusercontent.com/paulorsv01/PixelShot/main/install.sh | bash</code></pre>
-              <button data-copy="#command" class="shrink-0 cursor-pointer rounded-lg px-3 py-2 text-base font-medium inset-ring inset-ring-ink/20 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:text-sm dark:inset-ring-white/25 dark:hover:bg-white/10 dark:focus-visible:outline-white">Copy</button>
-            </div>
-            <p class="mt-5 max-w-[56ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">
-              Scary? <a class="underline underline-offset-4 hover:text-ink dark:hover:text-white" href="https://github.com/paulorsv01/PixelShot/blob/main/install.sh">Read what it runs</a> first. It downloads the latest release, throws it away unless PixelShot signed it, and never asks for your password.
-            </p>
-            <p class="mt-4 max-w-[56ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">
-              You can also <a class="underline underline-offset-4 hover:text-ink dark:hover:text-white" href="https://github.com/paulorsv01/PixelShot/releases/latest">download the zip</a>. PixelShot isn’t notarized by Apple, so macOS blocks a copy from the browser until you choose Open Anyway in System Settings › Privacy &amp; Security.
-            </p>
+            <dl class="-my-4 divide-y divide-ink/10 dark:divide-white/10">
+              <div class="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[13rem_1fr]">
+                <dt class="font-semibold">Network</dt>
+                <dd class="text-base/7 text-pretty text-ink/75 dark:text-white/75">None. A separate process asks GitHub once a day whether there is a new version, and you can turn that off.</dd>
+              </div>
+              <div class="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[13rem_1fr]">
+                <dt class="font-semibold">Files</dt>
+                <dd class="text-base/7 text-pretty text-ink/75 dark:text-white/75">Its own history, your Pictures folder, and whatever you open or choose.</dd>
+              </div>
+              <div class="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[13rem_1fr]">
+                <dt class="font-semibold">Screen and sound</dt>
+                <dd class="text-base/7 text-pretty text-ink/75 dark:text-white/75">Once you allow it in System Settings, and only when you capture or record.</dd>
+              </div>
+              <div class="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[13rem_1fr]">
+                <dt class="font-semibold">Microphone and camera</dt>
+                <dd class="text-base/7 text-pretty text-ink/75 dark:text-white/75">Only in recordings where you turn them on.</dd>
+              </div>
+              <div class="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[13rem_1fr]">
+                <dt class="font-semibold">Keys</dt>
+                <dd class="text-base/7 text-pretty text-ink/75 dark:text-white/75">Only while a recording shows them, and never in a password field.</dd>
+              </div>
+              <div class="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[13rem_1fr]">
+                <dt class="font-semibold">Other programs</dt>
+                <dd class="text-base/7 text-pretty text-ink/75 dark:text-white/75">Not listened to, unless you turn on the command line. Even then a capture waits for your Return, except of apps you choose.</dd>
+              </div>
+            </dl>
           </div>
+        </div>
+      </section>
+
+      <section id="install" class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
+        <div class="mx-auto max-w-7xl px-6">
+          <h2 class="max-w-[24ch] font-display text-4xl font-semibold tracking-tight text-balance wide">Two ways to install it.</h2>
+          <div class="mt-12 grid gap-12 lg:grid-cols-2">
+            <div class="min-w-0">
+              <h3 class="font-semibold">Download it</h3>
+              <a class="mt-4 inline-flex rounded-xl px-5 py-4 font-medium inset-ring inset-ring-ink/15 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink dark:inset-ring-white/20 dark:hover:bg-white/10 dark:focus-visible:outline-white" href="https://github.com/paulorsv01/PixelShot/releases/latest/download/PixelShot.zip">PixelShot.zip</a>
+              <p class="mt-5 max-w-[56ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">
+                PixelShot isn’t notarized by Apple, so macOS blocks a copy from the browser until you choose Open Anyway in System Settings › Privacy &amp; Security.
+              </p>
+            </div>
+            <div class="min-w-0">
+              <h3 class="font-semibold">Or from Terminal</h3>
+              <div class="mt-4 flex items-center gap-4 rounded-xl py-2 pr-2 pl-5 inset-ring inset-ring-ink/15 dark:inset-ring-white/20">
+                <pre class="min-w-0 grow py-2 font-mono text-sm/6 wrap-anywhere whitespace-pre-wrap"><code id="command">curl -fsSL https://github.com/paulorsv01/PixelShot/releases/latest/download/install.sh | bash</code></pre>
+                <button data-copy="#command" class="shrink-0 cursor-pointer rounded-lg px-3 py-2 text-base font-medium inset-ring inset-ring-ink/20 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:text-sm dark:inset-ring-white/25 dark:hover:bg-white/10 dark:focus-visible:outline-white">Copy</button>
+              </div>
+              <p class="mt-5 max-w-[56ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">
+                Scary? <a class="underline underline-offset-4 hover:text-ink dark:hover:text-white" href="https://github.com/paulorsv01/PixelShot/blob/main/install.sh">Read what it runs</a> first. It downloads the latest release, throws it away unless PixelShot signed it, and never asks for your password.
+              </p>
+            </div>
+          </div>
+          <p class="mt-12 max-w-[72ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">
+            Either way it is the public code. GitHub builds each release and vouches for the commit it came from, and only the signature is added afterwards. <a class="underline underline-offset-4 hover:text-ink dark:hover:text-white" href="https://github.com/paulorsv01/PixelShot#install">Check it yourself</a>.
+          </p>
         </div>
       </section>
     </main>

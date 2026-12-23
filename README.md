@@ -103,7 +103,7 @@ An app that sees the screen deserves questions. macOS keeps PixelShot in a sandb
 | Files | The history, your Pictures folder, and what you open or choose |
 | Screen and sound of the Mac | After you allow it in System Settings, and only when you capture or record |
 | Microphone and camera | Only in recordings where you turn them on |
-| Other programs | Not listened to, unless you turn on the [command line](#command-line). They still need your Return for a capture |
+| Other programs | Not listened to, unless you turn on the [command line](#command-line). Even then a capture waits for your Return, except of apps you choose |
 | Keys | Only [while a recording shows them](App/Recording/KeyMonitor.swift), and never in password fields |
 
 You don't have to believe this page. macOS says what it allows, and there is no `network` in the list:
