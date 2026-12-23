@@ -31,6 +31,21 @@ import Testing
         #expect(try store.image(shot.id).width == 80)
     }
 
+    /// Copying and saving give out this file. Without the edits it would show what was cropped away.
+    @Test func theFinishedFileHasTheEdits() throws {
+        let folder = TemporaryFolder()
+        let store = ShotStore(root: folder.url)
+        var shot = record()
+        try store.add(shot, image: secretImage())
+        #expect(try store.png(shot) == Data(contentsOf: store.originalURL(shot.id)))
+        shot.document.crop = PixelRect(x: 40, y: 0, width: 40, height: 60)
+        let file = folder.url.appending(path: "finished.png")
+        try store.png(store.saveEdits(shot)).write(to: file)
+        let cropped = try #require(try PixelBuffer(ImageFile.read(file)))
+        #expect(cropped.width == 40)
+        #expect(cropped.color(at: PixelPoint(x: 5, y: 15))?.hex == "#FFFFFF")
+    }
+
     /// The style as 0.1 stored it. Failing to read it would lose the capture from the history.
     @Test func readsTheLayersOfTheFirstVersions() throws {
         let json = #"{"id": "6F2B1A34-0F0C-4C0E-9D5B-0D6B1D0F5A11", "content": {"guide": {"_0": "vertical", "position": 5}}, "style": {"color": "blue", "lineWidth": 6, "isFilled": false}}"#

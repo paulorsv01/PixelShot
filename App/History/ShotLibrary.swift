@@ -14,6 +14,8 @@ final class ShotLibrary {
     private(set) var revisions: [UUID: Int] = [:]
     /// What is written on the captures that were read already.
     private(set) var texts: [UUID: String] = [:]
+    /// The history opens many times a day with the same pictures in it. Gives them back when macOS needs the memory.
+    @ObservationIgnored private let thumbnails = NSCache<NSString, CGImage>()
     /// Pictures that are being written, whose text would be the one from before.
     @ObservationIgnored private var saving: Set<UUID> = []
     @ObservationIgnored private var unreadable: Set<UUID> = []
@@ -36,8 +38,8 @@ final class ShotLibrary {
         return record
     }
 
-    func add(_ record: ShotRecord, image: CGImage) async throws {
-        try await Self.write(store) { try $0.add(record, image: image) }
+    func add(_ record: ShotRecord, image: CGImage, png: Data? = nil) async throws {
+        try await Self.write(store) { try $0.add(record, image: image, png: png) }
         records.insert(record, at: 0)
     }
 
@@ -135,8 +137,14 @@ final class ShotLibrary {
     func record(_ id: UUID) -> ShotRecord? { records.first { $0.id == id } }
 
     func thumbnail(_ id: UUID) async -> CGImage? {
-        try? await Self.write(store) { try ImageFile.read($0.thumbnailURL(id)) }
+        let key = "\(id) \(revisions[id] ?? 0)" as NSString
+        if let known = thumbnails.object(forKey: key) { return known }
+        let image = try? await Self.write(store) { try ImageFile.read($0.thumbnailURL(id)) }
+        if let image { thumbnails.setObject(image, forKey: key) }
+        return image
     }
+
+    func png(_ record: ShotRecord) async throws -> Data { try await Self.write(store) { try $0.png(record) } }
 
     func rendered(_ record: ShotRecord) async throws -> CGImage {
         try await Self.write(store) { try $0.render(record) }

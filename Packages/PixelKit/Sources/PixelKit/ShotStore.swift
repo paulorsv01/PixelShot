@@ -103,9 +103,10 @@ public struct ShotStore: Sendable {
     public func originalURL(_ id: UUID) -> URL { folder(id).appending(path: File.original) }
     public func thumbnailURL(_ id: UUID) -> URL { folder(id).appending(path: File.thumbnail) }
 
-    public func add(_ record: ShotRecord, image: CGImage) throws {
+    /// `png` is the same image when somebody encoded it already, which takes longer than all the rest.
+    public func add(_ record: ShotRecord, image: CGImage, png: Data? = nil) throws {
         try create(record) {
-            try ImageFile.png(image, scale: record.scale).write(to: originalURL(record.id), options: .atomic)
+            try (png ?? ImageFile.png(image, scale: record.scale)).write(to: originalURL(record.id), options: .atomic)
             try writeThumbnail(record, image: image, wallpaper: nil)
         }
     }
@@ -137,6 +138,12 @@ public struct ShotStore: Sendable {
             throw ImageFileError.encodingFailed
         }
         return output
+    }
+
+    /// The finished image as a file. What is stored already is that file while nothing was changed.
+    public func png(_ record: ShotRecord) throws -> Data {
+        guard record.document.changesPicture else { return try Data(contentsOf: originalURL(record.id)) }
+        return try ImageFile.png(render(record), scale: record.scale)
     }
 
     /// Everything that was recorded, whatever was trimmed later.

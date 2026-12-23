@@ -18,6 +18,9 @@ public struct ShotDocument: Codable, Hashable, Sendable {
         self.ruler = ruler
     }
 
+    /// Whether the finished image is anything else than the capture itself.
+    public var changesPicture: Bool { !layers.isEmpty || crop != nil || backdrop.fill != .none }
+
     public var hasMeasurements: Bool { layers.contains(where: \.isMeasurement) }
 
     /// Whether drawing the layers takes the pixels under them.

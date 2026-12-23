@@ -29,6 +29,8 @@ protocol ScreenCapturing: AnyObject {
     var isAuthorized: Bool { get }
     /// Captures every display at once, leaving out the given windows of this app.
     func freeze(excluding windows: [CGWindowID], showsPointer: Bool) async throws -> [FrozenDisplay]
+    /// Gets ready to leave out windows that just opened, so that the next `freeze` doesn't have to look for them.
+    func prepare(toExclude windows: [CGWindowID]) async
     /// Captures a window on its own, without whatever covers it.
     func captureWindow(_ id: CGWindowID, scale: CGFloat, showsPointer: Bool) async throws -> CGImage
     func wallpaper(for display: CGDirectDisplayID) async -> CGImage?

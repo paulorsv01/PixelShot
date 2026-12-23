@@ -107,7 +107,9 @@ final class ThumbnailController {
             let clock = ContinuousClock()
             var last = clock.now
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
+                // The ones that stay until they are closed have no line that moves, and may be there for days.
+                let isCounting = self?.stack.items.contains { $0.lifetime != nil } == true
+                try? await Task.sleep(for: isCounting ? .milliseconds(100) : .seconds(1))
                 guard let self else { return }
                 let now = clock.now
                 // Nothing expires while the stage hides the thumbnails.

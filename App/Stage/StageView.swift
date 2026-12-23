@@ -129,7 +129,9 @@ final class StageView: NSView {
 
     /// Called while tracking changes, because leaving the edge of an area may change nothing but the cursor.
     private func updateCursor() {
-        cursor = currentCursor
+        let next = currentCursor
+        guard next != cursor else { return }
+        cursor = next
         window?.invalidateCursorRects(for: self)
     }
 

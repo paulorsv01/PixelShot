@@ -11,8 +11,9 @@ final class ShotExporter {
         self.pasteboard = pasteboard
     }
 
-    func copy(_ image: CGImage, scale: CGFloat) throws {
-        let data = try ImageFile.png(image, scale: scale)
+    func copy(_ image: CGImage, scale: CGFloat) throws { try copy(png: ImageFile.png(image, scale: scale)) }
+
+    func copy(png data: Data) {
         pasteboard.clearContents()
         pasteboard.setData(data, forType: .png)
     }
@@ -31,7 +32,11 @@ final class ShotExporter {
 
     @discardableResult
     func save(_ image: CGImage, of record: ShotRecord) throws -> URL {
-        let data = try ImageFile.png(image, scale: record.scale)
+        try save(png: ImageFile.png(image, scale: record.scale), of: record)
+    }
+
+    @discardableResult
+    func save(png data: Data, of record: ShotRecord) throws -> URL {
         let url = try exportURL(record, extension: "png")
         try data.write(to: url, options: .withoutOverwriting)
         return url

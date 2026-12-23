@@ -18,6 +18,24 @@ final class StageController {
 
     var isOpen: Bool { model != nil }
 
+    /// The first glass of an app takes macOS over a tenth of a second. This one is drawn where nobody sees it, so that it is
+    /// not the first shortcut that waits for it.
+    func warmUp() {
+        guard !isOpen, let screen = NSScreen.main, let image = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )?.makeImage() else { return }
+        let display = FrozenDisplay(id: screen.displayID, frame: screen.frame, scale: 1, image: image, windows: [])
+        let panel = StagePanel(frame: display.frame)
+        panel.alphaValue = 0
+        panel.ignoresMouseEvents = true
+        panel.contentView = StageView(display: display, model: StageModel(displays: [display], mode: .area), preferences: preferences)
+        panel.orderBack(nil)
+        panel.displayIfNeeded()
+        CATransaction.flush()
+        panel.orderOut(nil)
+    }
+
     func run(
         _ displays: [FrozenDisplay], mode: StageModel.Mode, medium: StageModel.Medium = .photo,
         request: StageModel.Request? = nil

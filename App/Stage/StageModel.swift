@@ -161,10 +161,12 @@ final class StageModel {
         activeID = request?.proposal?.displayID ?? displays.first?.id
     }
 
-    /// Reads the pixels off the main actor. Measuring starts to work as soon as each display is ready.
+    /// Gets what the mode needs off the main actor. Only measuring looks at the pixels, and it starts to work as soon as
+    /// each display is ready, the one under the pointer first.
     func prepare() async {
         if mode == .text { readTexts() }
-        for display in displays {
+        guard mode == .measure else { return }
+        for display in displays.filter({ $0.id == activeID }) + displays.filter({ $0.id != activeID }) where buffers[display.id] == nil {
             buffers[display.id] = await Self.readPixels(display.image)
         }
     }
@@ -455,6 +457,7 @@ final class StageModel {
             isShowingOptions = false
         }
         if mode == .text { readTexts() }
+        if mode == .measure { Task { await prepare() } }
     }
 
     /// The display under the pointer first, since that is where the words to copy are.

@@ -34,13 +34,14 @@ final class AppModel {
 
     init(
         preferences: Preferences = Preferences(), capturer: any ScreenCapturing = ScreenCapturer(),
-        store: ShotStore = ShotStore(root: AppFolder.history(bundleIdentifier: AppModel.bundleIdentifier))
+        store: ShotStore = ShotStore(root: AppFolder.history(bundleIdentifier: AppModel.bundleIdentifier)),
+        pasteboard: NSPasteboard = .general
     ) {
         self.preferences = preferences
         self.capturer = capturer
         screenAccess = ScreenAccessGuide { capturer.isAuthorized }
         library = ShotLibrary(store: store)
-        exporter = ShotExporter(preferences: preferences)
+        exporter = ShotExporter(preferences: preferences, pasteboard: pasteboard)
         stage = StageController(preferences: preferences, copy: exporter.copy)
         scroll = ScrollController(capturer: capturer)
         thumbnails = ThumbnailController(preferences: preferences, actions: ThumbnailActions(
@@ -79,6 +80,7 @@ final class AppModel {
         Task {
             await library.load()
             await library.prune(preferences.retention)
+            stage.warmUp()
             readTexts()
         }
         // The introduction asks for everything in its own time, whether to look for updates included.
@@ -295,20 +297,27 @@ final class AppModel {
             windowTitle: window?.title, pixelWidth: image.width, pixelHeight: image.height, scale: display.scale,
             document: document
         )
-        let finished = document.layers.isEmpty ? image : record.renderer.render(image, document: document) ?? image
-        if isPrivate || preferences.copiesAutomatically { try exporter.copy(finished, scale: record.scale) }
+        let finished = try await Self.png(image, of: record)
+        if isPrivate || preferences.copiesAutomatically { exporter.copy(png: finished) }
         guard !isPrivate else { return nil }
-        try await library.add(record, image: image)
+        try await library.add(record, image: image, png: document.changesPicture ? nil : finished)
         introduction?.complete(.capture)
-        if preferences.savesAutomatically { try exporter.save(finished, of: record) }
+        if preferences.savesAutomatically { try exporter.save(png: finished, of: record) }
         await showInCorner(record, of: display)
         return record.id
+    }
+
+    /// Once for the clipboard, the history and the folder, and away from the main actor, because it takes up to half a second
+    /// on a large display.
+    @concurrent private static func png(_ image: CGImage, of record: ShotRecord) async throws -> Data {
+        try ImageFile.png(record.renderer.render(image, document: record.document) ?? image, scale: record.scale)
     }
 
     private func showInCorner(_ record: ShotRecord, of display: FrozenDisplay) async {
         let screen = NSScreen.screens.first { $0.displayID == display.id }
         if let thumbnail = await library.thumbnail(record.id) { thumbnails.show(record, image: thumbnail, on: screen) }
         await library.prune(preferences.retention)
+        await capturer.prepare(toExclude: ownWindowIDs)
         readNewTexts()
     }
 
@@ -487,14 +496,14 @@ final class AppModel {
     // MARK: - Using a capture
 
     private enum Finished {
-        case image(CGImage)
+        case png(Data)
         case movie(URL)
     }
 
     private func copy(_ id: UUID, then finish: @escaping () -> Void) {
         withFinished(id) { record, content in
             switch content {
-            case let .image(image): try self.exporter.copy(image, scale: record.scale)
+            case let .png(data): self.exporter.copy(png: data)
             case let .movie(url): try self.exporter.copy(url, of: record)
             }
             finish()
@@ -504,7 +513,7 @@ final class AppModel {
     private func save(_ id: UUID, then finish: @escaping () -> Void) {
         withFinished(id) { record, content in
             switch content {
-            case let .image(image): try self.exporter.save(image, of: record)
+            case let .png(data): try self.exporter.save(png: data, of: record)
             case let .movie(url): try self.exporter.save(url, of: record)
             }
             finish()
@@ -512,10 +521,12 @@ final class AppModel {
     }
 
     private func pin(_ id: UUID, then finish: @escaping () -> Void) {
-        withFinished(id) { record, content in
-            switch content {
-            case let .image(image): self.pins.pin(image, scale: record.scale, on: NSScreen.main)
-            case let .movie(url): self.pins.pin(url, of: record, on: NSScreen.main)
+        guard let record = library.record(id) else { return }
+        attempt {
+            if record.isRecording {
+                self.pins.pin(self.library.store.movieURL(record), of: record, on: NSScreen.main)
+            } else {
+                try await self.pins.pin(self.library.rendered(record), scale: record.scale, on: NSScreen.main)
             }
             finish()
         }
@@ -559,6 +570,7 @@ final class AppModel {
     private func dragFile(_ id: UUID) -> URL? {
         guard let record = library.record(id) else { return nil }
         if record.isRecording { return try? exporter.dragFile(library.store.movieURL(record), of: record) }
+        if !record.document.changesPicture { return try? exporter.dragFile(library.store.originalURL(id), of: record) }
         return (try? library.store.render(record)).flatMap { try? exporter.dragFile($0, of: record) }
     }
 
@@ -566,7 +578,7 @@ final class AppModel {
         guard let record = library.record(id) else { return }
         attempt {
             let content: Finished = try await record.isRecording
-                ? .movie(self.library.store.movieURL(record)) : .image(self.library.rendered(record))
+                ? .movie(self.library.store.movieURL(record)) : .png(self.library.png(record))
             try work(record, content)
         }
     }

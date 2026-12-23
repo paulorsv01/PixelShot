@@ -6,29 +6,61 @@ import VideoToolbox
 
 final class ScreenCapturer: ScreenCapturing {
     var isAuthorized: Bool { CGPreflightScreenCaptureAccess() }
+    private var known: SCShareableContent?
 
     func freeze(excluding excluded: [CGWindowID], showsPointer: Bool) async throws -> [FrozenDisplay] {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        let hidden = content.windows.filter { excluded.contains($0.windowID) }
-        let windows = Self.visibleWindows(excluding: excluded)
-        // All displays start together, so they show the same moment.
-        let captures = content.displays.compactMap { display -> Task<FrozenDisplay, Error>? in
-            guard let screen = NSScreen.screens.first(where: { $0.displayID == display.displayID }) else { return nil }
-            return Task {
-                let filter = SCContentFilter(display: display, excludingWindows: hidden)
-                let scale = CGFloat(filter.pointPixelScale)
-                let configuration = Self.configuration(size: filter.contentRect.size, scale: scale)
-                configuration.showsCursor = showsPointer
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
-                return FrozenDisplay(
-                    id: display.displayID, frame: screen.frame, scale: scale, image: image,
-                    windows: windows.compactMap { $0.frozen(on: display.frame, scale: scale) }
-                )
-            }
+        let content = try await content(listing: excluded)
+        // All displays start together, so they show the same moment, and right away. The list of windows is made while
+        // macOS draws the pictures.
+        let captures = NSScreen.screens.map { screen in
+            (screen, Task.immediate { try await Self.picture(of: screen, hiding: excluded, in: content, showsPointer: showsPointer) })
         }
+        let windows = Self.visibleWindows(excluding: excluded)
         var displays: [FrozenDisplay] = []
-        for capture in captures { try await displays.append(capture.value) }
+        for (screen, picture) in captures {
+            let (id, scale) = (screen.displayID, screen.backingScaleFactor)
+            try await displays.append(FrozenDisplay(
+                id: id, frame: screen.frame, scale: scale, image: picture.value,
+                windows: windows.compactMap { $0.frozen(on: CGDisplayBounds(id), scale: scale) }
+            ))
+        }
         return displays
+    }
+
+    func prepare(toExclude windows: [CGWindowID]) async { _ = try? await content(listing: windows) }
+
+    /// What is on the screen as macOS lists it, which takes about as long as a picture. Only hiding a window needs it, and
+    /// the last list is good for as long as that window and the displays are in it: whatever opened later still shows up.
+    private func content(listing windows: [CGWindowID]) async throws -> SCShareableContent? {
+        guard !windows.isEmpty else { return nil }
+        if let known, windows.allSatisfy({ id in known.windows.contains { $0.windowID == id } }),
+           NSScreen.screens.allSatisfy({ screen in
+               known.displays.contains { $0.displayID == screen.displayID && $0.frame == CGDisplayBounds(screen.displayID) }
+           }) { return known }
+        known = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        return known
+    }
+
+    private static func picture(
+        of screen: NSScreen, hiding excluded: [CGWindowID], in content: SCShareableContent?, showsPointer: Bool
+    ) async throws -> CGImage {
+        let id = screen.displayID
+        let bounds = CGDisplayBounds(id)
+        let configuration = SCScreenshotConfiguration()
+        configuration.width = Int((bounds.width * screen.backingScaleFactor).rounded())
+        configuration.height = Int((bounds.height * screen.backingScaleFactor).rounded())
+        configuration.showsCursor = showsPointer
+        let output: SCScreenshotOutput
+        if let content {
+            guard let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.displayUnavailable }
+            let hidden = content.windows.filter { excluded.contains($0.windowID) }
+            let filter = SCContentFilter(display: display, excludingWindows: hidden)
+            output = try await SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: configuration)
+        } else {
+            output = try await SCScreenshotManager.captureScreenshot(rect: bounds, configuration: configuration)
+        }
+        guard let image = output.sdrImage else { throw CaptureError.displayUnavailable }
+        return image
     }
 
     func captureWindow(_ id: CGWindowID, scale: CGFloat, showsPointer: Bool) async throws -> CGImage {

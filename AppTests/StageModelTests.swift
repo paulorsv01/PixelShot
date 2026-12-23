@@ -38,6 +38,15 @@ struct StageModelTests {
         return (target, isPrivate)
     }
 
+    /// The pixels are only read when something is measured, which here starts after the screen froze.
+    @Test(.timeLimit(.minutes(1))) func measuringWorksAfterStartingWithAnArea() async {
+        let model = await stage(.area)
+        model.select(.measure)
+        while model.buffers[1] == nil { await Task.yield() }
+        model.pointerMoved(to: CGPoint(x: 150, y: 80), on: 1)
+        #expect(model.hoveredColor != nil)
+    }
+
     @Test func draggingCapturesTheAreaOnMouseUp() async {
         let model = await stage()
         drag(model, from: (150, 120), to: (50, 70))
