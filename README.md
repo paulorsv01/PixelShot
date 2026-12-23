@@ -27,7 +27,8 @@ while your desktop stays as it is.
 **Record** an area, a window or a whole display, with the sound of the Mac, a microphone and the pointer if you
 want them. Clicks can be highlighted and keys shown, only the shortcuts or everything you type. Your camera can float over
 it: drag it to another corner, or double-click to fill the recording with it. Afterwards, trim the ends, cut out what went
-wrong in the middle, and let the slow parts play faster. It goes out as MP4 or as a GIF.
+wrong in the middle, and let the slow parts play faster. Crop the picture, to 9:16 for a phone if you like, and put it on
+your wallpaper. It goes out as MP4 or as a GIF.
 
 **Copy the text** of anything on the screen, even where it can't be selected. Click a paragraph, drag around some words, or
 click a QR code or barcode to copy what it says.

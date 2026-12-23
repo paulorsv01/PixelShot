@@ -51,7 +51,7 @@ struct MovieFileTests {
         let movie = folder.url.appending(path: "movie.mp4")
         try await SyntheticMovie.write([SyntheticMovie.red, SyntheticMovie.green, .blue], to: movie)
         let trimmed = folder.url.appending(path: "trimmed.mp4")
-        try await MovieFile.write(movie, edit: MovieEdit(keeping: 1.2 ... 2.6), to: trimmed)
+        try await MovieFile.write(FinishedMovie(movie, edit: MovieEdit(keeping: 1.2 ... 2.6)), to: trimmed)
         #expect(try await abs(MovieFile.details(trimmed).duration - 1.4) < 0.11)
         #expect(try await Hue(MovieFile.frame(trimmed)) == .green)
         #expect(try await Hue(MovieFile.frame(trimmed, at: 1.2)) == .blue)
@@ -68,7 +68,7 @@ struct MovieFileTests {
         edit.remove(1)
         edit.setSpeed(2, of: 1)
         let output = folder.url.appending(path: "output.mp4")
-        try await MovieFile.write(movie, edit: edit, to: output)
+        try await MovieFile.write(FinishedMovie(movie, edit: edit), to: output)
         #expect(try await abs(MovieFile.details(output).duration - 2) < 0.1)
         #expect(try await MovieFile.audioTrackCount(output) == 1)
         for (second, expected) in [(0.5, Hue.red), (1.2, .blue), (1.8, .red)] {
@@ -77,7 +77,7 @@ struct MovieFileTests {
         #expect(try await MovieFile.storedFrameCount(output) <= 122)
 
         edit.isMuted = true
-        try await MovieFile.write(movie, edit: edit, to: output)
+        try await MovieFile.write(FinishedMovie(movie, edit: edit), to: output)
         #expect(try await MovieFile.audioTrackCount(output) == 0)
     }
 }

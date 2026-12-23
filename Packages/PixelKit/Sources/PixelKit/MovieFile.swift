@@ -89,17 +89,15 @@ public enum MovieFile {
     ///
     /// Reports from 0 to 1 how much is done. Cancelling the task stops it.
     public static func write(
-        _ url: URL, edit: MovieEdit, to output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
+        _ movie: FinishedMovie, to output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
-        let movie = try await FinishedMovie(url, edit: edit)
-        try await export(
-            movie.asset, preset: AVAssetExportPresetHighestQuality, composition: movie.composition, to: output, progress: progress
-        )
+        let (asset, composition) = try await movie.assembled()
+        try await export(asset, preset: AVAssetExportPresetHighestQuality, composition: composition, to: output, progress: progress)
     }
 
-    /// The first picture of the finished movie.
-    public static func frame(_ url: URL, edit: MovieEdit) async throws -> CGImage {
-        try await generator(FinishedMovie(url, edit: edit)).image(at: .zero).image
+    /// The first picture of a finished movie.
+    public static func frame(_ movie: FinishedMovie) async throws -> CGImage {
+        try await generator(movie).image(at: .zero).image
     }
 
     /// A movie of the camera that was made together with a recording.
@@ -133,10 +131,10 @@ public enum MovieFile {
             keys: keys, keyPictures: pictures(of: keys, over: size, scale: scale), camera: camera?.track ?? CameraTrack()
         )
         let composition = AVVideoComposition(configuration: .init(
-            customVideoCompositorClass: OverlayCompositor.self,
+            customVideoCompositorClass: MovieCompositor.self,
             frameDuration: CMTime(value: 1, timescale: CMTimeScale(framesPerSecond)),
-            instructions: [OverlayInstruction(
-                timeRange: CMTimeRange(start: .zero, duration: duration), screen: screen.trackID, camera: face, overlays: overlays
+            instructions: [FrameInstruction(
+                timeRange: CMTimeRange(start: .zero, duration: duration), screen: screen.trackID, camera: face, painter: overlays
             )],
             renderSize: CGSize(width: size.width, height: size.height), sourceTrackIDForFrameTiming: kCMPersistentTrackID_Invalid
         ))
@@ -191,9 +189,10 @@ public enum MovieFile {
 
     static func generator(_ url: URL) -> AVAssetImageGenerator { generator(AVURLAsset(url: url)) }
 
-    static func generator(_ movie: FinishedMovie) -> AVAssetImageGenerator {
-        let generator = generator(movie.asset)
-        generator.videoComposition = movie.composition
+    static func generator(_ movie: FinishedMovie) async throws -> AVAssetImageGenerator {
+        let (asset, composition) = try await movie.assembled()
+        let generator = generator(asset)
+        generator.videoComposition = composition
         return generator
     }
 

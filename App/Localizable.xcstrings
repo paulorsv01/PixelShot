@@ -105,6 +105,16 @@
         }
       }
     },
+    "9:16" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "9:16"
+          }
+        }
+      }
+    },
     "10 seconds" : {
       "localizations" : {
         "pt-BR" : {
@@ -1217,6 +1227,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recortar"
+          }
+        }
+      }
+    },
+    "Crop (C)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recortar (C)"
           }
         }
       }

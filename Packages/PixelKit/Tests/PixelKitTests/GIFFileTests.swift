@@ -9,7 +9,7 @@ struct GIFFileTests {
         let movie = folder.url.appending(path: "movie.mp4")
         try await SyntheticMovie.write([SyntheticMovie.red, SyntheticMovie.green, .blue], to: movie)
         let output = folder.url.appending(path: "movie.gif")
-        try await GIFFile.write(movie, edit: MovieEdit(keeping: 0.5 ... 3), options: .init(maxPixels: 80, framesPerSecond: 10), to: output)
+        try await GIFFile.write(FinishedMovie(movie, edit: MovieEdit(keeping: 0.5 ... 3)), options: .init(maxPixels: 80, framesPerSecond: 10), to: output)
         let source = try #require(CGImageSourceCreateWithURL(output as CFURL, nil))
         let frames = try (0 ..< CGImageSourceGetCount(source)).map { index in
             let image = try #require(CGImageSourceCreateImageAtIndex(source, index, nil))
@@ -30,7 +30,7 @@ struct GIFFileTests {
         let movie = folder.url.appending(path: "movie.mp4")
         try await SyntheticMovie.write([SyntheticMovie.red, .blue], to: movie)
         let output = folder.url.appending(path: "movie.gif")
-        let task = Task { try await GIFFile.write(movie, edit: MovieEdit(duration: 2), options: .init(), to: output) }
+        let task = Task { try await GIFFile.write(FinishedMovie(movie, edit: MovieEdit(duration: 2)), options: .init(), to: output) }
         task.cancel()
         await #expect(throws: (any Error).self) { try await task.value }
         #expect(!FileManager.default.fileExists(atPath: output.path(percentEncoded: false)))

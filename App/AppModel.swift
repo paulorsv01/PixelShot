@@ -808,11 +808,12 @@ final class AppModel {
 
     private func openMovie(_ record: ShotRecord) {
         let session = MovieSession(
-            record: record, movie: library.store.originalMovieURL(record.id), preferences: preferences,
+            record: record, movie: library.store.originalMovieURL(record.id), wallpaper: library.store.wallpaper(record.id),
+            preferences: preferences,
             actions: MovieSession.Actions(
                 copy: { try self.exporter.copy($0, of: record) },
                 save: { try self.exporter.save($0, of: record) },
-                keep: { try await self.keepMovieEdit($0, of: record, movie: $1, firstFrame: $2) },
+                keep: { try await self.keepMovieEdit($0, of: record, movie: $1, firstFrame: $2, wallpaper: $3) },
                 finish: { self.windows.finish(record.id) }
             )
         )
@@ -820,7 +821,7 @@ final class AppModel {
             id: record.id, title: record.title,
             size: CaptureWindows.size(
                 for: CGSize(width: record.pixelWidth, height: record.pixelHeight), scale: record.scale,
-                controls: CGSize(width: 0, height: 200), minimum: MovieEditorView.minSize
+                controls: CGSize(width: 290, height: 200), minimum: MovieEditorView.minSize
             ),
             view: AnyView(MovieEditorView(session: session)), hasChanges: { session.hasChanges },
             warning: String(localized: "The original recording stays as it is."),
@@ -837,14 +838,16 @@ final class AppModel {
             },
             didClose: { session.close() }
         ))
+        guard session.wallpaper == nil, let screen = NSScreen.main else { return }
+        attempt { session.wallpaper = await self.capturer.wallpaper(for: screen.displayID) }
     }
 
     private func keepMovieEdit(
-        _ edit: MovieEdit?, of recording: ShotRecord, movie: URL?, firstFrame: CGImage
+        _ edit: MovieEdit?, of recording: ShotRecord, movie: URL?, firstFrame: CGImage, wallpaper: CGImage?
     ) async throws {
         var record = library.record(recording.id) ?? recording
         record.edit = edit
-        try await library.saveMovieEdit(record, movie: movie, firstFrame: firstFrame)
+        try await library.saveMovieEdit(record, movie: movie, firstFrame: firstFrame, wallpaper: wallpaper)
         exporter.removeDragFiles(of: record.id)
         if preferences.copiesAutomatically { try exporter.copy(library.store.movieURL(record), of: record) }
     }

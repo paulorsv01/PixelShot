@@ -16,15 +16,37 @@ final class MovieSession {
     struct Actions {
         var copy: (URL) throws -> Void
         var save: (URL) throws -> Void
-        /// Stores the edit, its movie and its first frame. There is no edit and no movie when nothing was changed.
-        var keep: (MovieEdit?, URL?, CGImage) async throws -> Void
+        /// Stores the edit, its movie, its first frame and its wallpaper. There is no edit and no movie when nothing was changed.
+        var keep: (MovieEdit?, URL?, CGImage, CGImage?) async throws -> Void
         var finish: () -> Void
+    }
+
+    /// What is being pointed out on the picture, which shows all of the recording meanwhile.
+    enum Tool {
+        case crop
     }
 
     let record: ShotRecord
     let duration: TimeInterval
     let player: AVPlayer
-    private(set) var edit: MovieEdit { didSet { if edit != oldValue { outcome = nil } } }
+    private(set) var edit: MovieEdit {
+        didSet {
+            if edit != oldValue { outcome = nil }
+            if edit.look != oldValue.look { refreshPreview() }
+        }
+    }
+    var tool: Tool? {
+        didSet {
+            guard tool != oldValue else { return }
+            if tool != nil { pause() }
+            refreshPreview()
+        }
+    }
+    /// Of the desktop, for the backdrop. It can arrive after the window opens.
+    var wallpaper: CGImage? { didSet { refreshPreview() } }
+    /// What a crop is held to. Automatic leaves it free.
+    private(set) var cropRatio = Backdrop.Ratio.automatic
+    private var lastFill = Backdrop.Fill.wallpaper
     private var past: [MovieEdit] = []
     private var future: [MovieEdit] = []
     /// The moment of the recording on the screen. It never is one that was cut.
@@ -55,16 +77,19 @@ final class MovieSession {
     @ObservationIgnored private var isSeeking = false
     /// What there was before the drag that is going on, which is undone as a whole.
     @ObservationIgnored private var beforeDrag: MovieEdit?
+    /// What the player draws, and whether something changed since it started to be prepared.
+    @ObservationIgnored private var preview: FinishedMovie?
+    @ObservationIgnored private var isPreparingPreview = false
     @ObservationIgnored private var export: Task<URL, any Error>?
     /// The last file written and what it was written for, so that saving after copying is instant.
     @ObservationIgnored private var written: (request: Request, url: URL)?
 
     private struct Request: Equatable {
-        let edit: MovieEdit
+        let movie: FinishedMovie
         let gif: GIFFile.Options?
     }
 
-    init(record: ShotRecord, movie: URL, preferences: Preferences, actions: Actions) {
+    init(record: ShotRecord, movie: URL, wallpaper: CGImage? = nil, preferences: Preferences, actions: Actions) {
         self.record = record
         self.movie = movie
         self.preferences = preferences
@@ -73,12 +98,14 @@ final class MovieSession {
         self.duration = duration
         let edit = record.edit ?? MovieEdit(duration: duration)
         self.edit = edit
+        self.wallpaper = wallpaper
         position = edit.start
         player = AVPlayer(url: movie)
         player.actionAtItemEnd = .pause
         player.currentItem?.audioTimePitchAlgorithm = .spectral
         player.isMuted = edit.isMuted
         seek(to: position)
+        refreshPreview()
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.played(to: time.seconds) }
         }
@@ -105,6 +132,7 @@ final class MovieSession {
 
     func togglePlay() {
         guard !isPlaying else { return pause() }
+        tool = nil
         if position >= edit.end - 0.05 { seek(to: edit.start) }
         isPlaying = true
         player.rate = Float(edit.clips[currentClip].speed)
@@ -153,6 +181,60 @@ final class MovieSession {
                 if self.position != seconds { self.seek(to: self.position) }
             }
         }
+    }
+
+    // MARK: - Picture
+
+    /// Enough for the size of a window. The finished movie is drawn in full.
+    private static let previewPixels = 1920
+    var bounds: PixelRect { PixelRect(x: 0, y: 0, width: record.pixelWidth, height: record.pixelHeight) }
+    var finishedSize: CGSize { edit.look.size(width: record.pixelWidth, height: record.pixelHeight, scale: record.scale) }
+    /// Of what is on the screen, which is the whole recording while a tool is in use.
+    var shownSize: CGSize { tool == nil ? finishedSize : bounds.cgRect.size }
+
+    private func finished(_ edit: MovieEdit) -> FinishedMovie {
+        FinishedMovie(movie, edit: edit, scale: record.scale, wallpaper: edit.look.backdrop.usesWallpaper ? wallpaper : nil)
+    }
+
+    /// A slider changes the picture faster than it can be prepared, so what comes in the meantime waits for its turn.
+    private func refreshPreview() {
+        guard !isPreparingPreview else { return }
+        isPreparingPreview = true
+        Task {
+            defer { isPreparingPreview = false }
+            while true {
+                var shown = MovieEdit(duration: duration)
+                if tool == nil { shown.look = edit.look }
+                let wanted = finished(shown)
+                guard wanted != preview else { return }
+                preview = wanted
+                player.currentItem?.videoComposition = try? await wanted.preview(maxPixels: Self.previewPixels)
+                // A paused player goes on showing the picture that it already drew.
+                if !isPlaying { seek(to: position) }
+            }
+        }
+    }
+
+    var canResetCrop: Bool { edit.look.crop != nil }
+    func resetCrop() { change { $0.look.crop = nil } }
+
+    func previewCrop(_ area: PixelRect) { drag { $0.look.crop = area == bounds ? nil : area } }
+
+    /// Starts with the largest area of that ratio.
+    func setCropRatio(_ ratio: Backdrop.Ratio) {
+        cropRatio = ratio
+        guard let ratio = ratio.value else { return }
+        let area = PixelRect(ratio: ratio, within: bounds, around: (edit.look.crop ?? bounds).center)
+        change { $0.look.crop = area == bounds ? nil : area }
+    }
+
+    func setBackdrop(_ change: (inout Backdrop) -> Void) { self.change { change(&$0.look.backdrop) } }
+    func previewBackdrop(_ change: (inout Backdrop) -> Void) { drag { change(&$0.look.backdrop) } }
+
+    func toggleBackdrop() {
+        let fill = edit.look.backdrop.fill
+        if fill != .none { lastFill = fill }
+        setBackdrop { $0.fill = fill == .none ? lastFill : .none }
     }
 
     // MARK: - Editing
@@ -254,15 +336,16 @@ final class MovieSession {
     func save() { send { try self.actions.save($0); return .saved(bytes: Self.size($0)) } }
     func cancelExport() { export?.cancel() }
     /// What another app gets, written when it asks.
-    func file() async throws -> URL { try await write(Request(edit: edit, gif: format == .gif ? gif : nil)) }
+    func file() async throws -> URL { try await write(Request(movie: finished(edit), gif: format == .gif ? gif : nil)) }
     func finish() { actions.finish() }
 
     /// Keeps the edit in the history. The original stays next to it.
     func commit() async throws {
         guard hasChanges else { return }
         let kept = kept
-        let file = if let kept { try await write(Request(edit: kept, gif: nil)) } else { URL?.none }
-        try await actions.keep(kept, file, MovieFile.frame(movie, edit: kept ?? edit))
+        let file = if let kept { try await write(Request(movie: finished(kept), gif: nil)) } else { URL?.none }
+        let movie = finished(kept ?? edit)
+        try await actions.keep(kept, file, MovieFile.frame(movie), movie.wallpaper)
         written = nil
     }
 
@@ -281,7 +364,7 @@ final class MovieSession {
     }
 
     private func write(_ request: Request) async throws -> URL {
-        if request.gif == nil, request.edit.changesNothing(of: duration) { return movie }
+        if request.gif == nil, request.movie.edit.changesNothing(of: duration) { return movie }
         if let written, written.request == request { return written.url }
         // Two exports would write over the same file.
         export?.cancel()
@@ -292,12 +375,11 @@ final class MovieSession {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let output = folder.appending(path: request.gif == nil ? "recording.mp4" : "recording.gif")
         let report: @Sendable (Double) -> Void = { [weak self] done in Task { @MainActor in self?.advance(to: done) } }
-        let movie = movie
         let export = Task {
             if let gif = request.gif {
-                try await GIFFile.write(movie, edit: request.edit, options: gif, to: output, progress: report)
+                try await GIFFile.write(request.movie, options: gif, to: output, progress: report)
             } else {
-                try await MovieFile.write(movie, edit: request.edit, to: output, progress: report)
+                try await MovieFile.write(request.movie, to: output, progress: report)
             }
             try Task.checkCancellation()
             return output

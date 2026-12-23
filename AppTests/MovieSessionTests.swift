@@ -13,7 +13,7 @@ import Testing
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         return MovieSession(
             record: record, movie: movie, preferences: Preferences(defaults: defaults),
-            actions: .init(copy: copy, save: { _ in }, keep: { _, _, _ in }, finish: {})
+            actions: .init(copy: copy, save: { _ in }, keep: { _, _, _, _ in }, finish: {})
         )
     }
 
@@ -58,6 +58,19 @@ import Testing
         #expect(session.edit.clips.count == 2 && !session.hasChanges)
         session.speed = 2
         #expect(session.edit.clips.map(\.speed) == [1, 2] && session.hasChanges)
+    }
+
+    @Test func `A crop starts as large as its ratio allows and the whole picture is no crop`() {
+        let session = session()
+        session.tool = .crop
+        session.setCropRatio(.square)
+        #expect(session.edit.look.crop == PixelRect(x: 10, y: 0, width: 80, height: 80))
+        #expect(session.shownSize == CGSize(width: 100, height: 80) && session.finishedSize == CGSize(width: 80, height: 80))
+        session.togglePlay()
+        #expect(session.tool == nil && session.shownSize == CGSize(width: 80, height: 80))
+        session.previewCrop(session.bounds)
+        session.endDrag()
+        #expect(session.edit.look.crop == nil && !session.hasChanges)
     }
 
     @Test func `A whole movie goes out as the original file`() async {

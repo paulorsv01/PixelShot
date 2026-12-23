@@ -19,12 +19,12 @@ public enum GIFFile {
 
     /// Reports from 0 to 1 how much is done. Cancelling the task stops it and leaves no file behind.
     public static func write(
-        _ movie: URL, edit: MovieEdit, options: Options, to output: URL,
+        _ movie: FinishedMovie, options: Options, to output: URL,
         progress: @Sendable (Double) -> Void = { _ in }
     ) async throws {
-        let duration = edit.length
+        let duration = movie.edit.length
         let count = max(1, Int((duration * Double(options.framesPerSecond)).rounded()))
-        let generator = try await MovieFile.generator(FinishedMovie(movie, edit: edit))
+        let generator = try await MovieFile.generator(movie)
         generator.maximumSize = CGSize(width: options.maxPixels, height: options.maxPixels)
         // Half a frame of tolerance avoids decoding a picture again only to land between two.
         let tolerance = MovieFile.time(0.5 / Double(options.framesPerSecond))

@@ -475,13 +475,7 @@ public struct ShotRenderer: Sendable {
 
         let target = layout.content
         context.saveGState()
-        if backdrop.fill != .transparent {
-            // Shadow offsets ignore the current transform, so a negative height points down.
-            context.setShadow(
-                offset: CGSize(width: 0, height: -10 * scale), blur: 30 * scale,
-                color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.4)
-            )
-        }
+        if backdrop.fill != .transparent { setShadow(in: context) }
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         if roundsCorners {
             context.addPath(roundedPath(target, radius: layout.cornerRadius))
@@ -491,6 +485,31 @@ public struct ShotRenderer: Sendable {
         context.endTransparencyLayer()
         context.restoreGState()
         return context.makeImage()
+    }
+
+    /// The backdrop by itself, with the shadow of a picture that moves and is drawn over it later. `source` gives its colour.
+    func plate(for layout: Layout, backdrop: Backdrop, source: CGImage, wallpaper: CGImage?) -> CGImage? {
+        guard let context = makeContext(width: Int(layout.canvas.width), height: Int(layout.canvas.height), like: source) else { return nil }
+        let bounds = CGRect(origin: .zero, size: layout.canvas)
+        let outline = roundedPath(layout.content, radius: layout.cornerRadius)
+        fill(bounds, with: backdrop.fill, source: source, wallpaper: wallpaper, in: context)
+        context.saveGState()
+        setShadow(in: context)
+        context.addPath(outline)
+        context.fillPath()
+        context.restoreGState()
+        // What cast the shadow would shine through the soft edge of the corners.
+        context.addPath(outline)
+        context.clip()
+        fill(bounds, with: backdrop.fill, source: source, wallpaper: wallpaper, in: context)
+        return context.makeImage()
+    }
+
+    /// Shadow offsets ignore the current transform, so a negative height points down.
+    private func setShadow(in context: CGContext) {
+        context.setShadow(
+            offset: CGSize(width: 0, height: -10 * scale), blur: 30 * scale, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.4)
+        )
     }
 
     private func fill(

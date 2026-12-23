@@ -19,6 +19,7 @@ public struct MovieEdit: Hashable, Sendable {
     /// In order, without overlaps, and never empty.
     public private(set) var clips: [Clip]
     public var isMuted = false
+    public var look = MovieLook()
 
     public init(keeping range: ClosedRange<TimeInterval>) {
         clips = [Clip(start: range.lowerBound, end: range.upperBound)]
@@ -34,7 +35,7 @@ public struct MovieEdit: Hashable, Sendable {
 
     /// Whether the finished movie is the recording itself. A cut that took nothing out changes nothing.
     public func changesNothing(of duration: TimeInterval) -> Bool {
-        start < 0.01 && end > duration - 0.01 && gaps.isEmpty && clips.allSatisfy { $0.speed == 1 } && !isMuted
+        start < 0.01 && end > duration - 0.01 && gaps.isEmpty && clips.allSatisfy { $0.speed == 1 } && !isMuted && look.changesNothing
     }
 
     /// What was taken out between two clips.
@@ -107,7 +108,7 @@ public struct MovieEdit: Hashable, Sendable {
 
 extension MovieEdit: Codable {
     private enum CodingKeys: CodingKey {
-        case clips, isMuted
+        case clips, isMuted, look
     }
 
     public init(from decoder: any Decoder) throws {
@@ -122,5 +123,6 @@ extension MovieEdit: Codable {
             throw DecodingError.dataCorruptedError(forKey: .clips, in: values, debugDescription: "Something has to stay.")
         }
         isMuted = try values.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
+        look = try values.decodeIfPresent(MovieLook.self, forKey: .look) ?? MovieLook()
     }
 }

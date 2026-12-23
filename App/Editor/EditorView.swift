@@ -219,27 +219,10 @@ private struct EditorSidebar: View {
     }
 
     private var backdrop: some View {
-        Section("Backdrop") {
-            ForEach([Backdrop.Fill.wallpaper, .blurredWallpaper, .windowColor, .transparent, .none], id: \.self) { fill in
-                Label { Text(fill.title) } icon: { BackdropSwatch(fill: fill, wallpaper: session.wallpaper) }
-            }
-            if model.document.backdrop.fill != .none {
-                SliderRow(
-                    title: "Padding", value: Text(model.document.backdrop.padding, format: .percent.precision(.fractionLength(0))),
-                    range: 0 ... 0.25,
-                    position: .init(get: { model.document.backdrop.padding }, set: { padding in
-                        model.previewBackdrop { $0.padding = padding }
-                    }), commit: model.commitPreview
-                )
-                .selectionDisabled()
-                Picker("Ratio", selection: .init(get: { model.document.backdrop.ratio }, set: { ratio in
-                    model.setBackdrop { $0.ratio = ratio }
-                })) {
-                    ForEach(Backdrop.Ratio.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .selectionDisabled()
-            }
-        }
+        BackdropSection(
+            backdrop: model.document.backdrop, fills: [.wallpaper, .blurredWallpaper, .windowColor, .transparent, .none],
+            wallpaper: session.wallpaper, set: model.setBackdrop, preview: model.previewBackdrop, commit: model.commitPreview
+        )
     }
 
     private var measurements: some View {
@@ -251,61 +234,6 @@ private struct EditorSidebar: View {
             .tint(Color.quietSelection)
         }
         .selectionDisabled()
-    }
-}
-
-private struct SliderRow: View {
-    let title: LocalizedStringKey
-    let value: Text
-    let range: ClosedRange<CGFloat>
-    @Binding var position: CGFloat
-    let commit: () -> Void
-
-    var body: some View {
-        VStack(spacing: 2) {
-            HStack {
-                Text(title)
-                Spacer()
-                value.monospacedDigit().foregroundStyle(.secondary)
-            }
-            Slider(value: $position, in: range) { isEditing in
-                if !isEditing { commit() }
-            }
-            .labelsHidden()
-            .tint(Color.accent)
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct BackdropSwatch: View {
-    let fill: Backdrop.Fill
-    let wallpaper: CGImage?
-
-    var body: some View {
-        switch fill {
-        case .wallpaper: framed(picture)
-        case .blurredWallpaper: framed(picture.blur(radius: 3))
-        case .windowColor: framed(Color(red: 0.8, green: 0.87, blue: 0.99))
-        case .transparent: framed(Image(systemName: "checkerboard.rectangle").resizable().foregroundStyle(.secondary))
-        case .none: framed(Color.clear)
-        }
-    }
-
-    private func framed(_ content: some View) -> some View {
-        content
-            .frame(width: 26, height: 18)
-            .clipShape(.rect(cornerRadius: 5))
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.2)) }
-    }
-
-    @ViewBuilder private var picture: some View {
-        if let wallpaper {
-            Image(decorative: wallpaper, scale: 1).resizable().aspectRatio(contentMode: .fill)
-        } else {
-            Image(systemName: "photo")
-        }
     }
 }
 
@@ -343,29 +271,6 @@ private extension EditorModel.Tool {
         case .redaction: "Redact"
         case .spotlight: "Spotlight"
         case .measure: "Measure"
-        }
-    }
-}
-
-private extension Backdrop.Fill {
-    var title: LocalizedStringResource {
-        switch self {
-        case .wallpaper: "Wallpaper"
-        case .blurredWallpaper: "Blurred"
-        case .windowColor: "Window color"
-        case .transparent: "Transparent"
-        case .none: "No backdrop"
-        }
-    }
-}
-
-private extension Backdrop.Ratio {
-    var title: LocalizedStringResource {
-        switch self {
-        case .automatic: "Automatic"
-        case .wide: "16:9"
-        case .classic: "4:3"
-        case .square: "1:1"
         }
     }
 }

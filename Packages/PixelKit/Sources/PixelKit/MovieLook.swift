@@ -1,0 +1,41 @@
+import CoreGraphics
+import Foundation
+
+/// How the pictures of a finished movie differ from what was recorded. Everything is in pixels of the recording.
+public struct MovieLook: Hashable, Sendable {
+    /// The part that stays. Nil is all of it.
+    public var crop: PixelRect?
+    /// What is around it.
+    public var backdrop = Backdrop()
+
+    public init() {}
+
+    public var changesNothing: Bool { crop == nil && backdrop.fill == .none }
+
+    /// Where the picture goes in the finished movie.
+    public func layout(width: Int, height: Int, scale: CGFloat) -> ShotRenderer.Layout {
+        ShotRenderer(scale: scale).layout(imageWidth: width, imageHeight: height, document: ShotDocument(crop: crop, backdrop: backdrop))
+    }
+
+    /// The size of the finished movie. Encoders only take even numbers.
+    public func size(width: Int, height: Int, scale: CGFloat) -> CGSize {
+        layout(width: width, height: height, scale: scale).canvas.even
+    }
+}
+
+extension CGSize {
+    var even: CGSize { CGSize(width: max(2, (width / 2).rounded(.down) * 2), height: max(2, (height / 2).rounded(.down) * 2)) }
+}
+
+extension MovieLook: Codable {
+    private enum CodingKeys: CodingKey {
+        case crop, backdrop
+    }
+
+    /// What is missing wasn't there yet when it was stored.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        crop = try values.decodeIfPresent(PixelRect.self, forKey: .crop)
+        backdrop = try values.decodeIfPresent(Backdrop.self, forKey: .backdrop) ?? Backdrop()
+    }
+}

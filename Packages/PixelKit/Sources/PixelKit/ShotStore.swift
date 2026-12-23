@@ -162,10 +162,11 @@ public struct ShotStore: Sendable {
 
     /// Keeps the edited movie next to the original, which stays as it was recorded.
     /// Without an edit in the record, the original becomes the finished movie again.
-    public func saveMovieEdit(_ record: ShotRecord, movie: URL?, firstFrame: CGImage) throws {
+    public func saveMovieEdit(_ record: ShotRecord, movie: URL?, firstFrame: CGImage, wallpaper: CGImage? = nil) throws {
         let edited = editedMovieURL(record.id)
         try? FileManager.default.removeItem(at: edited)
         if let movie { try FileManager.default.moveItem(at: movie, to: edited) }
+        try writeWallpaper(wallpaper, of: record, isUsed: record.edit?.look.backdrop.usesWallpaper == true)
         try ImageFile.thumbnail(firstFrame).write(to: thumbnailURL(record.id), options: .atomic)
         try writeRecord(record)
     }
@@ -201,13 +202,7 @@ public struct ShotStore: Sendable {
             image = burned
             record.document.layers.removeAll(where: \.isRedaction)
         }
-        if record.document.backdrop.usesWallpaper {
-            if let wallpaper {
-                try ImageFile.png(wallpaper, scale: record.scale).write(to: wallpaperURL(record.id), options: .atomic)
-            }
-        } else {
-            try? FileManager.default.removeItem(at: wallpaperURL(record.id))
-        }
+        try writeWallpaper(wallpaper, of: record, isUsed: record.document.backdrop.usesWallpaper)
         try writeThumbnail(record, image: image, wallpaper: wallpaper ?? self.wallpaper(record.id))
         try writeRecord(record)
         return record
@@ -307,6 +302,15 @@ public struct ShotStore: Sendable {
     private func writeThumbnail(_ record: ShotRecord, image: CGImage, wallpaper: CGImage?) throws {
         let rendered = record.renderer.render(image, document: record.document, wallpaper: wallpaper) ?? image
         try ImageFile.thumbnail(rendered).write(to: thumbnailURL(record.id), options: .atomic)
+    }
+
+    /// Without a new one, the one from before stays for as long as it is used.
+    private func writeWallpaper(_ wallpaper: CGImage?, of record: ShotRecord, isUsed: Bool) throws {
+        if !isUsed {
+            try? FileManager.default.removeItem(at: wallpaperURL(record.id))
+        } else if let wallpaper {
+            try ImageFile.png(wallpaper, scale: record.scale).write(to: wallpaperURL(record.id), options: .atomic)
+        }
     }
 
     private func writeRecord(_ record: ShotRecord) throws {

@@ -6,42 +6,65 @@ import SwiftUI
 struct MovieEditorView: View {
     @Bindable var session: MovieSession
 
-    static let minSize = CGSize(width: 860, height: 520)
+    /// Narrower than this, the controls of the clips and of the export don't fit next to each other.
+    static let minSize = CGSize(width: 1080, height: 600)
 
     var body: some View {
+        NavigationSplitView {
+            MovieSidebar(session: session).navigationSplitViewColumnWidth(min: 210, ideal: 230, max: 300)
+        } detail: {
+            picture.safeAreaBar(edge: .bottom) { controls }
+        }
+        .navigationTitle(session.record.title)
+        .navigationSubtitle(Text(verbatim: "\(Int(session.finishedSize.width)) × \(Int(session.finishedSize.height)) px"))
+        .toolbar { toolbar }
+        .frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
+    }
+
+    private var picture: some View {
         MovieSurface(session: session)
-            .aspectRatio(CGSize(width: session.record.pixelWidth, height: session.record.pixelHeight), contentMode: .fit)
-            .frame(
-                maxWidth: CGFloat(session.record.pixelWidth) / session.record.scale,
-                maxHeight: CGFloat(session.record.pixelHeight) / session.record.scale
-            )
+            .overlay {
+                if session.tool == .crop {
+                    AreaPicker(
+                        area: session.edit.look.crop, bounds: session.bounds, ratio: session.cropRatio.value.map(Double.init),
+                        change: session.previewCrop, commit: session.endDrag
+                    )
+                }
+            }
+            .aspectRatio(session.shownSize, contentMode: .fit)
+            .frame(maxWidth: session.shownSize.width / session.record.scale, maxHeight: session.shownSize.height / session.record.scale)
             .clipShape(.rect(cornerRadius: Space.xs))
             .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
             .padding(Space.xl)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaBar(edge: .bottom) { controls }
-            .navigationTitle(session.record.title)
-            .navigationSubtitle(Text(verbatim: "\(session.record.pixelWidth) × \(session.record.pixelHeight) px"))
-            .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Undo", systemImage: "arrow.uturn.backward") { session.undo() }.disabled(!session.canUndo)
-                    Button("Redo", systemImage: "arrow.uturn.forward") { session.redo() }.disabled(!session.canRedo)
-                }
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Use Everything", systemImage: "arrow.counterclockwise") { session.reset() }
-                        .help("Go back to the recording as it was")
-                        .disabled(session.isWhole)
-                }
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { session.finish() }
-                        .buttonStyle(MainActionStyle())
-                        .help("Keep the changes and close")
-                        .disabled(session.progress != nil)
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .principal) {
+            Toggle(isOn: .init(get: { session.tool == .crop }, set: { session.tool = $0 ? .crop : nil })) {
+                Label { Text("Crop") } icon: {
+                    Image(systemName: "crop").foregroundStyle(session.tool == .crop ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
                 }
             }
-            .frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
+            .help("Crop (C)")
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("Undo", systemImage: "arrow.uturn.backward") { session.undo() }.disabled(!session.canUndo)
+            Button("Redo", systemImage: "arrow.uturn.forward") { session.redo() }.disabled(!session.canRedo)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) {
+            Button("Use Everything", systemImage: "arrow.counterclockwise") { session.reset() }
+                .help("Go back to the recording as it was")
+                .disabled(session.isWhole)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { session.finish() }
+                .buttonStyle(MainActionStyle())
+                .help("Keep the changes and close")
+                .disabled(session.progress != nil)
+        }
     }
 
     private var controls: some View {
@@ -68,6 +91,37 @@ struct MovieEditorView: View {
         }
         .padding(.horizontal, Space.xl)
         .padding(.vertical, Space.l)
+    }
+}
+
+private struct MovieSidebar: View {
+    let session: MovieSession
+
+    var body: some View {
+        List(selection: .init(get: { session.edit.look.backdrop.fill }, set: { fill in
+            if let fill { session.setBackdrop { $0.fill = fill } }
+        })) {
+            if session.tool == .crop { crop }
+            // A movie has no transparent pixels.
+            BackdropSection(
+                backdrop: session.edit.look.backdrop, fills: [.wallpaper, .blurredWallpaper, .windowColor, .none], wallpaper: session.wallpaper,
+                set: session.setBackdrop, preview: session.previewBackdrop, commit: session.endDrag
+            )
+        }
+        .listStyle(.sidebar)
+    }
+
+    private var crop: some View {
+        Section("Crop") {
+            Text("Drag over what should stay.").foregroundStyle(.secondary)
+            Picker("Ratio", selection: .init(get: { session.cropRatio }, set: session.setCropRatio)) {
+                ForEach(Backdrop.Ratio.allCases, id: \.self) { ratio in
+                    if ratio == .automatic { Text("Free").tag(ratio) } else { Text(ratio.title).tag(ratio) }
+                }
+            }
+            Button("Show Everything") { session.resetCrop() }.disabled(!session.canResetCrop)
+        }
+        .selectionDisabled()
     }
 }
 
@@ -264,6 +318,7 @@ private final class MovieView: NSView {
         case .leftArrow: return session.step(by: isFast ? -10 : -1)
         case .rightArrow: return session.step(by: isFast ? 10 : 1)
         case .delete, .deleteForward: return session.removeClip()
+        case .carriageReturn, .enter where session.tool != nil: return session.tool = nil
         default: break
         }
         switch event.charactersIgnoringModifiers?.lowercased() {
@@ -272,6 +327,8 @@ private final class MovieView: NSView {
         case "o": session.endHere()
         case "s": session.split()
         case "m": session.toggleSound()
+        case "c": session.tool = session.tool == .crop ? nil : .crop
+        case "b": session.toggleBackdrop()
         default: super.keyDown(with: event)
         }
     }

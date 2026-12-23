@@ -59,6 +59,25 @@ public struct PixelRect: Hashable, Codable, Sendable {
         )
     }
 
+    /// The largest one of a ratio that fits, as close to `center` as `bounds` allows.
+    public init(ratio: Double, within bounds: PixelRect, around center: PixelPoint) {
+        let width = min(Double(bounds.width), Double(bounds.height) * ratio)
+        let size = (width: Int(width.rounded(.down)), height: Int((width / ratio).rounded(.down)))
+        self.init(
+            x: min(max(center.x - size.width / 2, bounds.x), bounds.maxX - size.width),
+            y: min(max(center.y - size.height / 2, bounds.y), bounds.maxY - size.height), width: size.width, height: size.height
+        )
+    }
+
+    /// The same size somewhere else, as far as `bounds` allows.
+    public func moved(x: Int, y: Int, within bounds: PixelRect) -> PixelRect {
+        PixelRect(
+            x: min(max(self.x + x, bounds.x), bounds.maxX - width), y: min(max(self.y + y, bounds.y), bounds.maxY - height),
+            width: width, height: height
+        )
+    }
+
+    public var center: PixelPoint { PixelPoint(x: x + width / 2, y: y + height / 2) }
     public var maxX: Int { x + width }
     public var maxY: Int { y + height }
     public var isEmpty: Bool { width <= 0 || height <= 0 }

@@ -192,7 +192,7 @@ public struct Backdrop: Codable, Hashable, Sendable {
     }
 
     public enum Ratio: String, Codable, CaseIterable, Hashable, Sendable {
-        case automatic, wide, classic, square
+        case automatic, wide, classic, square, tall
 
         public var value: CGFloat? {
             switch self {
@@ -200,6 +200,7 @@ public struct Backdrop: Codable, Hashable, Sendable {
             case .wide: 16 / 9
             case .classic: 4 / 3
             case .square: 1
+            case .tall: 9 / 16
             }
         }
     }
