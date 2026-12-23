@@ -61,6 +61,39 @@ struct StageBarTests {
         #expect(isStage(1100, 700))
     }
 
+    /// Turning on the sound once made the bar wider and the options taller, so the switch went away from under the pointer
+    /// that had just clicked it.
+    @Test func nothingMovesWhileOptionsChange() async throws {
+        let preferences = Preferences(defaults: UserDefaults(suiteName: "StageBarTests-\(UUID())")!)
+        let (stage, model, window) = try await stage(preferences)
+        defer { window.close() }
+        model.select(.video)
+        model.isShowingOptions = true
+        let bar = try #require(stage.subviews.lazy.compactMap { $0 as? NSHostingView<StageBar> }.first)
+        func places() async throws -> [CGRect] {
+            try await Task.sleep(for: .milliseconds(500))
+            return [bar.rootView.footprint.groups, bar.rootView.footprint.accessory]
+        }
+
+        let before = try await places()
+        #expect(before.allSatisfy { !$0.isEmpty })
+        let microphone = InputDevice.standard(.microphone)?.id ?? "microphone", camera = InputDevice.standard(.camera)?.id ?? "camera"
+        let changes: [(String, () -> Void)] = [
+            ("system audio", { preferences.recording.recordsSystemAudio = true }),
+            ("microphone", { preferences.recording.microphoneID = microphone }),
+            ("camera", { preferences.recording.cameraID = camera }),
+            ("keys", { preferences.recording.shownKeys = .all }),
+            ("timer", { preferences.delay = 10 }),
+            ("shape", { preferences.areaShape.kind = .wide }),
+            ("size", { preferences.areaShape.kind = .size }),
+            ("window", { model.select(.window) }),
+        ]
+        for (name, change) in changes {
+            change()
+            #expect(try await places() == before, "\(name)")
+        }
+    }
+
     /// With an area already chosen, moving away from its corner changes nothing but the cursor, which once stayed the
     /// one that resizes.
     @Test func theCursorFollowsThePointer() async throws {
@@ -92,13 +125,15 @@ struct StageBarTests {
     /// The first button of the bar, with the origin at the top-left corner.
     private static let photo = CGPoint(x: size.width / 2 - StageBar.width / 2 + 30, y: size.height - 28 - StageBar.margin - 28)
 
-    private func stage() async throws -> (StageView, StageModel, NSWindow) {
+    private func stage(
+        _ preferences: Preferences = Preferences(defaults: UserDefaults(suiteName: "StageBarTests")!)
+    ) async throws -> (StageView, StageModel, NSWindow) {
         let display = FrozenDisplay(
             id: 1, frame: CGRect(origin: .zero, size: Self.size), scale: 1,
             image: Screens.image(width: Int(Self.size.width), height: Int(Self.size.height), boxes: []), windows: []
         )
         let model = StageModel(displays: [display], mode: .area)
-        let stage = StageView(display: display, model: model, preferences: Preferences(defaults: UserDefaults(suiteName: "StageBarTests")!))
+        let stage = StageView(display: display, model: model, preferences: preferences)
         let window = NSWindow(contentRect: display.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.alphaValue = 0

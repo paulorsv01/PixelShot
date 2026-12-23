@@ -186,7 +186,7 @@ struct StageBar: View {
 
     private var targets: [GlassChoices<Target>.Choice] {
         var choices: [GlassChoices<Target>.Choice] = [
-            .init(value: .area, title: "Area", icon: .symbol("rectangle.dashed"), help: "Drag over an area"),
+            .init(value: .area, title: "Area", icon: areaIcon, help: "Drag over an area"),
             .init(value: .window, title: "Window", icon: .symbol("macwindow"), help: "Click a window (Space)"),
             .init(value: .screen, title: "Screen", icon: .symbol("display"), help: "The whole display (Return)"),
         ]
@@ -194,6 +194,13 @@ struct StageBar: View {
             choices.append(.init(value: .scroll, title: "Scrolling", icon: .symbol("arrow.up.and.down.text.horizontal"), help: "A page that scrolls (S)"))
         }
         return choices
+    }
+
+    /// What the area is held to is said here, where it takes no room.
+    private var areaIcon: GlassChoices<Target>.Icon {
+        let shape = preferences.areaShape
+        guard model.request == nil, shape.kind != .free else { return .symbol("rectangle.dashed") }
+        return .text(shape.size.map { "\($0.width)×\($0.height)" } ?? shape.kind.name)
     }
 
     private func select(_ target: Target) {
@@ -230,35 +237,46 @@ struct StageBar: View {
         }
     }
 
-    /// Also shows at a glance what is on, since sound and a countdown surprise whoever forgot about them.
+    /// Also shows at a glance what is on, since sound and a countdown surprise whoever forgot about them. Everything has its place
+    /// even when it is off, so that turning it on moves nothing.
     private var optionsButton: some View {
         Button { model.isShowingOptions.toggle() } label: {
             HStack(spacing: Space.s) {
-                if model.medium == .video, preferences.recording.microphoneID != nil {
-                    Image(systemName: "mic.fill").accessibilityLabel("Microphone on")
-                }
-                if model.medium == .video, preferences.recording.recordsSystemAudio {
-                    Image(systemName: "speaker.wave.2.fill").accessibilityLabel("System audio on")
-                }
-                if model.shape.kind != .free {
-                    if let size = model.shape.size {
-                        Text(verbatim: Ruler.pixels.label(width: size.width, height: size.height)).monospacedDigit()
-                    } else {
-                        model.shape.kind.title
-                    }
-                }
-                if preferences.delay > 0 {
-                    Label { Text(verbatim: "\(preferences.delay)").monospacedDigit() } icon: { Image(systemName: "timer") }
-                        .labelStyle(.titleAndIcon)
-                        .labelIconToTitleSpacing(3)
+                if model.medium == .video {
+                    source("mic", isOn: preferences.recording.microphoneID != nil).accessibilityLabel("Microphone on")
+                    source("speaker.wave.2", isOn: preferences.recording.recordsSystemAudio).accessibilityLabel("System audio on")
+                    source("web.camera", isOn: preferences.recording.cameraID != nil).accessibilityLabel("Camera on")
                 }
                 Image(systemName: "slider.horizontal.3").accessibilityLabel("Options")
+                    .overlay(alignment: .topTrailing) {
+                        if preferences.delay > 0 { countdown.offset(x: 14, y: -11) }
+                    }
             }
         }
         .buttonStyle(GlassButtonStyle())
         .pointerOnly()
         .help("Options")
         .alignmentGuide(.options) { $0[.trailing] }
+    }
+
+    private func source(_ symbol: String, isOn: Bool) -> some View {
+        Image(systemName: symbol)
+            .symbolVariant(isOn ? .fill : .none)
+            .opacity(isOn ? 1 : 0.35)
+            .frame(width: 26)
+            .accessibilityHidden(!isOn)
+    }
+
+    private var countdown: some View {
+        Text("\(preferences.delay) s")
+            .font(.caption.weight(.bold))
+            .monospacedDigit()
+            .foregroundStyle(Color.ink)
+            .padding(.horizontal, 5)
+            .frame(minHeight: 16)
+            .background(Color.accent, in: .capsule)
+            .fixedSize()
+            .accessibilityLabel("Timer")
     }
 }
 

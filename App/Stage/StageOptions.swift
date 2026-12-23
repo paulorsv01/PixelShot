@@ -1,18 +1,24 @@
 import SwiftUI
 
-/// What can be set before a capture, over the bar. It isn't a menu because the stage covers those.
+/// What can be set before a capture, over the bar. It isn't a menu because the stage covers those. Every row is always there, so
+/// that whatever is clicked stays under the pointer.
 struct StageOptions: View {
     @Bindable var preferences: Preferences
     let model: StageModel
-    @State private var microphones = InputDevice.connected(.microphone)
-    @State private var cameras = InputDevice.connected(.camera)
+    @State private var devices = [
+        InputDevice.Kind.microphone: InputDevice.connected(.microphone), .camera: InputDevice.connected(.camera),
+    ]
+    /// Which list of devices is open.
+    @State private var listed: InputDevice.Kind?
 
     var body: some View {
         VStack(spacing: Space.m) {
             row("Timer", "timer") {
                 Segments(values: Preferences.delays, selection: $preferences.delay) { $0 == 0 ? Text("None") : Text("\($0) s") }
             }
-            if model.mode == .area { shape }
+            shape
+                .disabled(model.mode != .area)
+                .opacity(model.mode == .area ? 1 : 0.4)
             if model.medium == .video {
                 row("Frames per second", "film") {
                     Segments(values: RecordingOptions.frameRates, selection: $preferences.recording.framesPerSecond) {
@@ -21,12 +27,14 @@ struct StageOptions: View {
                 }
                 Divider()
                 toggle("System audio", "speaker.wave.2", $preferences.recording.recordsSystemAudio)
-                device("Microphone", "microphone", of: .microphone, in: microphones, $preferences.recording.microphoneID)
-                device("Camera", "web.camera", of: .camera, in: cameras, $preferences.recording.cameraID)
+                device("Microphone", "microphone", .microphone)
+                device("Camera", "web.camera", .camera)
                 Divider()
                 toggle("Pointer", "cursorarrow", $preferences.recording.showsPointer)
                 toggle("Highlight clicks", "cursorarrow.click", $preferences.recording.highlightsClicks)
-                keys
+                row("Keys", "keyboard") {
+                    Segments(values: [nil, .shortcuts, .all], selection: $preferences.recording.shownKeys) { Text($0?.shortTitle ?? "Off") }
+                }
             } else {
                 // Without a timer, the pointer is busy choosing on the frozen picture.
                 toggle("Pointer", "cursorarrow", $preferences.showsPointer)
@@ -37,15 +45,16 @@ struct StageOptions: View {
         .toggleStyle(.switch)
         .controlSize(.small)
         .padding(Space.l)
-        .frame(width: 340)
+        .frame(width: 356)
+        .overlayPreferenceValue(ListPlace.self) { place in
+            if let listed, let place { list(of: listed, over: place) }
+        }
         // While the panel grows, the rows are already where they end up, over the bar.
         .clipShape(.rect(cornerRadius: GlassBar.height / 2))
         .glassEffect(.regular, in: .rect(cornerRadius: GlassBar.height / 2))
-        .animation(.snappy(duration: 0.25), value: preferences.areaShape.kind)
         .onChange(of: preferences.areaShape) { model.reshapeSelection() }
-        .animation(.snappy(duration: 0.25), value: preferences.recording.microphoneID == nil)
-        .animation(.snappy(duration: 0.25), value: preferences.recording.cameraID == nil)
-        .animation(.snappy(duration: 0.25), value: preferences.recording.shownKeys == nil)
+        .animation(.snappy(duration: 0.2), value: preferences.recording)
+        .animation(.snappy(duration: 0.2), value: listed)
     }
 
     private func row(_ title: LocalizedStringKey, _ symbol: String, @ViewBuilder control: () -> some View) -> some View {
@@ -76,7 +85,6 @@ struct StageOptions: View {
                 }
                 .font(.body)
                 .fixedSize()
-                .transition(.opacity)
             }
         }
         HStack {
@@ -97,55 +105,98 @@ struct StageOptions: View {
             .onExitCommand { model.press(.escape) }
     }
 
-    // MARK: - Keys
-
-    @ViewBuilder private var keys: some View {
-        toggle("Show keys", "keyboard", .init(get: { preferences.recording.shownKeys != nil }, set: {
-            preferences.recording.shownKeys = $0 ? .shortcuts : nil
-        }))
-        if let shown = preferences.recording.shownKeys {
-            HStack {
-                Spacer()
-                Segments(values: ShownKeys.allCases, selection: .init(get: { shown }, set: { preferences.recording.shownKeys = $0 })) {
-                    Text($0.title)
-                }
-            }
-            .padding(.top, -Space.s)
-            .transition(.opacity)
-        }
-    }
-
     // MARK: - Microphone and camera
 
-    /// The list only shows up when there is something to choose.
-    @ViewBuilder private func device(
-        _ title: LocalizedStringKey, _ symbol: String, of kind: InputDevice.Kind, in devices: [InputDevice], _ selection: Binding<String?>
-    ) -> some View {
-        toggle(title, symbol, .init(get: { selection.wrappedValue != nil }, set: {
-            selection.wrappedValue = $0 ? InputDevice.standard(kind)?.id : nil
-        }))
-        .disabled(devices.isEmpty)
-        if selection.wrappedValue != nil, devices.count > 1 {
-            VStack(spacing: 0) { ForEach(devices) { choice($0, selection) } }
-                .padding(.leading, 20 + Space.m)
-                .padding(.top, -Space.s)
-                .transition(.opacity)
-        }
+    private func selection(_ kind: InputDevice.Kind) -> Binding<String?> {
+        kind == .microphone ? $preferences.recording.microphoneID : $preferences.recording.cameraID
     }
 
-    private func choice(_ device: InputDevice, _ selection: Binding<String?>) -> some View {
-        let isSelected = selection.wrappedValue == device.id
-        return Button { selection.wrappedValue = device.id } label: {
-            HStack(spacing: Space.s) {
-                Text(verbatim: device.name).lineLimit(1).foregroundStyle(.primary.opacity(isSelected ? 1 : 0.7))
-                Spacer(minLength: 0)
-                Image(systemName: "checkmark").font(.callout.weight(.semibold)).opacity(isSelected ? 1 : 0)
+    /// The name is only there when there is something to choose.
+    private func device(_ title: LocalizedStringKey, _ symbol: String, _ kind: InputDevice.Kind) -> some View {
+        let devices = devices[kind] ?? [], selection = selection(kind)
+        return row(title, symbol) {
+            if devices.count > 1, let chosen = devices.first(where: { $0.id == selection.wrappedValue }) {
+                Button { listed = kind } label: {
+                    HStack(spacing: Space.xs) {
+                        Text(verbatim: chosen.name).lineLimit(1).truncationMode(.tail)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).imageScale(.small)
+                    }
+                    .foregroundStyle(.primary.opacity(0.7))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .pointerOnly()
+                .anchorPreference(key: ListPlace.self, value: .bounds) { listed == kind ? $0 : nil }
             }
-            .frame(minHeight: 26)
+            Toggle(title, isOn: .init(get: { selection.wrappedValue != nil }, set: {
+                selection.wrappedValue = $0 ? InputDevice.standard(kind)?.id : nil
+            }))
+            .labelsHidden()
+            .tint(Color.accent)
+            .pointerOnly()
+        }
+        .disabled(devices.isEmpty)
+    }
+
+    /// Over the other rows, with the chosen one where its name was. A click anywhere else closes it.
+    private func list(of kind: InputDevice.Kind, over place: Anchor<CGRect>) -> some View {
+        let devices = devices[kind] ?? [], selection = selection(kind)
+        let chosen = devices.firstIndex { $0.id == selection.wrappedValue } ?? 0
+        return GeometryReader { panel in
+            let name = panel[place], height = 28.0, whole = height * Double(devices.count) + Space.xs * 2
+            Color.clear.contentShape(.rect).onTapGesture { listed = nil }
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(devices) { device in
+                        DeviceRow(name: device.name, isSelected: device.id == selection.wrappedValue) {
+                            selection.wrappedValue = device.id
+                            listed = nil
+                        }
+                        .frame(height: height)
+                    }
+                }
+                .padding(Space.xs)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: 232, height: min(whole, panel.size.height - Space.l * 2))
+            .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.15)) }
+            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+            .offset(
+                x: name.maxX - 232 + Space.s,
+                y: min(max(name.midY - Space.xs - height * (Double(chosen) + 0.5), Space.l), max(panel.size.height - Space.l - whole, Space.l))
+            )
+        }
+        .transition(.opacity)
+    }
+
+    private struct ListPlace: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>? { nil }
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+    }
+}
+
+private struct DeviceRow: View {
+    let name: String
+    let isSelected: Bool
+    let select: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: select) {
+            HStack(spacing: Space.s) {
+                Image(systemName: "checkmark").font(.callout.weight(.semibold)).opacity(isSelected ? 1 : 0)
+                Text(verbatim: name).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Space.s)
+            .frame(maxHeight: .infinity)
+            .background(.primary.opacity(isHovered ? 0.1 : 0), in: .rect(cornerRadius: 6))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .pointerOnly()
+        .onHover { isHovered = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -154,10 +205,17 @@ extension AreaShape.Kind {
     var title: Text {
         switch self {
         case .free: Text("Free")
-        case .wide: Text(verbatim: "16:9")
-        case .square: Text(verbatim: "1:1")
-        case .tall: Text(verbatim: "9:16")
         case .size: Text("Size")
+        case .wide, .square, .tall: Text(verbatim: name)
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .free, .size: ""
+        case .wide: "16:9"
+        case .square: "1:1"
+        case .tall: "9:16"
         }
     }
 }
@@ -167,6 +225,14 @@ extension ShownKeys {
         switch self {
         case .shortcuts: "Shortcuts"
         case .all: "Everything typed"
+        }
+    }
+
+    /// Next to the word that says what it is about.
+    var shortTitle: LocalizedStringKey {
+        switch self {
+        case .shortcuts: "Shortcuts"
+        case .all: "Everything"
         }
     }
 }

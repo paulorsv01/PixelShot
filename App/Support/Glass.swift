@@ -60,7 +60,7 @@ struct GlassChoices<Value: Hashable>: View {
     @ViewBuilder private func icon(_ icon: Icon) -> some View {
         switch icon {
         case let .symbol(name): Image(systemName: name).font(.title3)
-        case let .text(text): Text(verbatim: text).font(.title3.weight(.semibold))
+        case let .text(text): Text(verbatim: text).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 6)
         }
     }
 }
