@@ -52,6 +52,7 @@ final class TrimSession {
     private let preferences: Preferences
     @ObservationIgnored private let folder = URL.untilNextLaunch.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var export: Task<URL, any Error>?
     /// The last file written and what it was written for, so that saving after copying is instant.
     @ObservationIgnored private var written: (request: Request, url: URL)?
@@ -124,9 +125,19 @@ final class TrimSession {
         }
     }
 
+    /// A new seek stops the one before it, so a quick drag would show nothing until it ends. Here each one finishes and the
+    /// next goes to where the drag is by then.
     private func seek(to seconds: TimeInterval) {
         position = seconds
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        guard !isSeeking else { return }
+        isSeeking = true
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isSeeking = false
+                if self.position != seconds, !self.isPlaying { self.seek(to: self.position) }
+            }
+        }
     }
 
     // MARK: - Trimming

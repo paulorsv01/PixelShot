@@ -36,11 +36,20 @@ public enum GIFFile {
         var screen: Screen?
         /// Waits for the next change, because a picture is written together with how long it stays.
         var pending: (image: CGImage, origin: PixelPoint, step: Int)?
+        /// Compressing takes the longest and no picture needs another one for it, so a few are done at once, and written in order.
+        var compressing: [(picture: Task<CompressedPicture, any Error>, origin: PixelPoint, hundredths: Int)] = []
         // GIF counts in hundredths of a second. Rounding the moments instead of the delays keeps the total right.
         func moment(_ step: Int) -> Int { Int((duration * 100 * Double(step) / Double(count)).rounded()) }
-        func writePending(until step: Int) throws {
+        func compressPending(until step: Int) {
             guard let pending else { return }
-            try writer?.add(pending.image, at: pending.origin, hundredths: moment(step) - moment(pending.step))
+            let picture = Task.detached(priority: .userInitiated) { [image = pending.image] in try CompressedPicture(image) }
+            compressing.append((picture, pending.origin, moment(step) - moment(pending.step)))
+        }
+        func write(leaving count: Int) async throws {
+            while compressing.count > count {
+                let next = compressing.removeFirst()
+                try await writer?.add(next.picture.value, at: next.origin, hundredths: next.hundredths)
+            }
         }
 
         do {
@@ -52,7 +61,8 @@ public enum GIFFile {
                     if screen == nil { screen = Screen(width: image.width, height: image.height) }
                     // A still screen changes nothing, so it becomes one long picture.
                     if let change = screen?.show(pixels, colorSpace: image.colorSpace) {
-                        try writePending(until: step)
+                        compressPending(until: step)
+                        try await write(leaving: 3)
                         pending = (change.image, change.origin, pending == nil ? 0 : step)
                     }
                 }
@@ -61,7 +71,8 @@ public enum GIFFile {
             }
             try Task.checkCancellation()
             guard let writer else { throw MovieFileError.unreadable }
-            try writePending(until: count)
+            compressPending(until: count)
+            try await write(leaving: 0)
             try writer.finish()
         } catch {
             try? FileManager.default.removeItem(at: output)
@@ -138,13 +149,12 @@ private struct GIFWriter {
         try file.write(contentsOf: header)
     }
 
-    func add(_ image: CGImage, at origin: PixelPoint, hundredths: Int) throws {
-        let picture = try CompressedPicture(image)
+    func add(_ picture: CompressedPicture, at origin: PixelPoint, hundredths: Int) throws {
         // The first bits keep the previous picture on screen, so that it shows through what is transparent.
         var block = Data([0x21, 0xF9, 4, picture.transparentColor == nil ? 0b100 : 0b101])
         block.append(littleEndian: hundredths)
         block.append(contentsOf: [picture.transparentColor ?? 0, 0, 0x2C])
-        for value in [origin.x, origin.y, image.width, image.height] { block.append(littleEndian: value) }
+        for value in [origin.x, origin.y, picture.width, picture.height] { block.append(littleEndian: value) }
         block.append(0x80 | picture.paletteSize)
         block.append(picture.palette)
         block.append(picture.pixels)
@@ -159,6 +169,8 @@ private struct GIFWriter {
 
 /// The palette and the compressed pixels of a GIF with a single picture.
 private struct CompressedPicture {
+    let width: Int
+    let height: Int
     let palette: Data
     /// The three bits that say how long the palette is.
     let paletteSize: UInt8
@@ -166,6 +178,7 @@ private struct CompressedPicture {
     let pixels: Data
 
     init(_ image: CGImage) throws {
+        (width, height) = (image.width, image.height)
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 1, nil) else {
             throw MovieFileError.exportFailed

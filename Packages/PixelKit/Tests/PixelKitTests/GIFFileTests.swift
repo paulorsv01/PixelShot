@@ -17,7 +17,9 @@ struct GIFFileTests {
             let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             return (try Hue(image), image.width, gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double ?? 0)
         }
-        #expect(frames.first?.0 == .red && frames.last?.0 == .blue)
+        // Compressed at the same time, and still one after the other in the file.
+        let order = frames.map(\.0).reduce(into: [Hue]()) { if $0.last != $1 { $0.append($1) } }
+        #expect(order == [.red, .green, .blue])
         #expect(frames.allSatisfy { $0.1 == 80 })
         #expect(frames.count < 12)
         #expect(abs(frames.reduce(0) { $0 + $1.2 } - 2.5) < 0.011)
