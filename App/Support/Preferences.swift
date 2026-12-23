@@ -69,7 +69,7 @@ final class Preferences {
     }
     var privacyMode: PrivacyMode { didSet { defaults.set(privacyMode.rawValue, forKey: Key.privacyMode) } }
     /// Covers with a black bar instead of a mosaic.
-    var redactsSolid: Bool { didSet { defaults.set(redactsSolid, forKey: Key.redactsSolid) } }
+    var redactionLook: Layer.RedactionLook { didSet { defaults.set(redactionLook.rawValue, forKey: Key.redactionLook) } }
     /// Whether the command line can ask for anything. Off until somebody wants it, because it opens a door to other programs.
     var answersCommands: Bool { didSet { defaults.set(answersCommands, forKey: Key.answersCommands) } }
     /// Bundle identifiers of apps whose windows commands may capture without asking.
@@ -118,7 +118,7 @@ final class Preferences {
         recordingGigabytes = defaults.integer(forKey: Key.recordingGigabytes)
         readsText = defaults.bool(forKey: Key.readsText)
         privacyMode = defaults.string(forKey: Key.privacyMode).flatMap(PrivacyMode.init) ?? .smart
-        redactsSolid = defaults.bool(forKey: Key.redactsSolid)
+        redactionLook = defaults.string(forKey: Key.redactionLook).flatMap(Layer.RedactionLook.init) ?? .pixelated
         unattendedApps = defaults.stringArray(forKey: Key.unattendedApps) ?? []
         // Whoever chose apps for commands had them on before this could be turned off.
         answersCommands = defaults.object(forKey: Key.answersCommands) as? Bool ?? (defaults.stringArray(forKey: Key.unattendedApps)?.isEmpty == false)
@@ -176,7 +176,7 @@ final class Preferences {
         static let recordingGigabytes = "recordingGigabytes"
         static let readsText = "readsText"
         static let privacyMode = "privacyMode"
-        static let redactsSolid = "redactsSolid"
+        static let redactionLook = "redactionLook"
         static let answersCommands = "answersCommands"
         static let unattendedApps = "unattendedApps"
         static let shortcuts = "shortcuts"

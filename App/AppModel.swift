@@ -718,7 +718,7 @@ final class AppModel {
     private func makeEditor(_ record: ShotRecord) throws -> EditorSession {
         try EditorSession(
             record: record, image: library.store.image(record.id), wallpaper: library.store.wallpaper(record.id),
-            style: preferences.annotationStyle, redactsSolid: preferences.redactsSolid,
+            style: preferences.annotationStyle, redactionLook: preferences.redactionLook,
             privacy: PrivacyReview(mode: preferences.privacyMode) { [library] in try await library.text(of: record.id) },
             actions: editorActions(record.id)
         )
@@ -740,7 +740,7 @@ final class AppModel {
                 self.editors[record.id] = nil
                 self.preferences.annotationStyle = session.model.style
                 self.preferences.annotationStyle.isFilled = false
-                self.preferences.redactsSolid = session.model.redactsSolid
+                self.preferences.redactionLook = session.model.redactionLook
                 if let privacy = session.model.privacy { self.preferences.privacyMode = privacy.mode }
                 session.didClose()
             }

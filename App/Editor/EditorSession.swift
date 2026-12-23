@@ -30,7 +30,7 @@ final class EditorSession {
     @ObservationIgnored private var isClosed = false
 
     init(
-        record: ShotRecord, image: CGImage, wallpaper: CGImage?, style: Layer.Style = Layer.Style(), redactsSolid: Bool = false,
+        record: ShotRecord, image: CGImage, wallpaper: CGImage?, style: Layer.Style = Layer.Style(), redactionLook: Layer.RedactionLook = .pixelated,
         privacy: PrivacyReview? = nil, actions: Actions
     ) {
         self.record = record
@@ -38,7 +38,7 @@ final class EditorSession {
         self.actions = actions
         saved = record.document
         model = EditorModel(
-            image: image, document: record.document, renderer: record.renderer, style: style, redactsSolid: redactsSolid, privacy: privacy
+            image: image, document: record.document, renderer: record.renderer, style: style, redactionLook: redactionLook, privacy: privacy
         )
     }
 

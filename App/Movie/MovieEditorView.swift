@@ -173,7 +173,8 @@ private struct MovieSidebar: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(5)
                 .fixedSize(horizontal: false, vertical: true)
-            RedactionLook(isSolid: $session.redactsSolid)
+            // What is around it changes while a movie plays, and an old copy of that would stand out.
+            RedactionLookPicker(look: $session.redactionLook, looks: [.pixelated, .solid])
             if session.cover != nil {
                 Button("Delete Redaction") { session.removeCover() }
                     .help("Drag its ends under the timeline to cover only a part of the recording")

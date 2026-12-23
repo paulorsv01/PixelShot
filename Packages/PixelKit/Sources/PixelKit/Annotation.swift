@@ -48,7 +48,7 @@ public struct Annotation: Codable, Hashable, Sendable {
 
     private enum Key: String, CodingKey, CaseIterable {
         case id, type, from, to, rect, at, text, label, width, number, points, axis, position
-        case color, lineWidth, filled, handDrawn
+        case color, lineWidth, filled, handDrawn, erased
     }
 
     private struct AnyKey: CodingKey {
@@ -173,6 +173,10 @@ public struct Annotation: Codable, Hashable, Sendable {
         style.lineWidth = try values.decodeIfPresent(CGFloat.self, forKey: .lineWidth) ?? style.lineWidth
         style.isFilled = try values.decodeIfPresent(Bool.self, forKey: .filled) ?? style.isFilled
         style.isHandDrawn = try values.decodeIfPresent(Bool.self, forKey: .handDrawn) ?? style.isHandDrawn
+        if try values.decodeIfPresent(Bool.self, forKey: .erased) == true {
+            guard kind == .redaction else { throw refuse(.erased, "Only a redaction can be erased") }
+            style.redaction = .erased
+        }
         guard style.lineWidth > 0 else { throw refuse(.lineWidth, "Expected more than 0") }
         var layer = Layer(content: content, style: style, label: label)
         layer.name = id
@@ -230,6 +234,7 @@ public struct Annotation: Codable, Hashable, Sendable {
         try values.encodeIfPresent(layer.label, forKey: .label)
         try values.encode(layer.style.color, forKey: .color)
         try values.encode(Self.tenth(layer.style.lineWidth), forKey: .lineWidth)
+        if layer.style.isErased { try values.encode(true, forKey: .erased) }
         if layer.style.isFilled { try values.encode(true, forKey: .filled) }
         if layer.style.isHandDrawn { try values.encode(true, forKey: .handDrawn) }
     }

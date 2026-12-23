@@ -354,7 +354,7 @@ final class MovieSession {
     /// The first area that is drawn while none is chosen is a new one.
     func previewCover(_ area: PixelRect) {
         drag {
-            if let cover { $0.look.changeCover(cover.id) { $0.area = area } } else { tool = .cover($0.look.addCover(area, isSolid: redactsSolid)) }
+            if let cover { $0.look.changeCover(cover.id) { $0.area = area } } else { tool = .cover($0.look.addCover(area, isSolid: redactionLook == .solid)) }
         }
     }
 
@@ -368,11 +368,11 @@ final class MovieSession {
     }
 
     /// Of the chosen one and of the next ones.
-    var redactsSolid: Bool {
-        get { cover?.isSolid ?? preferences.redactsSolid }
+    var redactionLook: Layer.RedactionLook {
+        get { (cover?.isSolid ?? (preferences.redactionLook == .solid)) ? .solid : .pixelated }
         set {
-            preferences.redactsSolid = newValue
-            if let cover { change { $0.look.changeCover(cover.id) { $0.isSolid = newValue } } }
+            preferences.redactionLook = newValue
+            if let cover { change { $0.look.changeCover(cover.id) { $0.isSolid = newValue == .solid } } }
         }
     }
 

@@ -60,7 +60,7 @@ final class EditorModel {
     /// The style of what is drawn next.
     private(set) var style: Layer.Style
     /// Redactions have a look of their own, because a filled rectangle says nothing about how people like to cover things.
-    private(set) var redactsSolid: Bool
+    private(set) var redactionLook: Layer.RedactionLook
     /// What could be covered. Shown while the tool for that is chosen.
     let privacy: PrivacyReview?
     private var undoStack: [ShotDocument] = []
@@ -79,13 +79,13 @@ final class EditorModel {
 
     init(
         image: CGImage, document: ShotDocument, renderer: ShotRenderer, style: Layer.Style = Layer.Style(),
-        redactsSolid: Bool = false, privacy: PrivacyReview? = nil
+        redactionLook: Layer.RedactionLook = .pixelated, privacy: PrivacyReview? = nil
     ) {
         self.image = image
         self.document = document
         self.renderer = renderer
         self.style = style
-        self.redactsSolid = redactsSolid
+        self.redactionLook = redactionLook
         self.privacy = privacy
         rulers = [.pixels, Ruler(unit: .pt, pixelsPerUnit: Double(renderer.scale))]
             + (document.ruler.unit == .dp ? [document.ruler] : [])
@@ -331,16 +331,16 @@ final class EditorModel {
     func cover(for rect: PixelRect) -> CGRect { rect.cover(in: PixelRect(canvas)).cgRect }
 
     /// Changes what is covered next and the ones that are selected.
-    func setRedactsSolid(_ isSolid: Bool) {
-        redactsSolid = isSolid
+    func setRedactionLook(_ look: Layer.RedactionLook) {
+        redactionLook = look
         perform { document in
             for index in document.layers.indices where selection.contains(document.layers[index].id) && document.layers[index].isRedaction {
-                document.layers[index].style.isFilled = isSolid
+                document.layers[index].style.redaction = look
             }
         }
     }
 
-    private var redactionStyle: Layer.Style { Layer.Style(isFilled: redactsSolid) }
+    private var redactionStyle: Layer.Style { Layer.Style(redaction: redactionLook) }
 
     /// Changes the style without adding undo steps, for sliders that report every value on the way.
     func previewStyle(_ change: (inout Layer.Style) -> Void) {

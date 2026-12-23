@@ -175,7 +175,8 @@ struct ImageCommand: AsyncParsableCommand {
               guide                           "axis": "horizontal", "position": y
 
             A redaction is a mosaic of made-up blocks, with nothing left of what it
-            covers. With "filled": true it is a black bar.
+            covers. With "filled": true it is a black bar, and with "erased": true it
+            looks like what is around it.
 
             Everything but a text takes a "label", a note that finds a free place
             next to it. An arrow with a label needs no "from": the note goes over

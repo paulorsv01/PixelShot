@@ -206,7 +206,7 @@ struct PrivacyReviewTests {
 
     @Test func aSolidLookOnlyBelongsToRedactions() async throws {
         let model = editor(PrivacyReview(mode: .basic) { page })
-        model.setRedactsSolid(true)
+        model.setRedactionLook(.solid)
         for tool in [EditorModel.Tool.redaction, .rectangle] {
             model.tool = tool
             model.begin(at: CGPoint(x: 10, y: 10))

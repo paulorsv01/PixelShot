@@ -40,6 +40,7 @@ struct AnnotationTests {
         #"{"type": "arrow", "to": [1, 2]}"#, #"{"type": "text", "at": [1, 2], "text": "A", "label": "B"}"#,
         #"{"type": "highlight", "rect": [5, 6, 7, 8], "lable": "Lost"}"#, #"{"type": "line", "to": [1, 2], "label": "A"}"#,
         #"{"type": "redaction", "rect": [5, 6, 0, 8]}"#, #"{"type": "blur", "rect": [5, 6, 7, 8]}"#, #"{"type": "delete"}"#,
+        #"{"type": "highlight", "rect": [5, 6, 7, 8], "erased": true}"#,
     ])
     func refusesWhatItCannotDraw(json: String) {
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(Annotation.self, from: Data(json.utf8)) }
@@ -56,7 +57,8 @@ struct AnnotationTests {
           {"type": "counter", "at": [20, 20]},
           {"type": "freehand", "points": [[1, 2], [3, 4], [5, 6]]},
           {"type": "distance", "from": [10, 10], "to": [60, 10], "label": "should be 48"},
-          {"type": "bounds", "rect": [5, 6, 7, 8]}
+          {"type": "bounds", "rect": [5, 6, 7, 8]},
+          {"type": "redaction", "rect": [90, 6, 7, 8], "erased": true}
         ]
         """)
         let encoder = JSONEncoder()

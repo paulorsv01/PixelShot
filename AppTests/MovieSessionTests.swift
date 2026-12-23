@@ -150,7 +150,7 @@ import Testing
         )
         defer { session.close() }
         session.tool = .cover(nil)
-        session.redactsSolid = true
+        session.redactionLook = .solid
         session.previewCover(PixelRect(x: 40, y: 40, width: 40, height: 40))
         session.endDrag()
         if isCut { session.moveStart(of: 0, to: 1) }

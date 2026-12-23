@@ -146,7 +146,7 @@ private struct EditorSidebar: View {
 
     private var redaction: some View {
         Section("Redact") {
-            RedactionLook(isSolid: .init(get: { model.styled.map(\.style.isFilled) ?? model.redactsSolid }, set: { model.setRedactsSolid($0) }))
+            RedactionLookPicker(look: .init(get: { model.styled?.style.redaction ?? model.redactionLook }, set: model.setRedactionLook))
         }
         .selectionDisabled()
     }

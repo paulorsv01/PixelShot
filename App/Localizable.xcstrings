@@ -82,6 +82,16 @@
     "1:1" : {
       "shouldTranslate" : false
     },
+    "3:2" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3:2"
+          }
+        }
+      }
+    },
     "4:3" : {
       "shouldTranslate" : false
     },
@@ -617,16 +627,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desfocado"
-          }
-        }
-      }
-    },
-    "Both leave nothing of what they cover. The blocks are made up." : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os dois apagam o que está embaixo. Os blocos são inventados."
           }
         }
       }
@@ -1211,6 +1211,16 @@
         }
       }
     },
+    "Corners" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cantos"
+          }
+        }
+      }
+    },
     "Counter" : {
       "localizations" : {
         "pt-BR" : {
@@ -1267,6 +1277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Data"
+          }
+        }
+      }
+    },
+    "Dawn" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amanhecer"
           }
         }
       }
@@ -1501,6 +1521,16 @@
         }
       }
     },
+    "Dusk" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anoitecer"
+          }
+        }
+      }
+    },
     "E-mail" : {
       "localizations" : {
         "pt-BR" : {
@@ -1557,6 +1587,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fim"
+          }
+        }
+      }
+    },
+    "Erased" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagado"
           }
         }
       }
@@ -1701,6 +1741,16 @@
         }
       }
     },
+    "Forest" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Floresta"
+          }
+        }
+      }
+    },
     "Format" : {
       "localizations" : {
         "pt-BR" : {
@@ -1761,6 +1811,16 @@
         }
       }
     },
+    "Full Size" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamanho original"
+          }
+        }
+      }
+    },
     "General" : {
       "localizations" : {
         "pt-BR" : {
@@ -1797,6 +1857,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voltar à gravação como ela era"
+          }
+        }
+      }
+    },
+    "Gradient" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gradiente"
           }
         }
       }
@@ -2401,6 +2471,16 @@
         }
       }
     },
+    "Night" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noite"
+          }
+        }
+      }
+    },
     "No backdrop" : {
       "localizations" : {
         "pt-BR" : {
@@ -2437,6 +2517,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhum é usado antes de você escolher."
+          }
+        }
+      }
+    },
+    "None of them leaves anything of what is covered. The blocks are made up, and erasing only looks at what is around." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum deles deixa nada do que é coberto. Os blocos são inventados, e apagar só olha para o que está em volta."
           }
         }
       }
@@ -2777,16 +2867,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fixados"
-          }
-        }
-      }
-    },
-    "Pixelated" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixelado"
           }
         }
       }
@@ -3354,12 +3434,32 @@
         }
       }
     },
+    "Rose" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rosa"
+          }
+        }
+      }
+    },
     "Same Size" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mesmo Tamanho"
+          }
+        }
+      }
+    },
+    "Sand" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Areia"
           }
         }
       }
@@ -3554,6 +3654,16 @@
         }
       }
     },
+    "Sea" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mar"
+          }
+        }
+      }
+    },
     "Search app, name or text" : {
       "localizations" : {
         "pt-BR" : {
@@ -3600,6 +3710,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustes…"
+          }
+        }
+      }
+    },
+    "Shadow" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sombra"
           }
         }
       }
@@ -3804,6 +3924,16 @@
         }
       }
     },
+    "Smaller movies make smaller files" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vídeos menores geram arquivos menores"
+          }
+        }
+      }
+    },
     "Smart" : {
       "localizations" : {
         "pt-BR" : {
@@ -3906,6 +4036,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Etapa %1$lld de %2$lld"
+          }
+        }
+      }
+    },
+    "Stone" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedra"
           }
         }
       }
@@ -4752,146 +4892,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aproximar nos cliques"
-          }
-        }
-      }
-    },
-    "Full Size" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tamanho original"
-          }
-        }
-      }
-    },
-    "Smaller movies make smaller files" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vídeos menores geram arquivos menores"
-          }
-        }
-      }
-    },
-    "Corners" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cantos"
-          }
-        }
-      }
-    },
-    "Shadow" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sombra"
-          }
-        }
-      }
-    },
-    "Gradient" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gradiente"
-          }
-        }
-      }
-    },
-    "Dawn" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amanhecer"
-          }
-        }
-      }
-    },
-    "Dusk" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anoitecer"
-          }
-        }
-      }
-    },
-    "Sea" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mar"
-          }
-        }
-      }
-    },
-    "Forest" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Floresta"
-          }
-        }
-      }
-    },
-    "Sand" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Areia"
-          }
-        }
-      }
-    },
-    "Rose" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rosa"
-          }
-        }
-      }
-    },
-    "Stone" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pedra"
-          }
-        }
-      }
-    },
-    "Night" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noite"
-          }
-        }
-      }
-    },
-    "3:2" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3:2"
           }
         }
       }

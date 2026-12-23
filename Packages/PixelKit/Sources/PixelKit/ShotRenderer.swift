@@ -80,13 +80,20 @@ public struct ShotRenderer: Sendable {
     public func drawLayers(
         _ layers: [Layer], ruler: Ruler, canvas: CGRect, over background: PixelBuffer?, writing: Layer.ID? = nil, in context: CGContext
     ) {
-        for (index, layer) in layers.filter(\.isRedaction).enumerated() {
-            guard case let .redaction(rect) = layer.content else { continue }
-            if layer.style.isFilled {
+        let redactions = layers.compactMap { layer in
+            if case let .redaction(rect) = layer.content { (area: rect.standardized.integral, look: layer.style.redaction) } else { nil }
+        }
+        for (index, redaction) in redactions.enumerated() {
+            let mosaic = Mosaic(area: redaction.area, scale: scale, index: index)
+            switch redaction.look {
+            case .pixelated: mosaic.draw(over: background, in: context)
+            case .solid:
                 context.setFillColor(LayerColor.black.cgColor)
-                context.fill(rect.standardized.integral)
-            } else {
-                Mosaic(area: rect.standardized.integral, scale: scale, index: index).draw(over: background, in: context)
+                context.fill(redaction.area)
+            case .erased:
+                // Whatever happens next, what was there is gone.
+                mosaic.draw(over: background, in: context)
+                Eraser(area: PixelRect(redaction.area), hidden: redactions.map { PixelRect($0.area) }).draw(over: background, in: context)
             }
         }
         drawSpotlights(layers, canvas: canvas, in: context)

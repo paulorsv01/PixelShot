@@ -55,7 +55,7 @@ import Testing
     }
 
     /// Two secrets in the same place end up as the same files, so nothing in them tells one from the other.
-    @Test(arguments: [false, true]) func redactedPixelsNoLongerExistInAnyStoredFile(isSolid: Bool) throws {
+    @Test(arguments: Layer.RedactionLook.allCases) func redactedPixelsNoLongerExistInAnyStoredFile(look: Layer.RedactionLook) throws {
         func files(hiding rects: [PixelRect]) throws -> [[UInt8]] {
             let folder = TemporaryFolder()
             let store = ShotStore(root: folder.url)
@@ -63,7 +63,7 @@ import Testing
             for rect in rects { canvas.fill(rect, .blue) }
             var shot = record()
             try store.add(shot, image: canvas.image)
-            shot.document.layers = [Layer(content: .redaction(CGRect(x: 9.4, y: 9.4, width: 41, height: 21)), style: .init(isFilled: isSolid))]
+            shot.document.layers = [Layer(content: .redaction(CGRect(x: 9.4, y: 9.4, width: 41, height: 21)), style: .init(redaction: look))]
             #expect(try store.saveEdits(shot).document.redactions.isEmpty)
             return try [store.originalURL(shot.id), store.thumbnailURL(shot.id)].map {
                 try #require(try PixelBuffer(ImageFile.read($0))).bytes

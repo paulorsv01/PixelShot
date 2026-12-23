@@ -106,6 +106,15 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
         if case .redaction = content { true } else { false }
     }
 
+    /// How a redaction hides what is under it. Nothing of that stays in any of them.
+    public enum RedactionLook: String, Codable, CaseIterable, Hashable, Sendable {
+        /// Made up blocks.
+        case pixelated
+        case solid
+        /// As if there had been nothing.
+        case erased
+    }
+
     /// Ties the end of an arrow to another layer, so it goes along when that one moves.
     public struct Anchor: Codable, Hashable, Sendable {
         public var layer: Layer.ID
@@ -140,6 +149,21 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
         /// Shapes in one colour, text as a note on that colour, and a redaction as a black bar instead of a mosaic.
         public var isFilled: Bool
         public var isHandDrawn: Bool
+        /// A redaction that looks like what is around it.
+        public private(set) var isErased = false
+
+        public var redaction: RedactionLook {
+            get { isErased ? .erased : isFilled ? .solid : .pixelated }
+            set {
+                isErased = newValue == .erased
+                isFilled = newValue == .solid
+            }
+        }
+
+        public init(redaction: RedactionLook) {
+            self.init()
+            self.redaction = redaction
+        }
 
         public init(color: LayerColor = .red, lineWidth: CGFloat = 4, isFilled: Bool = false, isHandDrawn: Bool = false) {
             self.color = color
@@ -155,6 +179,8 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
             isFilled = try values.decode(Bool.self, forKey: .isFilled)
             // Captures from before 0.2 don't have it.
             isHandDrawn = try values.decodeIfPresent(Bool.self, forKey: .isHandDrawn) ?? false
+            // And these from before 0.4.
+            isErased = try values.decodeIfPresent(Bool.self, forKey: .isErased) ?? false
         }
     }
 }
