@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pixelshot-site",
+  "compatibility_date": "2026-12-01",
+  // Only files: no code runs, so there is nothing that could log a visit.
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "pixelshot.macintosh.cafe", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

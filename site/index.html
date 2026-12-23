@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en" class="antialiased scroll-smooth motion-reduce:scroll-auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PixelShot: a Mac screenshot app with a ruler inside</title>
+    <meta name="description" content="Freeze your Mac's screen, capture it, measure it to the pixel and mark it up. Free, open source, and nothing leaves your Mac." />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14130f" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href="https://pixelshot.macintosh.cafe/" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://pixelshot.macintosh.cafe/" />
+    <meta property="og:title" content="A screenshot app with a ruler inside" />
+    <meta property="og:description" content="PixelShot freezes your Mac's screen so you can capture it, measure it to the pixel and mark it up." />
+    <meta property="og:image" content="https://pixelshot.macintosh.cafe/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="isolate bg-white font-sans text-ink dark:bg-ground dark:text-white">
+    <header>
+      <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+        <a href="/" aria-label="Homepage" class="flex items-center gap-2.5 font-display text-lg font-semibold">
+          <img src="/apple-touch-icon.png" alt="" width="28" height="28" class="size-7" />
+          PixelShot
+        </a>
+        <nav class="flex items-center gap-6 text-base sm:text-sm">
+          <a href="https://github.com/paulorsv01/PixelShot" class="py-2 hover:underline hover:underline-offset-4">GitHub</a>
+          <a href="#install" class="rounded-full px-3 py-1.5 font-medium inset-ring inset-ring-ink/20 hover:bg-ink/5 dark:inset-ring-white/25 dark:hover:bg-white/10">Install</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="pb-20 lg:pb-28">
+        <div class="mx-auto grid max-w-7xl items-end gap-x-12 gap-y-8 px-6 pt-12 lg:grid-cols-12 lg:pt-16">
+          <h1 class="max-w-[14ch] font-display text-5xl font-semibold tracking-tight text-balance wide sm:text-6xl lg:col-span-7 xl:text-7xl">
+            A screenshot app with a ruler inside.
+          </h1>
+          <div class="lg:col-span-5">
+            <p class="max-w-[44ch] text-xl/8 text-pretty text-ink/75 dark:text-white/75">
+              PixelShot freezes your Mac’s screen, open menus included, so you can capture it, measure it to the pixel and mark it up.
+            </p>
+            <div class="mt-7 flex flex-wrap items-center gap-3">
+              <a href="https://github.com/paulorsv01/PixelShot" class="rounded-full bg-accent px-5 py-3 text-base font-semibold text-ink hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink dark:focus-visible:outline-white">Get it on GitHub</a>
+              <button data-copy="#command" data-done="Copied. Paste it in Terminal" class="cursor-pointer rounded-full px-5 py-3 text-base font-medium inset-ring inset-ring-ink/20 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink dark:inset-ring-white/25 dark:hover:bg-white/10 dark:focus-visible:outline-white">
+                <span data-label aria-live="polite">Copy the install command</span>
+              </button>
+            </div>
+            <p class="mt-5 text-base text-ink/65 dark:text-white/65">Free and open source, for macOS 26 or later.</p>
+          </div>
+        </div>
+        <figure class="mx-auto mt-12 max-w-7xl px-6 lg:mt-14">
+          <div class="stage rounded-[min(2vw,14px)] shadow-2xl shadow-ink/20 outline-1 -outline-offset-1 outline-black/10 dark:shadow-black/60 dark:outline-white/10"
+            data-light-screen="/stage-light.webp" data-light-window="/window-light.webp" data-dark-screen="/stage-dark.webp" data-dark-window="/window-dark.webp">
+            <div>
+              <picture>
+                <source srcset="/stage-dark.webp" media="(prefers-color-scheme: dark)" />
+                <img src="/stage-light.webp" width="2560" height="1600" fetchpriority="high" draggable="false" class="size-full"
+                  alt="A frozen Mac screen with the Billing settings of an app. PixelShot measured a row, 52 points high, a gap of 8 points between two buttons, and the Update Payment button, 128.5 by 28 points." />
+              </picture>
+              <picture>
+                <source srcset="/bar-dark.webp" media="(prefers-color-scheme: dark)" />
+                <img data-bar src="/bar-light.webp" width="1540" height="260" draggable="false" alt="The bar of PixelShot: Photo, Video, Text and Measure, the units, and the contrast of the button, 4.01 to 1" />
+              </picture>
+              <div data-held></div>
+              <div data-live></div>
+            </div>
+          </div>
+          <figcaption class="mt-5 text-base text-ink/65 dark:text-white/65">
+            <span class="not-pointer-fine:hidden">Go ahead, this screen is frozen. Point at a gap, click to keep it, or drag around a button.</span>
+            <span class="pointer-fine:hidden">Go ahead, this screen is frozen. Tap a gap to measure it.</span>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section id="agents" class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
+        <div class="mx-auto max-w-7xl px-6">
+          <div class="grid items-start gap-12 lg:grid-cols-12">
+            <div class="min-w-0 lg:col-span-5">
+              <h2 class="max-w-[18ch] font-display text-4xl font-semibold tracking-tight text-balance wide">Your agents are going to love it.</h2>
+              <p class="mt-6 max-w-[48ch] text-lg text-pretty text-ink/75 dark:text-white/75">
+                Nobody can eyeball 8 points, and a model looking at a screenshot can’t either. The same ruler comes as a command, so an agent can measure first and talk later.
+              </p>
+              <h3 class="mt-10 font-semibold">Paste this to yours</h3>
+              <div class="mt-4 rounded-xl p-5 inset-ring inset-ring-ink/15 dark:inset-ring-white/20">
+                <p id="prompt" class="max-w-[52ch] text-base/7 wrap-anywhere text-pretty">Install the skill from github.com/paulorsv01/PixelShot/tree/main/skills/pixelshot where you keep your skills. Use it to check sizes, gaps and colors on my screen, and to show me what you changed.</p>
+                <button data-copy="#prompt" data-done="Copied" class="mt-4 cursor-pointer rounded-lg px-3 py-2 text-base font-medium inset-ring inset-ring-ink/20 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:text-sm dark:inset-ring-white/25 dark:hover:bg-white/10 dark:focus-visible:outline-white"><span data-label aria-live="polite">Copy the prompt</span></button>
+              </div>
+            </div>
+            <div class="min-w-0 lg:col-span-7">
+              <div class="overflow-x-auto rounded-xl bg-ink p-6 text-white dark:inset-ring dark:inset-ring-white/10">
+                <pre class="font-mono text-sm/7" tabindex="0" aria-label="Three commands and what they print"><span class="text-accent">$</span> pixelshot image measure --input before.png --around 1318,848,268,72
+<span class="text-white/65">257x56 at 1323,855</span>
+
+<span class="text-accent">$</span> pixelshot image color --input before.png --around 1345,865,215,40
+<span class="text-white/65">#B7D2FF on #6CA5FF, 1.61:1, fail</span>
+
+<span class="text-accent">$</span> pixelshot image compare --input before.png --with after.png
+<span class="text-white/65">14578 of 1788800 pixels differ, inside 257x504 at 1323,407
+  68x23 at 1511,407
+  257x56 at 1323,855</span></pre>
+              </div>
+              <dl class="mt-10 grid gap-x-12 gap-y-8 sm:grid-cols-2">
+                <div>
+                  <dt class="font-semibold">Exact numbers</dt>
+                  <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">Sizes, gaps, colors and contrast, as text or JSON.</dd>
+                </div>
+                <div>
+                  <dt class="font-semibold">Proof of a change</dt>
+                  <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">Every region that differs between two pictures, down to a missing zero.</dd>
+                </div>
+                <div>
+                  <dt class="font-semibold">Answers you can see</dt>
+                  <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">It opens a picture with arrows and notes on it, and waits for your reply.</dd>
+                </div>
+                <div>
+                  <dt class="font-semibold">Your screen stays yours</dt>
+                  <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">A capture waits until you press Return, unless you allowed that app.</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
+        <div class="mx-auto grid max-w-7xl items-center gap-12 px-6 lg:grid-cols-12">
+          <div class="lg:col-span-5">
+            <h2 class="max-w-[18ch] font-display text-4xl font-semibold tracking-tight text-balance wide">Say what’s wrong right where it is.</h2>
+            <p class="mt-6 max-w-[48ch] text-lg text-pretty text-ink/75 dark:text-white/75">
+              Arrows stay tied to what they point at. Notes, counters and highlights can look clean or drawn by hand, and what you measured comes along as a layer you can still change.
+            </p>
+          </div>
+          <div class="lg:col-span-7"><picture>
+              <source srcset="/annotated-dark.webp" media="(prefers-color-scheme: dark)" />
+              <img src="/annotated-light.webp" width="1720" height="1040" loading="lazy" class="w-full rounded-[min(2vw,12px)] outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" alt="The Billing settings with a red arrow to a price that says Missing its zero, a blue arrow to a pale button that says Looks disabled, and the 112 pixels between two groups measured" />
+            </picture></div>
+        </div>
+      </section>
+
+      <section class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
+        <div class="mx-auto grid max-w-7xl items-center gap-12 px-6 lg:grid-cols-12">
+          <div class="compare relative overflow-hidden rounded-[min(2vw,12px)] outline-1 -outline-offset-1 outline-black/10 max-lg:order-last lg:col-span-7 dark:outline-white/10">
+            <picture>
+              <source srcset="/after-dark.webp" media="(prefers-color-scheme: dark)" />
+              <img src="/after-light.webp" width="1720" height="1040" loading="lazy" class="w-full" alt="The settings after the change, with the whole price and a button that can be used" />
+            </picture>
+            <picture>
+              <source srcset="/before-dark.webp" media="(prefers-color-scheme: dark)" />
+              <img data-before src="/before-light.webp" width="1720" height="1040" loading="lazy" class="absolute inset-0 w-full" alt="The settings before, with a price without its last zero and a pale button" />
+            </picture>
+            <span class="change absolute top-[39.13%] left-[87.85%] h-[2.21%] w-[3.95%]"></span>
+            <span class="change absolute top-[82.21%] left-[76.92%] h-[5.38%] w-[14.94%]"></span>
+            <span class="absolute inset-y-0 left-(--at) w-[3px] -translate-x-1/2 bg-black/55" aria-hidden="true"><span class="absolute inset-y-0 left-px w-px bg-accent"></span></span>
+            <span class="pointer-events-none absolute top-[62%] left-(--at) grid size-8 -translate-1/2 place-items-center rounded-full bg-accent shadow-md" aria-hidden="true">
+              <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-ink stroke-2"><path d="M5.5 4.5 2.5 8l3 3.5M10.5 4.5l3 3.5-3 3.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </span>
+            <input type="range" min="0" max="100" step="0.1" value="84" aria-label="How much of the older version shows" class="absolute inset-0 size-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" />
+          </div>
+          <div class="lg:col-span-5">
+            <h2 class="max-w-[18ch] font-display text-4xl font-semibold tracking-tight text-balance wide">See what a change really changed.</h2>
+            <p class="mt-6 max-w-[48ch] text-lg text-pretty text-ink/75 dark:text-white/75">
+              Put two captures under a slider and drag. Everything that differs gets an outline, down to a missing zero.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
+        <div class="mx-auto grid max-w-7xl items-center gap-12 px-6 lg:grid-cols-12">
+          <div class="lg:col-span-5">
+            <h2 class="max-w-[18ch] font-display text-4xl font-semibold tracking-tight text-balance wide">Covered means gone.</h2>
+            <p class="mt-6 max-w-[48ch] text-lg text-pretty text-ink/75 dark:text-white/75">
+              PixelShot points out emails, phone numbers, cards and keys, and you choose what to cover. The blocks are made up, so there is nothing to read back from them. What was there leaves the original on your disk too.
+            </p>
+          </div>
+          <div class="lg:col-span-7"><picture>
+              <source srcset="/redacted-dark.webp" media="(prefers-color-scheme: dark)" />
+              <img src="/redacted-light.webp" width="1720" height="1040" loading="lazy" class="w-full rounded-[min(2vw,12px)] outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" alt="The Account settings with the email, the phone and the API key covered by a mosaic" />
+            </picture></div>
+        </div>
+      </section>
+
+      <section class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
+        <div class="mx-auto max-w-7xl px-6">
+          <h2 class="max-w-[24ch] font-display text-4xl font-semibold tracking-tight text-balance wide">And the rest of the job.</h2>
+          <dl class="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <dt class="font-semibold">Capture anything</dt>
+              <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">An area, a window on its own, the whole display or a page that scrolls. Menus and tooltips stay open.</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">Record it</dt>
+              <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">With the sound of the Mac, your microphone, clicks and keys if you want them. Trim it, then take it as MP4 or GIF.</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">Copy the text</dt>
+              <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">Click a paragraph on the screen, even where it can’t be selected, and it is on your clipboard.</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">Find it later</dt>
+              <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">Search past captures by app, by name or by what is written on them. Old ones clean up after themselves.</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">Frame it</dt>
+              <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">On your own wallpaper, a blurred version of it or a color that matches the picture.</dd>
+            </div>
+            <div>
+              <dt class="font-semibold">Feel at home</dt>
+              <dd class="mt-2 max-w-[44ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">Native, small and made for macOS 26, in English and Brazilian Portuguese.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section id="install" class="border-t border-ink/10 py-20 lg:py-28 dark:border-white/10">
+        <div class="mx-auto grid max-w-7xl gap-12 px-6 lg:grid-cols-12">
+          <div class="min-w-0 lg:col-span-5">
+            <h2 class="max-w-[18ch] font-display text-4xl font-semibold tracking-tight text-balance wide">Nothing leaves your Mac.</h2>
+            <p class="mt-6 max-w-[48ch] text-lg text-pretty text-ink/75 dark:text-white/75">
+              No account, no upload, no analytics. PixelShot asks GitHub once a day whether there is a new version, and you can turn that off. This page doesn’t track you either.
+            </p>
+          </div>
+          <div class="min-w-0 lg:col-span-7">
+            <h3 class="font-semibold">Install it from Terminal</h3>
+            <div class="mt-4 flex items-center gap-4 rounded-xl py-2 pr-2 pl-5 inset-ring inset-ring-ink/15 dark:inset-ring-white/20">
+              <pre class="min-w-0 grow py-2 font-mono text-sm/6 wrap-anywhere whitespace-pre-wrap"><code id="command">curl -fsSL https://raw.githubusercontent.com/paulorsv01/PixelShot/main/install.sh | bash</code></pre>
+              <button data-copy="#command" class="shrink-0 cursor-pointer rounded-lg px-3 py-2 text-base font-medium inset-ring inset-ring-ink/20 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:text-sm dark:inset-ring-white/25 dark:hover:bg-white/10 dark:focus-visible:outline-white">Copy</button>
+            </div>
+            <p class="mt-5 max-w-[56ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">
+              Scary? <a class="underline underline-offset-4 hover:text-ink dark:hover:text-white" href="https://github.com/paulorsv01/PixelShot/blob/main/install.sh">Read what it runs</a> first. It downloads the latest release, throws it away unless PixelShot signed it, and never asks for your password.
+            </p>
+            <p class="mt-4 max-w-[56ch] text-base/7 text-pretty text-ink/75 dark:text-white/75">
+              You can also <a class="underline underline-offset-4 hover:text-ink dark:hover:text-white" href="https://github.com/paulorsv01/PixelShot/releases/latest">download the zip</a>. PixelShot isn’t notarized by Apple, so macOS blocks a copy from the browser until you choose Open Anyway in System Settings › Privacy &amp; Security.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-ink/10 py-10 dark:border-white/10">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-12 gap-y-6 px-6 text-base sm:text-sm">
+        <p class="text-ink/65 dark:text-white/65">PixelShot is open source, under the MIT license.</p>
+        <nav aria-label="Footer" class="flex flex-wrap gap-x-6 gap-y-3">
+          <a class="hover:underline hover:underline-offset-4" href="https://github.com/paulorsv01/PixelShot">Source</a>
+          <a class="hover:underline hover:underline-offset-4" href="https://github.com/paulorsv01/PixelShot/releases">Releases</a>
+          <a class="hover:underline hover:underline-offset-4" href="https://github.com/paulorsv01/PixelShot/issues">Report a problem</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

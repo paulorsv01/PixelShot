@@ -1,0 +1,4 @@
+# Both come with their programs ready, so their install scripts don't have to run.
+allowBuilds:
+  esbuild: false
+  workerd: false

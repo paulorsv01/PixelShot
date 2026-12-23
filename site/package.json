@@ -1,0 +1,17 @@
+{
+  "name": "pixelshot-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "devDependencies": {
+    "@fontsource-variable/mona-sans": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5",
+    "wrangler": "^4.176.2"
+  }
+}

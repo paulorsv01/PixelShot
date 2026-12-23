@@ -14,6 +14,7 @@ To use the command line on images or on other apps, follow [skills/pixelshot/SKI
   editor, comparison, history, scroll, recording, settings.
 - `CLI`: `pixelshot`, embedded in the app at `Contents/Helpers`. It reads the history itself and asks the running
   app for anything that needs the screen or the editor.
+- `site`: the page at pixelshot.macintosh.cafe. Vite and Tailwind, served by a Cloudflare Worker that only has files.
 
 Files added to `App`, `AppTests` and `CLI` join their targets by themselves. Leave `project.pbxproj` alone.
 
@@ -121,6 +122,17 @@ Builds without the public key, such as every debug build, have no updater and do
 
 Pictures in `docs/images` come from the running app over public content. Check every frame for names, accounts,
 notifications and other windows before committing.
+
+## Site
+
+`pnpm dev` and `pnpm build` in `site`. `pnpm run deploy` publishes, so run it only when the maintainer asks. A login with more
+than one account needs `CLOUDFLARE_ACCOUNT_ID`.
+
+- The page loads nothing from other servers and counts nobody. `public/_headers` holds it to that, and the page says so.
+- What looks like macOS has to pass for it. The windows are real ones, drawn by the system, and the bar is photographed from
+  the app. Only the wallpaper is ours, and the menu bar, which has the measures and symbols of the real one.
+- `src/measure.js` finds edges like `EdgeDetector`, on the pixels of the picture. Every number on the page comes from the
+  app, the command or that file, so new pictures need new numbers, in both appearances.
 
 ## Commits
 

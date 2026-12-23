@@ -1,0 +1,83 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Mona Sans';
+  src: url('@fontsource-variable/mona-sans/files/mona-sans-latin-wdth-normal.woff2') format('woff2');
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+
+@theme {
+  /* The app speaks San Francisco, and so does every Mac that opens this page. */
+  --font-sans: system-ui, sans-serif;
+  --font-display: 'Mona Sans', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* The colours of the app: its ink, its accent and the deeper shade that its lines take over light content. */
+  --color-ink: #1c1a12;
+  --color-ground: #14130f;
+  --color-accent: #ffc61a;
+  --color-line-light: #cc7000;
+}
+
+@layer base {
+  :root { color-scheme: light dark; }
+  ::selection { background: var(--color-accent); color: var(--color-ink); }
+}
+
+@utility wide {
+  font-stretch: 118%;
+}
+
+/* A frozen screen that can be measured. Phones get the part of it where the numbers are. */
+.stage { position: relative; aspect-ratio: 8 / 5; overflow: hidden; user-select: none; touch-action: pan-y pinch-zoom; }
+.stage > div { position: absolute; inset: 0; }
+@media (width < 40rem) {
+  .stage { aspect-ratio: 590 / 492; }
+  .stage > div { inset: auto; left: -77.12%; top: -20.33%; width: 216.95%; aspect-ratio: 8 / 5; }
+}
+@media (pointer: fine) { .stage { cursor: crosshair; } }
+/* The bar shows the last measurement, and how to measure while someone does. */
+.stage [data-bar] { position: absolute; left: 21.094%; top: 79.375%; width: 60.156%; transition: opacity 0.2s; }
+.stage[data-measuring] [data-bar] { opacity: 0; }
+
+/* Drawn like the app draws it: one pixel thick, with the number on a dark pill. */
+.measure { --line: var(--color-accent); pointer-events: none; }
+.measure[data-light] { --line: var(--color-line-light); }
+.measure i { position: absolute; background: var(--line); }
+.measure i[data-axis='x'] { height: 1px; }
+.measure i[data-axis='y'] { width: 1px; }
+.measure i[data-faint] { opacity: 0.45; }
+.measure i::before, .measure i::after { content: ''; position: absolute; background: var(--line); }
+.measure i[data-axis='x']::before, .measure i[data-axis='x']::after { width: 1px; height: 7px; top: -3px; }
+.measure i[data-axis='y']::before, .measure i[data-axis='y']::after { height: 1px; width: 7px; left: -3px; }
+.measure i[data-axis='x']::before { left: 0; }
+.measure i[data-axis='x']::after { right: 0; }
+.measure i[data-axis='y']::before { top: 0; }
+.measure i[data-axis='y']::after { bottom: 0; }
+.measure s { position: absolute; border: 1px solid var(--line); background: rgb(255 198 26 / 0.1); }
+.measure b {
+  position: absolute; display: flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 99px; padding: 1px 7px;
+  background: rgb(28 26 18 / 0.88); color: white; font: 600 11px/16px var(--font-sans); font-variant-numeric: tabular-nums;
+}
+.measure u { width: 10px; height: 10px; border-radius: 99px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.6); }
+.measure b[data-place='right'] { translate: 7px -50%; }
+.measure b[data-place='above'] { translate: -50% calc(-100% - 6px); }
+.measure b[data-place='below'] { translate: -50% 6px; }
+.measure b[data-place='pointer'] { translate: 12px 12px; }
+.measure b[data-place='pointer-left'] { translate: calc(-100% - 12px) 12px; }
+
+/* The slider of the comparison. The input is the control, and the pictures follow it. */
+.compare { --at: 50%; }
+.compare [data-before] { clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+.compare input { appearance: none; background: none; margin: 0; cursor: ew-resize; }
+.compare input::-webkit-slider-thumb { appearance: none; width: 44px; height: 100%; }
+.compare input::-moz-range-thumb { opacity: 0; width: 44px; height: 100%; }
+
+/* What changed, outlined around and not over it, with a thin dark edge that keeps the accent in sight on white. */
+.change {
+  pointer-events: none; border-radius: 6px; outline: 1px solid var(--color-accent); outline-offset: 5px;
+  &::after { content: ''; position: absolute; inset: -7px; border: 1px solid rgb(0 0 0 / 0.45); border-radius: 13px; }
+}
+@media (width < 40rem) { .change { border-radius: 3px; outline-offset: 2px; &::after { inset: -4px; border-radius: 7px; } } }
