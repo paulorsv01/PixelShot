@@ -1,5 +1,10 @@
 # PixelShot
 
+[![Release](https://img.shields.io/github/v/release/paulorsv01/PixelShot?label=release&color=ffc61a)](https://github.com/paulorsv01/PixelShot/releases/latest)
+[![CI](https://github.com/paulorsv01/PixelShot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/paulorsv01/PixelShot/actions/workflows/ci.yml)
+![macOS 26 or later](https://img.shields.io/badge/macOS-26%2B-black?logo=apple)
+[![MIT license](https://img.shields.io/github/license/paulorsv01/PixelShot?color=black)](LICENSE)
+
 Screenshots, screen recordings and pixel measurements for macOS, in one app that never leaves your Mac.
 
 One shortcut freezes every display, with open menus and tooltips still in place. From there you drag over an
@@ -67,7 +72,7 @@ Either way, new versions install themselves from then on, after you agree.
 
 ## Build
 
-Building needs Xcode 26 or later.
+Building needs Xcode 27 or later.
 
 ```sh
 git clone git@github.com:paulorsv01/PixelShot.git
@@ -194,6 +199,13 @@ recordings, and favourites stay until you delete them.
 rendering, storage, movies, GIFs and the joining of scrolling captures. `App` is the macOS app on top of it and
 `CLI` the command line.
 
+## Contributing
+
+Bug reports, ideas, translations and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to start, and
+[AGENTS.md](AGENTS.md) explains the code to people and to coding agents. Found a way to read what was redacted, or anything
+else that exposes a capture? [Report it in private](SECURITY.md).
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Updates come through [Sparkle](https://sparkle-project.org), and the command line is built with
+[Swift Argument Parser](https://github.com/apple/swift-argument-parser).

@@ -1,0 +1,21 @@
+name: Idea
+description: Something PixelShot could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task, and where PixelShot gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Leave it empty if you only have the problem.
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+      description: With another app, by hand, or not at all.

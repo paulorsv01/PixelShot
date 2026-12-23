@@ -1,0 +1,42 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected. A picture or a recording helps, but cover private data first.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: From opening the app, or the whole command if it is about the command line.
+      placeholder: |
+        1. Press ⌘⇧4
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PixelShot
+      description: The version, from Get Info on the app in the Finder.
+      placeholder: 0.3.2
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS
+      placeholder: "27.0"
+    validations:
+      required: true
+  - type: input
+    id: displays
+    attributes:
+      label: Displays
+      description: How many, and which are Retina. Many bugs depend on it.
+      placeholder: The one of a MacBook Air and an external 2560 × 1440
