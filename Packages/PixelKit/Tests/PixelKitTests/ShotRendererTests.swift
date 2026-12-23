@@ -71,6 +71,23 @@ import Testing
         #expect(output.width == width && output.height == height)
     }
 
+    @Test func aBackdropFromBeforeGradientsLooksLikeItDid() throws {
+        let stored = Data(#"{"fill":"windowColor","padding":0.1,"ratio":"square"}"#.utf8)
+        #expect(try JSONDecoder().decode(Backdrop.self, from: stored) == Backdrop(fill: .windowColor, padding: 0.1, ratio: .square))
+    }
+
+    @Test func aGradientGoesFromOneCornerToTheOther() throws {
+        let document = ShotDocument(backdrop: Backdrop(fill: .gradient, gradient: .night, padding: 0.2, shadow: 0))
+        let picture = try #require(ShotRenderer().render(white, document: document))
+        let output = try #require(PixelBuffer(picture))
+        func expect(_ x: Int, _ y: Int, _ color: CGColor?) throws {
+            let expected = try #require(color?.components)
+            for (channel, value) in output.color(x, y).prefix(3).enumerated() { #expect(abs(Double(value) - expected[channel] * 255) < 4) }
+        }
+        try expect(1, 1, Backdrop.Gradient.night.colors.first)
+        try expect(output.width - 2, output.height - 2, Backdrop.Gradient.night.colors.last)
+    }
+
     @Test func wallpaperFallsBackToTheWindowColour() throws {
         let document = ShotDocument(backdrop: Backdrop(fill: .wallpaper))
         let output = try #require(ShotRenderer().render(white, document: document, wallpaper: nil))

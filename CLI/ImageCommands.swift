@@ -197,7 +197,8 @@ struct ImageCommand: AsyncParsableCommand {
         @Option(name: [.short, .long], help: "Image file. Use - for stdin.") var input: String
         @Option(help: "JSON file with the annotations. Use - for stdin.") var annotations: String
         @Option(name: [.short, .long], help: "Where to write the image. Use - for stdout.") var output: String
-        @Option(help: "Backdrop color: none, windowColor or transparent.") var backdrop = Backdrop.Fill.none
+        @Option(help: "What is around the picture: none, windowColor, gradient or transparent.") var backdrop = Backdrop.Fill.none
+        @Option(help: "Colors of a gradient: \(Backdrop.Gradient.allCases.map(\.rawValue).joined(separator: ", ")).") var gradient = Backdrop.Gradient.dusk
         @Option(help: "Pixels per point, for the size of lines and labels. Defaults to what the file says, which is 1 for most phone screenshots.")
         var scale: Double?
 
@@ -211,7 +212,7 @@ struct ImageCommand: AsyncParsableCommand {
             let image = try Image(input)
             let scale = scale.map { CGFloat($0) } ?? image.scale
             let renderer = ShotRenderer(scale: scale)
-            var document = ShotDocument(backdrop: Backdrop(fill: backdrop))
+            var document = ShotDocument(backdrop: Backdrop(fill: backdrop, gradient: gradient))
             try document.apply(Annotations.read(annotations), to: image.image, renderer: renderer)
             guard let result = renderer.render(image.image, document: document) else { throw ImageFileError.encodingFailed }
             let canvas = CGRect(x: 0, y: 0, width: image.image.width, height: image.image.height)
@@ -276,6 +277,7 @@ private extension DecodingError {
 }
 
 extension Backdrop.Fill: @retroactive ExpressibleByArgument {}
+extension Backdrop.Gradient: @retroactive ExpressibleByArgument {}
 
 extension PixelPoint: @retroactive ExpressibleByArgument {
     public init?(argument: String) {

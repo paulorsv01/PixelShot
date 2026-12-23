@@ -7,6 +7,8 @@ struct BackdropSection: View {
     let backdrop: Backdrop
     let fills: [Backdrop.Fill]
     let wallpaper: CGImage?
+    /// A window comes with its own corners.
+    var roundsCorners = true
     let set: (Change) -> Void
     /// While a slider moves, until `commit`.
     let preview: (Change) -> Void
@@ -15,14 +17,30 @@ struct BackdropSection: View {
     var body: some View {
         Section("Backdrop") {
             ForEach(fills, id: \.self) { fill in
-                Label { Text(fill.title) } icon: { BackdropSwatch(fill: fill, wallpaper: wallpaper) }
+                Label { Text(fill.title) } icon: { BackdropSwatch(fill: fill, gradient: backdrop.gradient, wallpaper: wallpaper) }
             }
+            if backdrop.fill == .gradient { GradientPicker(gradient: .init(get: { backdrop.gradient }, set: { gradient in set { $0.gradient = gradient } })).selectionDisabled() }
             if backdrop.fill != .none {
                 SliderRow(
                     title: "Padding", value: Text(backdrop.padding, format: .percent.precision(.fractionLength(0))), range: 0 ... 0.25,
                     position: .init(get: { backdrop.padding }, set: { padding in preview { $0.padding = padding } }), commit: commit
                 )
                 .selectionDisabled()
+                if roundsCorners {
+                    SliderRow(
+                        title: "Corners", value: Text(verbatim: "\(Int(backdrop.cornerRadius))"), range: 0 ... 40,
+                        position: .init(get: { backdrop.cornerRadius }, set: { radius in preview { $0.cornerRadius = radius.rounded() } }), commit: commit
+                    )
+                    .selectionDisabled()
+                }
+                // Without a background there is nothing to throw a shadow on.
+                if backdrop.fill != .transparent {
+                    SliderRow(
+                        title: "Shadow", value: Text(backdrop.shadow, format: .percent.precision(.fractionLength(0))), range: 0 ... 1,
+                        position: .init(get: { backdrop.shadow }, set: { shadow in preview { $0.shadow = shadow } }), commit: commit
+                    )
+                    .selectionDisabled()
+                }
                 Picker("Ratio", selection: .init(get: { backdrop.ratio }, set: { ratio in set { $0.ratio = ratio } })) {
                     ForEach(Backdrop.Ratio.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -57,8 +75,33 @@ struct SliderRow: View {
     }
 }
 
+private struct GradientPicker: View {
+    @Binding var gradient: Backdrop.Gradient
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 8) {
+            ForEach(Backdrop.Gradient.allCases, id: \.self) { choice in
+                Button { gradient = choice } label: {
+                    Circle()
+                        .fill(choice.style)
+                        .strokeBorder(.primary.opacity(0.2))
+                        .padding(3)
+                        .overlay { if gradient == choice { Circle().strokeBorder(.primary, lineWidth: 2) } }
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .help(Text(choice.title))
+                .accessibilityLabel(Text(choice.title))
+                .accessibilityAddTraits(gradient == choice ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
 private struct BackdropSwatch: View {
     let fill: Backdrop.Fill
+    let gradient: Backdrop.Gradient
     let wallpaper: CGImage?
 
     var body: some View {
@@ -66,6 +109,7 @@ private struct BackdropSwatch: View {
         case .wallpaper: framed(picture)
         case .blurredWallpaper: framed(picture.blur(radius: 3))
         case .windowColor: framed(Color(red: 0.8, green: 0.87, blue: 0.99))
+        case .gradient: framed(Rectangle().fill(gradient.style))
         case .transparent: framed(Image(systemName: "checkerboard.rectangle").resizable().foregroundStyle(.secondary))
         case .none: framed(Color.clear)
         }
@@ -93,8 +137,26 @@ private extension Backdrop.Fill {
         case .wallpaper: "Wallpaper"
         case .blurredWallpaper: "Blurred"
         case .windowColor: "Window color"
+        case .gradient: "Gradient"
         case .transparent: "Transparent"
         case .none: "No backdrop"
+        }
+    }
+}
+
+private extension Backdrop.Gradient {
+    var style: LinearGradient { LinearGradient(colors: colors.map { Color(cgColor: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing) }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .dawn: "Dawn"
+        case .dusk: "Dusk"
+        case .sea: "Sea"
+        case .forest: "Forest"
+        case .sand: "Sand"
+        case .rose: "Rose"
+        case .stone: "Stone"
+        case .night: "Night"
         }
     }
 }
@@ -104,6 +166,7 @@ extension Backdrop.Ratio {
         switch self {
         case .automatic: "Automatic"
         case .wide: "16:9"
+        case .photo: "3:2"
         case .classic: "4:3"
         case .square: "1:1"
         case .tall: "9:16"

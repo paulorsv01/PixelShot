@@ -50,7 +50,7 @@ public struct ShotRenderer: Sendable {
         )
         return Layout(
             canvas: canvas, content: CGRect(origin: origin, size: size),
-            cornerRadius: roundsCorners ? min(10 * scale, min(size.width, size.height) / 2) : 0
+            cornerRadius: roundsCorners ? min(backdrop.cornerRadius * scale, min(size.width, size.height) / 2) : 0
         )
     }
 
@@ -471,11 +471,11 @@ public struct ShotRenderer: Sendable {
             width: Int(layout.canvas.width), height: Int(layout.canvas.height), like: content
         ) else { return nil }
         // The colour comes from the capture itself, so adding an arrow never changes the backdrop.
-        fill(CGRect(origin: .zero, size: layout.canvas), with: backdrop.fill, source: image, wallpaper: wallpaper, in: context)
+        fill(CGRect(origin: .zero, size: layout.canvas), with: backdrop, source: image, wallpaper: wallpaper, in: context)
 
         let target = layout.content
         context.saveGState()
-        if backdrop.fill != .transparent { setShadow(in: context) }
+        if backdrop.fill != .transparent { setShadow(backdrop.shadow, in: context) }
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         if roundsCorners {
             context.addPath(roundedPath(target, radius: layout.cornerRadius))
@@ -492,39 +492,39 @@ public struct ShotRenderer: Sendable {
         guard let context = makeContext(width: Int(layout.canvas.width), height: Int(layout.canvas.height), like: source) else { return nil }
         let bounds = CGRect(origin: .zero, size: layout.canvas)
         let outline = roundedPath(layout.content, radius: layout.cornerRadius)
-        fill(bounds, with: backdrop.fill, source: source, wallpaper: wallpaper, in: context)
+        fill(bounds, with: backdrop, source: source, wallpaper: wallpaper, in: context)
         context.saveGState()
-        setShadow(in: context)
+        setShadow(backdrop.shadow, in: context)
         context.addPath(outline)
         context.fillPath()
         context.restoreGState()
         // What cast the shadow would shine through the soft edge of the corners.
         context.addPath(outline)
         context.clip()
-        fill(bounds, with: backdrop.fill, source: source, wallpaper: wallpaper, in: context)
+        fill(bounds, with: backdrop, source: source, wallpaper: wallpaper, in: context)
         return context.makeImage()
     }
 
     /// Shadow offsets ignore the current transform, so a negative height points down.
-    private func setShadow(in context: CGContext) {
+    private func setShadow(_ strength: CGFloat, in context: CGContext) {
         context.setShadow(
-            offset: CGSize(width: 0, height: -10 * scale), blur: 30 * scale, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.4)
+            offset: CGSize(width: 0, height: -10 * scale), blur: 30 * scale, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.8 * strength)
         )
     }
 
     private func fill(
-        _ bounds: CGRect, with fill: Backdrop.Fill, source: CGImage,
+        _ bounds: CGRect, with backdrop: Backdrop, source: CGImage,
         wallpaper: CGImage?, in context: CGContext
     ) {
-        switch fill {
+        switch backdrop.fill {
         case .none, .transparent:
             return
         case .wallpaper, .blurredWallpaper:
             guard let wallpaper else {
-                self.fill(bounds, with: .windowColor, source: source, wallpaper: nil, in: context)
+                fill(bounds, with: Backdrop(fill: .windowColor), source: source, wallpaper: nil, in: context)
                 return
             }
-            let image = fill == .blurredWallpaper ? Self.blurred(wallpaper) ?? wallpaper : wallpaper
+            let image = backdrop.fill == .blurredWallpaper ? Self.blurred(wallpaper) ?? wallpaper : wallpaper
             let ratio = max(bounds.width / CGFloat(image.width), bounds.height / CGFloat(image.height))
             let size = CGSize(width: CGFloat(image.width) * ratio, height: CGFloat(image.height) * ratio)
             context.saveGState()
@@ -533,6 +533,12 @@ public struct ShotRenderer: Sendable {
                 x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
                 width: size.width, height: size.height
             ), context: context)
+            context.restoreGState()
+        case .gradient:
+            guard let gradient = CGGradient(colorsSpace: nil, colors: backdrop.gradient.colors as CFArray, locations: nil) else { return }
+            context.saveGState()
+            context.clip(to: bounds)
+            context.drawLinearGradient(gradient, start: bounds.origin, end: CGPoint(x: bounds.maxX, y: bounds.maxY), options: [])
             context.restoreGState()
         case .windowColor:
             context.setFillColor(Self.accentColor(of: source))

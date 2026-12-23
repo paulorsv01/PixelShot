@@ -138,7 +138,7 @@ private struct MovieSidebar: View {
             zoom
             // A movie has no transparent pixels.
             BackdropSection(
-                backdrop: session.edit.look.backdrop, fills: [.wallpaper, .blurredWallpaper, .windowColor, .none], wallpaper: session.wallpaper,
+                backdrop: session.edit.look.backdrop, fills: [.wallpaper, .blurredWallpaper, .windowColor, .gradient, .none], wallpaper: session.wallpaper,
                 set: session.setBackdrop, preview: session.previewBackdrop, commit: session.endDrag
             )
         }

@@ -185,36 +185,3 @@ public enum LayerColor: String, Codable, CaseIterable, Hashable, Sendable {
         return luminance > 0.6 ? .black : .white
     }
 }
-
-public struct Backdrop: Codable, Hashable, Sendable {
-    public enum Fill: String, Codable, CaseIterable, Hashable, Sendable {
-        case none, wallpaper, blurredWallpaper, windowColor, transparent
-    }
-
-    public enum Ratio: String, Codable, CaseIterable, Hashable, Sendable {
-        case automatic, wide, classic, square, tall
-
-        public var value: CGFloat? {
-            switch self {
-            case .automatic: nil
-            case .wide: 16 / 9
-            case .classic: 4 / 3
-            case .square: 1
-            case .tall: 9 / 16
-            }
-        }
-    }
-
-    public var fill: Fill
-    /// Space around the capture, as a fraction of its longest side.
-    public var padding: CGFloat
-    public var ratio: Ratio
-
-    public init(fill: Fill = .none, padding: CGFloat = 0.08, ratio: Ratio = .automatic) {
-        self.fill = fill
-        self.padding = padding
-        self.ratio = ratio
-    }
-
-    public var usesWallpaper: Bool { fill == .wallpaper || fill == .blurredWallpaper }
-}

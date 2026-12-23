@@ -211,8 +211,8 @@ private struct EditorSidebar: View {
 
     private var backdrop: some View {
         BackdropSection(
-            backdrop: model.document.backdrop, fills: [.wallpaper, .blurredWallpaper, .windowColor, .transparent, .none],
-            wallpaper: session.wallpaper, set: model.setBackdrop, preview: model.previewBackdrop, commit: model.commitPreview
+            backdrop: model.document.backdrop, fills: [.wallpaper, .blurredWallpaper, .windowColor, .gradient, .transparent, .none],
+            wallpaper: session.wallpaper, roundsCorners: model.renderer.roundsCorners, set: model.setBackdrop, preview: model.previewBackdrop, commit: model.commitPreview
         )
     }
 

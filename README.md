@@ -43,7 +43,8 @@ settings.
 Shapes and arrows carry notes, and an arrow follows what it points at. Coding agents can annotate too: ask one what is
 wrong with a screen, and it shows you on the screen itself.
 
-**Frame** the result with your own wallpaper, a blurred version of it or a matching colour.
+**Frame** the result with your own wallpaper, a blurred version of it, a matching colour or one of eight gradients. Set how much
+room there is around it, how round its corners are and how deep its shadow is.
 
 **Redact** with solid bars or a pixelated look. The blocks are made up, so nothing can be read back from them, and what is
 covered is removed from the stored original too. PixelShot suggests what to cover: e-mails, phone numbers, keys and cards
