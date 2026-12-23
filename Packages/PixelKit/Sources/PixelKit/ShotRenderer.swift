@@ -56,7 +56,8 @@ public struct ShotRenderer: Sendable {
 
     /// The capture with crop and layers, without the backdrop.
     public func renderContent(_ image: CGImage, document: ShotDocument) -> CGImage? {
-        guard document.crop != nil || !document.layers.isEmpty else { return image }
+        let image = pasting(document.layers, onto: image)
+        guard document.crop != nil || !document.layers.allSatisfy(\.isPicture) else { return image }
         let full = PixelRect(x: 0, y: 0, width: image.width, height: image.height)
         let visible = document.crop?.intersection(full) ?? full
         guard let context = makeContext(width: visible.width, height: visible.height, like: image) else {
@@ -69,12 +70,13 @@ public struct ShotRenderer: Sendable {
         return context.makeImage()
     }
 
-    /// Paints redactions into the pixels themselves, so the covered content no longer exists.
+    /// Paints redactions into the pixels themselves, so the covered content no longer exists. The pictures go with them, because
+    /// one that stayed a layer would still have what is covered.
     public func burningRedactions(of document: ShotDocument, into image: CGImage) -> CGImage? {
-        renderContent(image, document: ShotDocument(layers: document.layers.filter(\.isRedaction)))
+        renderContent(image, document: ShotDocument(layers: document.layers.filter { $0.isRedaction || $0.isPicture }))
     }
 
-    /// Expects a context whose origin is the top-left corner of the image. `background` is that image, which
+    /// Expects a context whose origin is the top-left corner of the image, with the pictures on it. `background` is that image, which
     /// decides the colours of the measurements and of the redactions. The words of the layer that is `writing` are left to whoever is
     /// showing them being typed.
     public func drawLayers(
@@ -161,7 +163,7 @@ public struct ShotRenderer: Sendable {
         let hand = layer.style.isHandDrawn ? HandDrawing(id: layer.id, width: width) : nil
 
         switch layer.content {
-        case .redaction, .spotlight:
+        case .redaction, .spotlight, .picture:
             break
         case let .line(from, to):
             let bow = Bow(from: from, to: to, bend: layer.bend ?? 0)
@@ -642,7 +644,7 @@ public struct ShotRenderer: Sendable {
     // MARK: - Drawing helpers
 
     /// A context with a top-left origin, matching how layers store their coordinates.
-    private func makeContext(width: Int, height: Int, like image: CGImage) -> CGContext? {
+    func makeContext(width: Int, height: Int, like image: CGImage) -> CGContext? {
         let imageSpace = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
         guard width > 0, height > 0, let space = imageSpace ?? CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
@@ -654,7 +656,7 @@ public struct ShotRenderer: Sendable {
         return context
     }
 
-    private func drawImage(_ image: CGImage, in rect: CGRect, context: CGContext) {
+    func drawImage(_ image: CGImage, in rect: CGRect, context: CGContext) {
         context.saveGState()
         context.translateBy(x: rect.minX, y: rect.maxY)
         context.scaleBy(x: 1, y: -1)

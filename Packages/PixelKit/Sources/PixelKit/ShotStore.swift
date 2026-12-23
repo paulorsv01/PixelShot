@@ -212,7 +212,7 @@ public struct ShotStore: Sendable {
             try removeText(of: record.id)
             try ImageFile.png(burned, scale: record.scale).write(to: originalURL(record.id), options: .atomic)
             image = burned
-            record.document.layers.removeAll(where: \.isRedaction)
+            record.document.layers.removeAll { $0.isRedaction || $0.isPicture }
         }
         try writeWallpaper(wallpaper, of: record, isUsed: record.document.backdrop.usesWallpaper)
         try writeThumbnail(record, image: image, wallpaper: wallpaper ?? self.wallpaper(record.id))

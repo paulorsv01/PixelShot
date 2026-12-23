@@ -116,6 +116,10 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
         if case .redaction = content { true } else { false }
     }
 
+    public var isPicture: Bool {
+        if case .picture = content { true } else { false }
+    }
+
     /// How a redaction hides what is under it. Nothing of that stays in any of them.
     public enum RedactionLook: String, Codable, CaseIterable, Hashable, Sendable {
         /// Made up blocks.
@@ -149,6 +153,7 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
         case redaction(CGRect)
         case spotlight(CGRect)
         case loupe(Loupe)
+        case picture(PastedPicture)
         case distance(from: CGPoint, to: CGPoint)
         case bounds(PixelRect)
         case guide(EdgeDetector.Axis, position: Int)

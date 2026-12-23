@@ -4935,6 +4935,56 @@
           }
         }
       }
+    },
+    "Picture" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem"
+          }
+        }
+      }
+    },
+    "Remove Background" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover Fundo"
+          }
+        }
+      }
+    },
+    "Nothing stands out from its background." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada se destaca do fundo."
+          }
+        }
+      }
+    },
+    "Paste Picture" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colar Imagem"
+          }
+        }
+      }
+    },
+    "Add Picture…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar Imagem…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

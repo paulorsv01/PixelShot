@@ -41,8 +41,9 @@ settings.
 
 **Annotate** with arrows, shapes, text, counters, highlights and spotlights, in clean lines or as if drawn by hand.
 Shapes and arrows carry notes, and an arrow follows what it points at. Pull it by its middle to take it around something.
-A loupe shows a detail larger, there or somewhere else on the picture. Coding agents can annotate too: ask one what is
-wrong with a screen, and it shows you on the screen itself.
+A loupe shows a detail larger, there or somewhere else on the picture. Paste or drop other pictures on a capture, with or
+without their background. Coding agents can annotate too: ask one what is wrong with a screen, and it shows you on the screen
+itself.
 
 **Frame** the result with your own wallpaper, a blurred version of it, a matching colour or one of eight gradients. Set how much
 room there is around it, how round its corners are and how deep its shadow is.
@@ -190,6 +191,7 @@ And in the editor:
 | Esc, ⌘Return | Finish writing |
 | ⇧ | Select more, or keep a shape square and an arrow straight |
 | ⌘ | While drawing an arrow: leave it loose instead of tying it to what is under it |
+| ⌘V, or drop a file | Put a picture on the capture |
 | ⌘D, ⌘A | Duplicate, select everything |
 | ⌘], ⌘[ | Bring to the front, send to the back |
 | Return | While redacting: cover everything checked in the suggestions |

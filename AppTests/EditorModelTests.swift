@@ -253,6 +253,28 @@ struct EditorModelTests {
         #expect(abs(drawn.minX - typed.minX) <= 1 && abs(drawn.maxX - typed.maxX) <= 1, "\(drawn) \(typed)")
         #expect(abs(drawn.minY - typed.minY) <= 1 && abs(drawn.maxY - typed.maxY) <= 1, "\(drawn) \(typed)")
     }
+
+    /// What is written on a picture has to stay on it, whichever came first.
+    @Test func aPastedPictureGoesUnderWhatIsDrawnAndCountsAsPartOfTheCapture() throws {
+        let model = editor()
+        model.tool = .rectangle
+        drag(model, from: CGPoint(x: 150, y: 120), to: CGPoint(x: 250, y: 180))
+        let picture = Screens.image(width: 80, height: 60, boxes: [PixelRect(x: 0, y: 0, width: 80, height: 60)])
+        try model.paste(picture, scale: 1, at: CGPoint(x: 200, y: 200))
+        #expect(model.document.layers.map(\.isPicture) == [true, false])
+        #expect(model.selected?.isPicture == true && model.tool == .select)
+        model.arrangeSelected(inFront: true)
+        #expect(model.document.layers.first?.isPicture == true)
+        // A click with the ruler finds the edges of the picture and not what is under it.
+        model.tool = .measure
+        model.begin(at: CGPoint(x: 200, y: 200))
+        model.end()
+        #expect(model.selected?.content == .distance(from: CGPoint(x: 200, y: 170), to: CGPoint(x: 200, y: 230)))
+        model.undo()
+        model.undo()
+        #expect(model.document.layers.count == 1)
+        #expect(model.pixels?.makeImage(colorSpace: nil)?.color(200, 200) == [255, 255, 255, 255])
+    }
 }
 
 private extension LayerWriter {

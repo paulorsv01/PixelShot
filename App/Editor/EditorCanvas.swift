@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import PixelKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The zoomable drawing area of the editor.
 struct EditorCanvas: NSViewRepresentable {
@@ -24,10 +25,12 @@ final class EditorCanvasView: NSView {
     private var model: EditorModel { session.model }
     private var scale: CGFloat { model.renderer.scale }
     private var writer: LayerWriter?
-    /// The picture under the layers. Everything is placed by the document it was drawn for, so that nothing comes apart while
+    /// The picture under the layers, with those that were put on it. Everything is placed by the document it was drawn for, so that nothing comes apart while
     /// the next one is being drawn.
     private var base: (key: BaseKey, image: CGImage)?
     private var drawing: Task<Void, Never>?
+    /// Where the menu for adding a picture was opened.
+    private var placeForPicture: CGPoint?
 
     /// Everything the picture under the layers depends on.
     private struct BaseKey: Equatable {
@@ -39,6 +42,7 @@ final class EditorCanvasView: NSView {
         self.session = session
         super.init(frame: .zero)
         wantsLayer = true
+        registerForDraggedTypes([.fileURL, .png, .tiff])
         refresh()
     }
 
@@ -78,7 +82,7 @@ final class EditorCanvasView: NSView {
     /// While cropping, the whole capture is visible and the backdrop steps aside.
     private var visibleDocument: ShotDocument {
         var document = model.document
-        document.layers = []
+        document.layers = document.pictures
         if isCropping {
             document.crop = nil
             document.backdrop.fill = .none
@@ -251,9 +255,10 @@ final class EditorCanvasView: NSView {
     // MARK: - Pointer
 
     private func location(_ event: NSEvent) -> CGPoint {
-        let point = convert(event.locationInWindow, from: nil)
-        return CGPoint(x: point.x * scale - offset.x, y: point.y * scale - offset.y)
+        imagePoint(convert(event.locationInWindow, from: nil))
     }
+
+    private func imagePoint(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x * scale - offset.x, y: point.y * scale - offset.y) }
 
     override func mouseDown(with event: NSEvent) {
         // The click that ends a text only does that, and the pointer is free to pick what comes next.
@@ -282,8 +287,9 @@ final class EditorCanvasView: NSView {
     override func mouseUp(with event: NSEvent) { model.end(constrained: event.modifierFlags.contains(.shift)) }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard !isCropping, let layer = model.layer(at: location(event)) else { return nil }
+        guard !isCropping else { return nil }
         if model.editingID != nil { finishWriting() }
+        guard let layer = model.layer(at: location(event)) else { return menuForPictures(at: location(event)) }
         if !model.selection.contains(layer.id) {
             model.tool = .select
             model.begin(at: location(event))
@@ -307,6 +313,58 @@ final class EditorCanvasView: NSView {
         menu.addItem(.separator())
         add(String(localized: "Delete"), #selector(deleteSelected), "\u{8}", [])
         return menu
+    }
+
+    private func menuForPictures(at point: CGPoint) -> NSMenu {
+        placeForPicture = point
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let paste = NSMenuItem(title: String(localized: "Paste Picture"), action: #selector(pasteHere), keyEquivalent: "v")
+        paste.isEnabled = NSPasteboard.general.canReadObject(forClasses: [NSImage.self])
+        let choose = NSMenuItem(title: String(localized: "Add Picture…"), action: #selector(choosePicture), keyEquivalent: "")
+        for item in [paste, choose] {
+            item.target = self
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func pasteHere() { paste(from: .general, at: placeForPicture) }
+
+    @objc private func choosePicture() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            guard let image = ImageFile.decode(data) else { throw ImageFileError.unreadable(url) }
+            try model.paste(image, scale: ImageFile.scale(of: data), at: placeForPicture)
+        } catch {
+            presentError(error)
+        }
+    }
+
+    @discardableResult
+    private func paste(from pasteboard: NSPasteboard, at point: CGPoint?) -> Bool {
+        guard !isCropping, let picture = pasteboard.picture else { return false }
+        do { try model.paste(picture.image, scale: picture.scale, at: point) } catch { presentError(error) }
+        return true
+    }
+
+    // MARK: - Dropping
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier]]
+        let pasteboard = sender.draggingPasteboard
+        // The picture of this window can be dragged out, and letting go of it halfway is no wish to have it twice.
+        let isOwn = sender.draggingSource != nil
+        let hasPicture = pasteboard.availableType(from: [.png, .tiff]) != nil || pasteboard.canReadObject(forClasses: [NSURL.self], options: options)
+        return !isOwn && !isCropping && hasPicture ? .copy : []
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let point = convert(sender.draggingLocation, from: nil)
+        return paste(from: sender.draggingPasteboard, at: imagePoint(point))
     }
 
     @objc private func writeOnSelected() { model.selected.map { model.write($0.id) } }
@@ -357,6 +415,7 @@ final class EditorCanvasView: NSView {
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "z": event.modifierFlags.contains(.shift) ? model.redo() : model.undo()
         case "c": session.copy()
+        case "v": paste(from: .general, at: nil)
         case "s": event.modifierFlags.contains(.shift) ? session.saveAs() : session.save()
         case "a": model.selectAll()
         case "d": model.duplicateSelected()

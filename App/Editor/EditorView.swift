@@ -113,7 +113,7 @@ private struct EditorSidebar: View {
         List(selection: .init(get: { model.document.backdrop.fill }, set: { fill in
             if let fill { model.setBackdrop { $0.fill = fill } }
         })) {
-            if model.tool == .crop { crop } else if model.tool == .redaction || model.styled?.isRedaction == true { redaction } else if showsStyle { style }
+            if model.tool == .crop { crop } else if model.tool == .redaction || model.styled?.isRedaction == true { redaction } else if model.selected?.isPicture == true { PictureSection(model: model) } else if showsStyle { style }
             if model.tool == .redaction, let privacy = model.privacy { SuggestionList(model: model, privacy: privacy) }
             backdrop
             if model.document.hasMeasurements || model.tool == .measure { measurements }
@@ -124,7 +124,7 @@ private struct EditorSidebar: View {
     private var showsStyle: Bool {
         switch model.styled?.content {
         case .some where model.selection.count > 1: return true
-        case .redaction, .spotlight, .distance, .bounds, .guide: return false
+        case .redaction, .spotlight, .distance, .bounds, .guide, .picture: return false
         case .some: return true
         case nil: break
         }

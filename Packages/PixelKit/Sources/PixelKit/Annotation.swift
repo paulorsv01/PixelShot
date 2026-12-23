@@ -59,7 +59,7 @@ public struct Annotation: Codable, Hashable, Sendable {
     }
 
     private enum Kind: String, Codable, CaseIterable {
-        case arrow, line, rectangle, ellipse, text, counter, highlight, freehand, redaction, spotlight, loupe, distance, bounds, guide
+        case arrow, line, rectangle, ellipse, text, counter, highlight, freehand, redaction, spotlight, loupe, picture, distance, bounds, guide
         case delete
 
         init(_ content: Layer.Content) {
@@ -75,6 +75,7 @@ public struct Annotation: Codable, Hashable, Sendable {
             case .redaction: .redaction
             case .spotlight: .spotlight
             case .loupe: .loupe
+            case .picture: .picture
             case .distance: .distance
             case .bounds: .bounds
             case .guide: .guide
@@ -167,6 +168,7 @@ public struct Annotation: Codable, Hashable, Sendable {
             let zoom = try values.decodeIfPresent(CGFloat.self, forKey: .zoom) ?? 2
             guard Loupe.zooms.contains(zoom) else { throw refuse(.zoom, "Expected from 1.25 to 8") }
             content = try .loupe(Loupe(rect(), center: values.contains(.at) ? point(.at) : nil, zoom: zoom))
+        case .picture: throw refuse(.type, "Only people can put a picture here, in the editor")
         case .bounds: content = try .bounds(PixelRect(rect().integral))
         case .text: content = try .text(values.decode(String.self, forKey: .text), origin: point(.at))
         case .counter: content = try .counter(center: point(.at), number: number ?? 0)
@@ -228,6 +230,8 @@ public struct Annotation: Codable, Hashable, Sendable {
             try values.encode([loupe.source.minX, loupe.source.minY, loupe.source.width, loupe.source.height].map(Self.tenth), forKey: .rect)
             try values.encode(Pair(loupe.center), forKey: .at)
             try values.encode((loupe.zoom * 100).rounded() / 100, forKey: .zoom)
+        case let .picture(picture):
+            try values.encode([picture.frame.minX, picture.frame.minY, picture.frame.width, picture.frame.height].map(Self.tenth), forKey: .rect)
         case let .bounds(rect):
             try values.encode([rect.x, rect.y, rect.width, rect.height], forKey: .rect)
         case let .text(string, origin):

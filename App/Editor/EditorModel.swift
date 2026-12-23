@@ -70,7 +70,7 @@ final class EditorModel {
     /// The document when the gesture began, so a whole drag undoes in one step.
     @ObservationIgnored private var beforeGesture: ShotDocument?
     @ObservationIgnored private var pressPoint = CGPoint.zero
-    @ObservationIgnored private(set) lazy var pixels = PixelBuffer(image)
+    @ObservationIgnored private var ground: (pictures: [Layer], pixels: PixelBuffer?)?
     private var detector: EdgeDetector? { pixels.map { EdgeDetector(buffer: $0) } }
 
     /// Whether the text being typed chooses its own width, until it reaches the edge of the picture.
@@ -90,6 +90,15 @@ final class EditorModel {
         self.privacy = privacy
         rulers = [.pixels, Ruler(unit: .pt, pixelsPerUnit: Double(renderer.scale))]
             + (document.ruler.unit == .dp ? [document.ruler] : [])
+    }
+
+    /// The capture and the pictures on it, which is what gets measured and covered.
+    var pixels: PixelBuffer? {
+        let pictures = document.pictures
+        if let ground, ground.pictures == pictures { return ground.pixels }
+        let pixels = PixelBuffer(renderer.pasting(pictures, onto: image))
+        ground = (pictures, pixels)
+        return pixels
     }
 
     var canvas: CGRect { CGRect(x: 0, y: 0, width: image.width, height: image.height) }
@@ -306,6 +315,33 @@ final class EditorModel {
         }
     }
 
+    // MARK: - Pictures
+
+    /// Puts a picture on the capture, in the middle of what is seen unless there is a better place.
+    func paste(_ picture: CGImage, scale: CGFloat, at point: CGPoint? = nil) throws {
+        endText()
+        let center = point ?? CGPoint(x: visibleArea.midX, y: visibleArea.midY)
+        let layer = try Layer(content: .picture(PastedPicture(
+            picture, enlargement: renderer.scale / scale, center: center, in: visibleArea
+        )))
+        perform { $0.layers.append(layer) }
+        tool = .select
+        selection = [layer.id]
+    }
+
+    /// Whether there was something on the selected picture that stood out.
+    func removeBackground() async throws -> Bool {
+        guard let id = selected?.id, case let .picture(picture) = selected?.content else { return false }
+        guard var cut = try await picture.withoutBackground() else { return false }
+        perform { document in
+            // It may have been moved in the meantime, or be gone.
+            guard let index = document.layers.firstIndex(where: { $0.id == id }), case let .picture(now) = document.layers[index].content else { return }
+            cut.frame = now.frame
+            document.layers[index].content = .picture(cut)
+        }
+        return true
+    }
+
     // MARK: - Covering
 
     /// Without what is covered already, whoever did it. Undoing brings it back.
@@ -376,7 +412,7 @@ final class EditorModel {
     /// Puts what a script wrote on the picture, as one step.
     func apply(_ annotations: [Annotation]) throws {
         var changed = document
-        try changed.apply(annotations, to: image, renderer: renderer)
+        try changed.apply(annotations, to: renderer.pasting(document.layers, onto: image), renderer: renderer)
         // The text being typed may be one of those that go away.
         if let editingID, !changed.layers.contains(where: { $0.id == editingID }) { endText() }
         perform { $0 = changed }
@@ -569,6 +605,7 @@ final class EditorModel {
     private func perform(_ change: (inout ShotDocument) -> Void) {
         if beforeGesture == nil { beforeGesture = document }
         change(&document)
+        document.settlePictures()
         document.followAnchors(renderer: renderer, canvas: canvas)
         // Text being typed stays part of the same undo step.
         if editingID == nil { recordChange() }

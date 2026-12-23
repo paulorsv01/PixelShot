@@ -49,6 +49,7 @@ maintainer included. The command line only talks to the app it is embedded in.
   redaction that only draws over the picture is a leak, and so is a word that the history still finds. The blocks
   of `Mosaic` are made up, and two colors are all it takes from the picture, because real pixelation can be undone.
   `Eraser` only looks at pixels outside of every redaction, since one next to another shows what that one hides.
+  Pictures that people paste on a capture are burned with the first redaction, or their layer would still have what is covered.
   For a recording, `MovieSession.commit()` writes the original again with its `MovieCover`s in it.
 - **Private data is a suggestion.** Nothing gets covered without a click, and the app never says that a picture is safe.
   Apple Intelligence runs on this Mac only: use `SystemLanguageModel` and never Private Cloud Compute.
