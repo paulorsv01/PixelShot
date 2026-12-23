@@ -24,12 +24,14 @@ final class EditorCanvasView: NSView {
     private var model: EditorModel { session.model }
     private var scale: CGFloat { model.renderer.scale }
     private var writer: LayerWriter?
+    /// The picture under the layers. Everything is placed by the document it was drawn for, so that nothing comes apart while
+    /// the next one is being drawn.
     private var base: (key: BaseKey, image: CGImage)?
+    private var drawing: Task<Void, Never>?
 
     /// Everything the picture under the layers depends on.
     private struct BaseKey: Equatable {
-        let crop: PixelRect?
-        let backdrop: Backdrop
+        let document: ShotDocument
         let hasWallpaper: Bool
     }
 
@@ -48,20 +50,25 @@ final class EditorCanvasView: NSView {
 
     private func refresh() {
         withObservationTracking {
-            let size = layout.canvas
             _ = (model.document, model.selection, model.selectionArea, model.attachingID, model.editingID, model.tool, session.wallpaper)
             _ = (model.suggestions, model.privacy?.hoveredID)
-            let frame = CGSize(width: size.width / scale, height: size.height / scale)
-            if self.frame.size != frame {
-                setFrameSize(frame)
-                onResize?()
-            }
-            updateWriter()
-            needsDisplay = true
-            window?.invalidateCursorRects(for: self)
+            update()
         } onChange: { [weak self] in
             Task { @MainActor in self?.refresh() }
         }
+    }
+
+    private func update() {
+        updateBase()
+        let size = layout.canvas
+        let frame = CGSize(width: size.width / scale, height: size.height / scale)
+        if self.frame.size != frame {
+            setFrameSize(frame)
+            onResize?()
+        }
+        updateWriter()
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
     }
 
     // MARK: - Drawing
@@ -79,28 +86,48 @@ final class EditorCanvasView: NSView {
         return document
     }
 
+    /// What is on the screen now.
+    private var drawnDocument: ShotDocument { base?.key.document ?? visibleDocument }
+
     private var layout: ShotRenderer.Layout {
-        model.renderer.layout(imageWidth: model.image.width, imageHeight: model.image.height, document: visibleDocument)
+        model.renderer.layout(imageWidth: model.image.width, imageHeight: model.image.height, document: drawnDocument)
     }
 
     /// From image pixels to pixels of the finished picture.
     private var offset: CGPoint {
-        let crop = visibleDocument.crop
+        let crop = drawnDocument.crop
         return CGPoint(x: layout.content.minX - CGFloat(crop?.x ?? 0), y: layout.content.minY - CGFloat(crop?.y ?? 0))
     }
 
-    private func baseImage() -> CGImage? {
-        let document = visibleDocument
-        let key = BaseKey(crop: document.crop, backdrop: document.backdrop, hasWallpaper: session.wallpaper != nil)
-        if let base, base.key == key { return base.image }
-        let image = model.renderer.render(model.image, document: document, wallpaper: session.wallpaper)
-        base = image.map { (key, $0) }
-        return image
+    /// The shadow of a backdrop takes up to half a second on a large capture. That one is drawn away from the main actor, and
+    /// the steps of a slider that come meanwhile are left out.
+    private func updateBase() {
+        let key = BaseKey(document: visibleDocument, hasWallpaper: session.wallpaper != nil)
+        guard base?.key != key else { return }
+        guard base != nil, key.document.backdrop.fill != .none else {
+            base = model.renderer.render(model.image, document: key.document, wallpaper: session.wallpaper).map { (key, $0) }
+            return
+        }
+        guard drawing == nil else { return }
+        drawing = Task { [weak self, renderer = model.renderer, image = model.image, wallpaper = session.wallpaper] in
+            let picture = await Self.render(image, document: key.document, wallpaper: wallpaper, by: renderer)
+            guard let self else { return }
+            drawing = nil
+            guard let picture else { return }
+            base = (key, picture)
+            update()
+        }
+    }
+
+    @concurrent private static func render(
+        _ image: CGImage, document: ShotDocument, wallpaper: CGImage?, by renderer: ShotRenderer
+    ) async -> CGImage? {
+        renderer.render(image, document: document, wallpaper: wallpaper)
     }
 
     override func draw(_: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext, let base = baseImage() else { return }
-        if model.document.backdrop.fill == .transparent, !isCropping { drawCheckerboard(context) }
+        guard let context = NSGraphicsContext.current?.cgContext, let base = base?.image else { return }
+        if drawnDocument.backdrop.fill == .transparent { drawCheckerboard(context) }
         context.saveGState()
         context.scaleBy(x: 1 / scale, y: 1 / scale)
         context.saveGState()

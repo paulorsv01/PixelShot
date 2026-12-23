@@ -22,20 +22,25 @@ struct Mosaic {
         defer { context.restoreGState() }
         context.clip(to: area)
         // Opaque under everything, whatever happens with the blocks.
-        context.setFillColor(Self.color(paper))
+        context.setFillColor(CGColor(srgbRed: paper[0], green: paper[1], blue: paper[2], alpha: 1))
         context.fill(area)
-        for row in 0 ..< rows {
+        // A pixel for each block, stretched without smoothing. The editor draws this for every step of the mouse, and filling
+        // thousands of blocks one by one can't follow it. The first row is the lowest one here.
+        var blocks: [UInt8] = []
+        blocks.reserveCapacity(rows * columns * 4)
+        for row in (0 ..< rows).reversed() {
             for column in 0 ..< columns {
                 let amount = amount(column, row, of: rows)
-                let shade = zip(paper, ink).map { $0 + ($1 - $0) * amount }
-                context.setFillColor(Self.color(shade))
-                let (x, y) = (area.minX + CGFloat(column) * side, area.minY + CGFloat(row) * side)
-                // On whole pixels, or a thin line of the picture would show between two blocks.
-                context.fill(CGRect(
-                    x: x.rounded(), y: y.rounded(), width: (x + side).rounded() - x.rounded(), height: (y + side).rounded() - y.rounded()
-                ))
+                for channel in 0 ..< 3 {
+                    blocks.append(UInt8(((paper[channel] + (ink[channel] - paper[channel]) * amount) * 255).rounded()))
+                }
+                blocks.append(255)
             }
         }
+        guard let image = PixelBuffer(width: columns, height: rows, bytes: blocks)
+            .makeImage(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else { return }
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: area.minX, y: area.minY, width: side * CGFloat(columns), height: area.height))
     }
 
     /// How much of a block is ink: a lot in the middle of a line of words, little around it, and now and then a space.
@@ -52,10 +57,6 @@ struct Mosaic {
         value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
         value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
         return CGFloat((value ^ (value >> 31)) >> 40) / CGFloat(1 << 24)
-    }
-
-    private static func color(_ components: [CGFloat]) -> CGColor {
-        CGColor(srgbRed: components[0], green: components[1], blue: components[2], alpha: 1)
     }
 
     /// The most common colour and the one that stands out most from it. Without a picture, or on a plain one, greys.

@@ -56,6 +56,7 @@ public struct ShotRenderer: Sendable {
 
     /// The capture with crop and layers, without the backdrop.
     public func renderContent(_ image: CGImage, document: ShotDocument) -> CGImage? {
+        guard document.crop != nil || !document.layers.isEmpty else { return image }
         let full = PixelRect(x: 0, y: 0, width: image.width, height: image.height)
         let visible = document.crop?.intersection(full) ?? full
         guard let context = makeContext(width: visible.width, height: visible.height, like: image) else {
