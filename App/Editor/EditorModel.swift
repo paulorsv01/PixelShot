@@ -71,7 +71,10 @@ final class EditorModel {
     @ObservationIgnored private var beforeGesture: ShotDocument?
     @ObservationIgnored private var pressPoint = CGPoint.zero
     @ObservationIgnored private var ground: (pictures: [Layer], pixels: PixelBuffer?)?
-    var detector: EdgeDetector? { pixels.map { EdgeDetector(buffer: $0) } }
+    var detector: EdgeDetector? { pixels.map { EdgeDetector(buffer: $0, sensitivity: sensitivity) } }
+    /// Which edges stop a measurement.
+    var sensitivity = EdgeDetector.Sensitivity.medium { didSet { onSensitivity?(sensitivity) } }
+    @ObservationIgnored var onSensitivity: ((EdgeDetector.Sensitivity) -> Void)?
 
     /// Whether the text being typed chooses its own width, until it reaches the edge of the picture.
     @ObservationIgnored private var fitsWords = false

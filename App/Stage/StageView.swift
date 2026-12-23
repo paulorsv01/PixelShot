@@ -46,7 +46,7 @@ final class StageView: NSView {
         bar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(bar)
         NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(equalTo: centerXAnchor, constant: -StageBar.width / 2 - StageBar.margin),
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: trailingAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor),
             bar.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -28),
@@ -226,7 +226,7 @@ final class StageView: NSView {
     }
 }
 
-/// As tall as the display whatever is open. A view that grows with its content moves at once, while the content still
+/// As large as the display whatever is open. A view that grows with its content moves at once, while the content still
 /// animates from where it was, and the whole bar jumps.
 private final class StageBarHost: NSHostingView<StageBar> {
     required init(rootView: StageBar) {

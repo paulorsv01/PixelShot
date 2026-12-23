@@ -223,6 +223,10 @@ private struct EditorSidebar: View {
             }
             .pickerStyle(.segmented)
             .tint(Color.quietSelection)
+            Picker("Edges", selection: .init(get: { model.sensitivity }, set: { model.sensitivity = $0 })) {
+                ForEach(EdgeDetector.Sensitivity.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .help("How faint an edge can be and still stop a measurement")
         }
         .selectionDisabled()
     }

@@ -47,6 +47,8 @@ final class StageController {
         let model = StageModel(displays: displays, mode: mode, medium: medium, request: request)
         model.onCopy = copy
         model.chosenShape = { [preferences] in preferences.areaShape }
+        model.sensitivity = preferences.edgeSensitivity
+        model.onSensitivity = { [preferences] in preferences.edgeSensitivity = $0 }
         model.ask = { [weak self] in await self?.ask(for: $0) ?? false }
         self.model = model
         panels = displays.map { display in

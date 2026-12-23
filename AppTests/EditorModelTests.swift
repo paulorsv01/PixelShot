@@ -96,6 +96,24 @@ struct EditorModelTests {
         ])
     }
 
+    @Test func `A measurement stops only at the edges that people chose`() {
+        // White on the left and only a little darker on the right.
+        let image = Screens.image(
+            width: 400, height: 300, boxes: [PixelRect(x: 200, y: 0, width: 200, height: 300)],
+            color: CGColor(srgbRed: 0.96, green: 0.96, blue: 0.96, alpha: 1)
+        )
+        let model = EditorModel(image: image, document: ShotDocument(), renderer: ShotRenderer(scale: 1))
+        func measured(_ sensitivity: EdgeDetector.Sensitivity) -> Layer.Content? {
+            model.sensitivity = sensitivity
+            model.tool = .measure
+            model.begin(at: CGPoint(x: 20, y: 150))
+            model.end()
+            return model.selected?.content
+        }
+        #expect(measured(.high) == .distance(from: CGPoint(x: 0, y: 150), to: CGPoint(x: 200, y: 150)))
+        #expect(measured(.low) == .distance(from: CGPoint(x: 20, y: 0), to: CGPoint(x: 20, y: 300)))
+    }
+
     @Test func cropStaysInsideTheImageAndIgnoresAccidents() {
         let model = editor()
         model.tool = .crop

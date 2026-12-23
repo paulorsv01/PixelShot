@@ -36,11 +36,13 @@ final class Preferences {
     var recording: RecordingOptions { didSet { defaults.set(try? JSONEncoder().encode(recording), forKey: Key.recording) } }
     /// How the camera was left the last time.
     var cameraLook: CameraLook { didSet { defaults.set(try? JSONEncoder().encode(cameraLook), forKey: Key.cameraLook) } }
-    /// The longest side of a movie that leaves the app. Nil is as large as it was recorded.
     /// What was spoken last, as a BCP 47 tag. Nil is the language of the Mac.
     var captionLanguage: String? { didSet { defaults.set(captionLanguage, forKey: Key.captionLanguage) } }
+    /// The longest side of a movie that leaves the app. Nil is as large as it was recorded.
     var movieMaxPixels: Int? { didSet { defaults.set(movieMaxPixels, forKey: Key.movieMaxPixels) } }
     var gif: GIFFile.Options { didSet { defaults.set(try? JSONEncoder().encode(gif), forKey: Key.gif) } }
+    /// Which edges stop a measurement, wherever something is measured.
+    var edgeSensitivity: EdgeDetector.Sensitivity { didSet { defaults.set(edgeSensitivity.rawValue, forKey: Key.edgeSensitivity) } }
     /// What the editor draws with, as it was left the last time.
     var annotationStyle: Layer.Style { didSet { defaults.set(try? JSONEncoder().encode(annotationStyle), forKey: Key.annotationStyle) } }
     var savesAutomatically: Bool { didSet { defaults.set(savesAutomatically, forKey: Key.savesAutomatically) } }
@@ -107,6 +109,7 @@ final class Preferences {
         movieMaxPixels = defaults.object(forKey: Key.movieMaxPixels) as? Int
         gif = defaults.data(forKey: Key.gif)
             .flatMap { try? JSONDecoder().decode(GIFFile.Options.self, from: $0) } ?? GIFFile.Options()
+        edgeSensitivity = defaults.string(forKey: Key.edgeSensitivity).flatMap(EdgeDetector.Sensitivity.init) ?? .medium
         annotationStyle = defaults.data(forKey: Key.annotationStyle)
             .flatMap { try? JSONDecoder().decode(Layer.Style.self, from: $0) } ?? Layer.Style()
         savesAutomatically = defaults.bool(forKey: Key.savesAutomatically)
@@ -168,6 +171,7 @@ final class Preferences {
         static let captionLanguage = "captionLanguage"
         static let movieMaxPixels = "movieMaxPixels"
         static let gif = "gif"
+        static let edgeSensitivity = "edgeSensitivity"
         static let annotationStyle = "annotationStyle"
         static let savesAutomatically = "savesAutomatically"
         static let copiesAutomatically = "copiesAutomatically"

@@ -132,7 +132,9 @@ final class StageModel {
     /// While true, the bar asks for the real size of the last measurement.
     private(set) var isSettingScale = false
     private var pixelsPerDp = StageModel.lastPixelsPerDp
-    private(set) var tolerance = EdgeDetector.defaultTolerance
+    /// Which edges stop a measurement.
+    var sensitivity = EdgeDetector.Sensitivity.medium { didSet { onSensitivity?(sensitivity) } }
+    @ObservationIgnored var onSensitivity: ((EdgeDetector.Sensitivity) -> Void)?
 
     @ObservationIgnored var onOutcome: ((Outcome) -> Void)?
     @ObservationIgnored var onCopy: ((String) -> Void)?
@@ -441,8 +443,8 @@ final class StageModel {
         case .character("d") where mode == .reference: changeReference { $0.showsDifference.toggle() }
         case .character("-"): zoomReference(by: -1)
         case .character("="), .character("+"): zoomReference(by: 1)
-        case .character("["): changeTolerance(by: -2)
-        case .character("]"): changeTolerance(by: 2)
+        case .character("["): sensitivity = sensitivity.lower
+        case .character("]"): sensitivity = sensitivity.higher
         case .character: break
         }
     }
@@ -701,11 +703,6 @@ final class StageModel {
         contrast = activeID.flatMap { id in measuredBounds.flatMap { buffers[id]?.contrast(of: $0) } }
     }
 
-    private func changeTolerance(by step: Int) {
-        let range = EdgeDetector.toleranceRange
-        tolerance = min(max(tolerance + step, range.lowerBound), range.upperBound)
-    }
-
     private func zoomReference(by step: Int) {
         changeReference { reference in
             let index = (Reference.zooms.firstIndex(of: reference.zoom) ?? 2) + step
@@ -729,7 +726,7 @@ final class StageModel {
     }
 
     private func detector(_ id: CGDirectDisplayID) -> EdgeDetector? {
-        buffers[id].map { EdgeDetector(buffer: $0, tolerance: tolerance) }
+        buffers[id].map { EdgeDetector(buffer: $0, sensitivity: sensitivity) }
     }
 
     /// The pixel under the pointer.

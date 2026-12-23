@@ -22,6 +22,8 @@ struct GlassChoices<Value: Hashable>: View {
 
     enum Icon {
         case symbol(String), text(String)
+        /// A tile in two halves, and how much they differ.
+        case edge(Double)
     }
 
     static var choiceWidth: CGFloat { 64 }
@@ -61,6 +63,14 @@ struct GlassChoices<Value: Hashable>: View {
         switch icon {
         case let .symbol(name): Image(systemName: name).font(.title3)
         case let .text(text): Text(verbatim: text).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 6)
+        case let .edge(difference):
+            let tile = RoundedRectangle(cornerRadius: 4)
+            tile.strokeBorder(Color.primary, lineWidth: 1.5)
+                .background(alignment: .leading) { Color.primary.opacity(difference).frame(width: 11) }
+                .clipShape(tile)
+                .frame(width: 22, height: 16)
+                // Glass makes shapes much paler than the words next to them.
+                .drawingGroup()
         }
     }
 }

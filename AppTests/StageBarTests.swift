@@ -94,6 +94,22 @@ struct StageBarTests {
         }
     }
 
+    /// Measuring has the most to choose from, and people who make everything on the screen larger have the least room for it.
+    @Test func `The whole bar fits a small display`() async throws {
+        let size = CGSize(width: 1024, height: 665)
+        let (stage, model, window) = try await stage(size: size)
+        defer { window.close() }
+        model.select(.measure)
+        model.pointerDown(at: CGPoint(x: 100, y: 100), on: 1, modifiers: [])
+        model.pointerDragged(to: CGPoint(x: 900, y: 400), modifiers: [])
+        model.pointerUp(modifiers: [])
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(model.measuredBounds != nil)
+        let bar = try #require(stage.subviews.lazy.compactMap { $0 as? NSHostingView<StageBar> }.first).rootView.footprint.groups
+        #expect(bar.width > StageBar.width)
+        #expect(CGRect(origin: .zero, size: size).insetBy(dx: StageBar.margin, dy: 0).contains(bar))
+    }
+
     /// With an area already chosen, moving away from its corner changes nothing but the cursor, which once stayed the
     /// one that resizes.
     @Test func theCursorFollowsThePointer() async throws {
@@ -126,11 +142,11 @@ struct StageBarTests {
     private static let photo = CGPoint(x: size.width / 2 - StageBar.width / 2 + 30, y: size.height - 28 - StageBar.margin - 28)
 
     private func stage(
-        _ preferences: Preferences = Preferences(defaults: UserDefaults(suiteName: "StageBarTests")!)
+        _ preferences: Preferences = Preferences(defaults: UserDefaults(suiteName: "StageBarTests")!), size: CGSize = Self.size
     ) async throws -> (StageView, StageModel, NSWindow) {
         let display = FrozenDisplay(
-            id: 1, frame: CGRect(origin: .zero, size: Self.size), scale: 1,
-            image: Screens.image(width: Int(Self.size.width), height: Int(Self.size.height), boxes: []), windows: []
+            id: 1, frame: CGRect(origin: .zero, size: size), scale: 1,
+            image: Screens.image(width: Int(size.width), height: Int(size.height), boxes: []), windows: []
         )
         let model = StageModel(displays: [display], mode: .area)
         let stage = StageView(display: display, model: model, preferences: preferences)

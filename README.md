@@ -37,7 +37,8 @@ between them.
 click a QR code or barcode to copy what it says.
 
 **Measure** gaps and objects to the pixel. Point at a gap to see its size and click to keep it, or drag roughly
-around an object and the measurement snaps to its edges. The colour under the pointer is there too, and whatever you
+around an object and the measurement snaps to its edges. Gradients, soft shadows and noise don't stop it, and you choose whether
+only strong edges do or even the faintest ones. The colour under the pointer is there too, and whatever you
 measure says whether its text has enough contrast. The lines are yellow until you choose another of the eight accents in the
 settings.
 
@@ -175,14 +176,15 @@ Screenshots**. Each one can be changed in the PixelShot settings.
 | ⇧ | While measuring: click to keep the longer side of a gap |
 | ⌥ | While measuring: use the area exactly as drawn |
 | C | While measuring: copy the colour under the pointer |
-| `[` `]`, U | Edge sensitivity, unit (pixels, points or dp) |
+| `[` `]` | While measuring: stop only at strong edges, or at faint ones too |
+| U | Unit of what is measured (pixels, points or dp) |
 | ⌘V | Lay a copied picture over the screen, to compare it with a design |
 
 | While drawing on a recording | |
 |---|---|
 | M, D, A, R, N, T | Measure, pencil, arrow, rectangle, counter, text |
 | ⇧ | Keep a shape square and an arrow straight, or the longer side of a gap |
-| U | Unit of what is measured |
+| `[` `]`, U | Which edges stop a measurement, unit of what is measured |
 | ⌘Z, Delete, ⌘Delete | Undo, remove the last one, clear everything |
 | Esc | Back to the app. What was drawn stays |
 

@@ -50,8 +50,11 @@ size. What QR codes and barcodes say comes after the text. The first reading on 
 `pixelshot image color` gives the hex of a pixel with `--at`, and with `--around` the text and background of a line with
 the contrast and the WCAG level. Tell a wrong color by that hex, since a color seen in a picture is only an impression.
 
-When the result is the whole image or cuts through the object, the edge is softer or harder than expected:
-lower `--tolerance` for faint borders, raise it for gradients and shadows.
+By default, `image measure` uses `--sensitivity medium`, which looks past smooth gradients, soft shadows,
+translucent backgrounds and faint noise while catching subtle cards and dividers. Pass `--sensitivity high`
+when a faint hairline or low-contrast border is missed, and `--sensitivity low` when a strong shadow, heavy
+noise or colour fringe around text stops the measurement too early. Use `--tolerance` (2 to 80) when you
+need a fixed per-channel threshold instead of the adaptive levels.
 
 ## Prove a change
 

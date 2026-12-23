@@ -1771,6 +1771,16 @@
         }
       }
     },
+    "Edges" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bordas"
+          }
+        }
+      }
+    },
     "Edit" : {
       "localizations" : {
         "pt-BR" : {
@@ -1877,6 +1887,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tudo o que você capturou aparece na faixa de baixo."
+          }
+        }
+      }
+    },
+    "Faint" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fracas"
           }
         }
       }
@@ -2257,6 +2277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Histórico"
+          }
+        }
+      }
+    },
+    "How faint an edge can be and still stop a measurement" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O quanto uma borda pode ser fraca e ainda parar uma medida"
           }
         }
       }
@@ -2867,6 +2897,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhum deles deixa nada do que é coberto. Os blocos são inventados, e apagar só olha para o que está em volta."
+          }
+        }
+      }
+    },
+    "Normal" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normais"
           }
         }
       }
@@ -4530,12 +4570,42 @@
         }
       }
     },
+    "Stop at everything, even at lines that can barely be seen (])" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para em tudo, até em linhas que mal dá para ver (])"
+          }
+        }
+      }
+    },
+    "Stop only at clear edges, and go past shadows and thin borders ([)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para só nas bordas nítidas e passa por sombras e contornos finos ([)"
+          }
+        }
+      }
+    },
     "Stop Recording" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parar Gravação"
+          }
+        }
+      }
+    },
+    "Stop where something begins, and go past gradients and soft shadows ([ or ])" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para onde algo começa e passa por degradês e sombras suaves ([ ou ])"
           }
         }
       }
@@ -4576,6 +4646,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Interrompida: a janela foi fechada"
+          }
+        }
+      }
+    },
+    "Strong" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortes"
           }
         }
       }

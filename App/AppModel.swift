@@ -367,6 +367,7 @@ final class AppModel {
         guard let image = display.picture(of: rect) else { return nil }
         let drawing = ScreenDrawing(over: image, scale: display.scale, document: document, style: preferences.annotationStyle, source: source)
         drawing.onStyle = { [preferences] in preferences.annotationStyle = $0 }
+        measureLikeBefore(drawing.editor)
         return drawing
     }
 
@@ -699,12 +700,19 @@ final class AppModel {
     }
 
     private func makeEditor(_ record: ShotRecord) throws -> EditorSession {
-        try EditorSession(
+        let session = try EditorSession(
             record: record, image: library.store.image(record.id), wallpaper: library.store.wallpaper(record.id),
             style: preferences.annotationStyle, redactionLook: preferences.redactionLook,
             privacy: PrivacyReview(mode: preferences.privacyMode) { [library] in try await library.text(of: record.id) },
             actions: editorActions(record.id)
         )
+        measureLikeBefore(session.model)
+        return session
+    }
+
+    private func measureLikeBefore(_ editor: EditorModel) {
+        editor.sensitivity = preferences.edgeSensitivity
+        editor.onSensitivity = { [preferences] in preferences.edgeSensitivity = $0 }
     }
 
     private func open(_ session: EditorSession) {

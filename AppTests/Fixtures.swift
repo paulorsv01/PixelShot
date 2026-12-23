@@ -4,14 +4,16 @@ import PixelKit
 
 /// Draws screens whose exact measurements are known, with the origin at the top-left corner.
 enum Screens {
-    static func image(width: Int, height: Int, boxes: [PixelRect]) -> CGImage {
+    static func image(
+        width: Int, height: Int, boxes: [PixelRect], color: CGColor = CGColor(srgbRed: 0.1, green: 0.4, blue: 0.95, alpha: 1)
+    ) -> CGImage {
         let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
         context.setFillColor(.white)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context.setFillColor(CGColor(srgbRed: 0.1, green: 0.4, blue: 0.95, alpha: 1))
+        context.setFillColor(color)
         for box in boxes { context.fill(CGRect(x: box.x, y: height - box.maxY, width: box.width, height: box.height)) }
         return context.makeImage()!
     }

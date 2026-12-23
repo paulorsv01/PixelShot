@@ -116,6 +116,8 @@ final class DrawingGlass: NSView {
             guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return super.keyDown(with: event) }
             if let tool = ScreenDrawing.tools.first(where: { $0.key == key }) { return drawing.choose(tool) }
             if key == "u" { return drawing.changeUnit() }
+            if key == "[" { return editor.sensitivity = editor.sensitivity.lower }
+            if key == "]" { return editor.sensitivity = editor.sensitivity.higher }
             super.keyDown(with: event)
         }
     }

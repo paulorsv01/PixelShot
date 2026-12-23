@@ -17,29 +17,40 @@ struct ImageCommand: AsyncParsableCommand {
             Examples:
               pixelshot image measure --input shot.png --at 120,80
               pixelshot image measure --input shot.png --around 20,40,300,120 --json
+              pixelshot image measure --input shot.png --at 120,80 --sensitivity high
             """
         )
         @Option(name: [.short, .long], help: "Image file. Use - for stdin.") var input: String
         @Option(help: "Measure the free space around a point, as x,y.") var at: PixelPoint?
         @Option(help: "Measure the object inside a rectangle, as x,y,width,height.") var around: PixelRect?
-        @Option(help: "How different a color must be to count as an edge, from 2 to 80.")
-        var tolerance = EdgeDetector.defaultTolerance
+        @Option(help: "How faint an edge still counts: low (clear edges only), medium (default) or high (faint borders and hairlines too).")
+        var sensitivity: EdgeDetector.Sensitivity?
+        @Option(help: "Exact per-channel color difference that counts as an edge, from 2 to 80, instead of --sensitivity.")
+        var tolerance: Int?
         @OptionGroup var format: OutputOptions
 
         func validate() throws {
             guard (at == nil) != (around == nil) else { throw ValidationError("Pass either --at or --around.") }
-            guard EdgeDetector.toleranceRange.contains(tolerance) else { throw ValidationError("--tolerance goes from 2 to 80.") }
+            guard sensitivity == nil || tolerance == nil else { throw ValidationError("Pass either --sensitivity or --tolerance.") }
+            if let tolerance {
+                guard EdgeDetector.toleranceRange.contains(tolerance) else { throw ValidationError("--tolerance goes from 2 to 80.") }
+            }
         }
 
         func run() throws {
-            let detector = try EdgeDetector(buffer: Image(input).buffer(), tolerance: tolerance)
+            let buffer = try Image(input).buffer()
+            let detector = if let tolerance {
+                EdgeDetector(buffer: buffer, tolerance: tolerance)
+            } else {
+                EdgeDetector(buffer: buffer, sensitivity: sensitivity ?? .medium)
+            }
             let rect = if let at {
                 detector.span(at: at)?.rect
             } else {
                 around.flatMap { detector.object(in: $0) }
             }
             guard let rect else {
-                throw Failure(at == nil ? "Nothing stands out in that area. Try a lower --tolerance." : "That point is outside the image.")
+                throw Failure(at == nil ? "Nothing stands out in that area. Try --sensitivity high or a lower --tolerance." : "That point is outside the image.")
             }
             if format.json { return try Console.json(rect) }
             print("\(rect.width)x\(rect.height) at \(rect.x),\(rect.y)")
@@ -338,6 +349,7 @@ private extension DecodingError {
 
 extension Backdrop.Fill: @retroactive ExpressibleByArgument {}
 extension Backdrop.Gradient: @retroactive ExpressibleByArgument {}
+extension EdgeDetector.Sensitivity: @retroactive ExpressibleByArgument {}
 
 extension PixelPoint: @retroactive ExpressibleByArgument {
     public init?(argument: String) {

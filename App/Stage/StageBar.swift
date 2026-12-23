@@ -7,7 +7,7 @@ struct StageBar: View {
     let preferences: Preferences
     let footprint: Footprint
 
-    /// Where the bar has something on the screen. Its view is much larger than that.
+    /// Where the bar has something on the screen. Its view is as large as the stage.
     final class Footprint {
         fileprivate nonisolated static let space = "StageBar"
         fileprivate(set) var groups = CGRect.zero
@@ -38,16 +38,35 @@ struct StageBar: View {
         let isShowingOptions: Bool
         let isSettingScale: Bool
         let unit: Ruler.Unit
+        let sensitivity: EdgeDetector.Sensitivity
     }
 
     private var shape: Shape {
         Shape(
             mode: model.mode, medium: model.medium, hasAction: model.recordingTarget != nil || model.measuredBounds != nil, target: target,
-            isShowingOptions: model.isShowingOptions, isSettingScale: model.isSettingScale, unit: model.ruler.unit
+            isShowingOptions: model.isShowingOptions, isSettingScale: model.isSettingScale, unit: model.ruler.unit,
+            sensitivity: model.sensitivity
         )
     }
 
     var body: some View {
+        GeometryReader { stage in
+            HStack(spacing: 0) {
+                // Gives way on a small display, where the whole bar matters more than its place.
+                Color.clear
+                    .frame(maxWidth: max(0, (stage.size.width - Self.width) / 2 - Self.margin), maxHeight: 0)
+                    .layoutPriority(1)
+                bar
+            }
+            .animation(.snappy(duration: 0.3), value: shape)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+        .coordinateSpace(.named(Footprint.space))
+        // The stage may cover several displays, and only one of them has the keyboard.
+        .environment(\.appearsActive, true)
+    }
+
+    private var bar: some View {
         GlassEffectContainer(spacing: GlassBar.gap) {
             // On top of the bar and not in a stack with it, so that nothing that opens there can move the bar.
             groups
@@ -60,13 +79,8 @@ struct StageBar: View {
                         .alignmentGuide(.top) { [gap = Space.m] in $0[.bottom] + gap }
                 }
         }
-        .animation(.snappy(duration: 0.3), value: shape)
         .padding(Self.margin)
         .risesIn()
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .coordinateSpace(.named(Footprint.space))
-        // The stage may cover several displays, and only one of them has the keyboard.
-        .environment(\.appearsActive, true)
     }
 
     /// What there is to say or to set about the current choice.
@@ -123,7 +137,9 @@ struct StageBar: View {
         HStack(spacing: GlassBar.gap) {
             GlassChoices(choices: purposes, selection: purpose, select: select)
             switch model.mode {
-            case .measure: GlassChoices(choices: units, selection: model.ruler.unit) { model.select($0) }
+            case .measure:
+                GlassChoices(choices: units, selection: model.ruler.unit) { model.select($0) }
+                GlassChoices(choices: edges, selection: model.sensitivity) { model.sensitivity = $0 }
             case .reference: if let reference = model.reference { ReferenceControls(reference: reference, model: model) }
             case .text: EmptyView()
             case .area, .window, .scroll: GlassChoices(choices: targets, selection: target, select: select)
@@ -217,6 +233,12 @@ struct StageBar: View {
         .init(value: .px, title: "Pixels", icon: .text("px"), help: "Pixels of the image (U)"),
         .init(value: .pt, title: "Points", icon: .text("pt"), help: "Points of the display (U)"),
         .init(value: .dp, title: "Android", icon: .text("dp"), help: "Android dp. Click again to change the scale"),
+    ]
+
+    private let edges: [GlassChoices<EdgeDetector.Sensitivity>.Choice] = [
+        .init(value: .low, title: EdgeDetector.Sensitivity.low.title, icon: .edge(1), help: "Stop only at clear edges, and go past shadows and thin borders ([)"),
+        .init(value: .medium, title: EdgeDetector.Sensitivity.medium.title, icon: .edge(0.5), help: "Stop where something begins, and go past gradients and soft shadows ([ or ])"),
+        .init(value: .high, title: EdgeDetector.Sensitivity.high.title, icon: .edge(0.2), help: "Stop at everything, even at lines that can barely be seen (])"),
     ]
 
     /// Drags and clicks take a picture right away. Only what can still change waits for this.

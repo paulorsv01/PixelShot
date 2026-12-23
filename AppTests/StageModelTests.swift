@@ -265,12 +265,25 @@ struct StageModelTests {
         #expect(result.outcomes.isEmpty)
     }
 
-    @Test func theToleranceStaysInRange() async {
-        let model = await stage(.measure)
-        for _ in 0 ..< 100 { model.press(.character("]")) }
-        #expect(model.tolerance == EdgeDetector.toleranceRange.upperBound)
-        for _ in 0 ..< 100 { model.press(.character("[")) }
-        #expect(model.tolerance == EdgeDetector.toleranceRange.lowerBound)
+    /// Half of the page is only a little darker.
+    @Test func `The keys choose which edges stop a measurement, and the next one starts with the same`() async {
+        let image = Screens.image(
+            width: 400, height: 300, boxes: [PixelRect(x: 200, y: 0, width: 200, height: 300)],
+            color: CGColor(srgbRed: 0.96, green: 0.96, blue: 0.96, alpha: 1)
+        )
+        let display = FrozenDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 400, height: 300), scale: 1, image: image, windows: [])
+        let model = StageModel(displays: [display], mode: .measure)
+        var kept: [EdgeDetector.Sensitivity] = []
+        model.onSensitivity = { kept.append($0) }
+        await model.prepare()
+        model.pointerMoved(to: CGPoint(x: 150, y: 150), on: 1)
+        for _ in 0 ..< 3 { model.press(.character("[")) }
+        #expect(model.sensitivity == .low)
+        #expect(model.liveSpan?.rect.maxX == 400)
+        for _ in 0 ..< 3 { model.press(.character("]")) }
+        #expect(model.sensitivity == .high)
+        #expect(model.liveSpan?.rect.maxX == 200)
+        #expect(kept.last == .high)
     }
 
     @Test func theLastAreaCanBeRepeated() async {
