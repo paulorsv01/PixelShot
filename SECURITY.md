@@ -17,6 +17,8 @@ PixelShot promises these, so breaking any of them is a vulnerability:
   settings.
 - **Nothing leaves the Mac.** The only request goes to GitHub, to look for a new version.
 - **Updates only come from the maintainer.** An update that isn't signed with the project's key is refused.
+- **A release is the public code.** GitHub builds it and vouches for the commit, and `scripts/verify.sh` shows that signing it
+  changed nothing else.
 - **Keys are only watched while recording**, when you asked to show them, and never in a password field.
 
 Suggestions of what to redact can miss something. That is a bug, and a normal issue with a made-up example is the

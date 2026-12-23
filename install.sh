@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs the latest release of PixelShot, or replaces the copy that is already there.
 #
-#   curl -fsSL https://raw.githubusercontent.com/paulorsv01/PixelShot/main/install.sh | bash
+#   curl -fsSL https://github.com/paulorsv01/PixelShot/releases/latest/download/install.sh | bash
 #
 # 1. Downloads PixelShot.zip from the latest GitHub release to a temporary folder.
 # 2. Stops unless the app in it is signed with the certificate of PixelShot.

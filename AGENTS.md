@@ -117,8 +117,14 @@ copy:
 Keep every secret of the project in 1Password and read it with `op` when it is needed. The keychain only exists on one
 Mac. Secrets go through pipes and variables, and never into a file, an argument or the output.
 
-To release, raise `MARKETING_VERSION`, commit, push, and run `scripts/release.sh notes.md`. It builds, signs and
-writes the feed, then prints the command that publishes. Run that one only when the maintainer asks for it.
+To release, raise `MARKETING_VERSION`, commit, push, and run `scripts/release.sh notes.md`. It waits for GitHub to build
+that commit, signs what came out, checks with `scripts/verify.sh` that nothing else changed, and writes the feed. Then it
+prints the command that publishes. Run that one only when the maintainer asks for it.
+
+- GitHub builds and vouches for the commit, but has none of the secrets above. With them there, whoever got into the account
+  could send an update to everybody.
+- `install.sh` is a file of the release, and that copy is the one people are told to run.
+- A published release can't be changed. A mistake in one needs a new version.
 
 Builds without the public key, such as every debug build, have no updater and don't show it.
 

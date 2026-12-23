@@ -1,8 +1,9 @@
 #!/bin/zsh
-# Builds a release and the feed that offers it to installed copies. Nothing is published: the last line it prints does.
+# Signs what GitHub built from this commit, and writes the feed that offers it to installed copies. Nothing is published:
+# the last line it prints does.
 #
-#   scripts/release.sh notes.md     the zip and the feed in .build/release
-#   scripts/release.sh --install    the same app in /Applications, for daily use on this Mac, from any commit
+#   scripts/release.sh notes.md     what to publish, in .build/release
+#   scripts/release.sh --install    the same app in /Applications, for daily use on this Mac, from any commit and built here
 #
 # The version comes from Config/PixelShot.xcconfig, and what it signs with from 1Password. AGENTS.md explains both.
 set -euo pipefail
@@ -29,6 +30,9 @@ if [[ $1 != --install ]]; then
     git fetch --quiet --tags origin
     git merge-base --is-ancestor HEAD origin/main || fail "Push this commit to main first."
     [[ -z $(git tag --list $tag) ]] || fail "$tag exists already. Raise MARKETING_VERSION in Config/PixelShot.xcconfig."
+    commit=$(git rev-parse HEAD)
+    run=$(gh run list --workflow build.yml --commit $commit --limit 1 --json databaseId --jq '.[].databaseId')
+    [[ -n $run ]] || fail "GitHub has no build of this commit. With it on main, run: gh workflow run build.yml"
 fi
 
 # Asked for before the build, so that nobody has to come back to unlock 1Password.
@@ -38,13 +42,18 @@ command -v op > /dev/null || fail "Install the 1Password command line first: bre
 update_key=$(op read "$item/update key")
 certificate=$(op read "$item/certificate"; op read "$item/certificate key")
 
-rm -rf $output && mkdir -p $output
-# Sparkle compares the build numbers, so each release needs a higher one than the last.
-xcodebuild build -quiet -project PixelShot.xcodeproj -scheme PixelShot -configuration Release \
-    -destination 'generic/platform=macOS' -derivedDataPath $derived \
-    CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)
+if [[ $1 == --install ]]; then
+    scripts/build.sh > /dev/null
+else
+    print "Waiting for the build on GitHub."
+    gh run watch $run --exit-status > /dev/null || fail "It failed. Look at it with: gh run view $run --log-failed"
+    rm -rf $output && mkdir -p $output
+    gh run download $run --name PixelShot-unsigned --dir $output
+    # For the tools of Sparkle.
+    xcodebuild -resolvePackageDependencies -quiet -project PixelShot.xcodeproj -scheme PixelShot -derivedDataPath $derived
+fi
 app=$output/PixelShot.app
-ditto $derived/Build/Products/Release/PixelShot.app $app
+ditto -x -k $output/PixelShot-unsigned.zip $output
 [[ $(plutil -extract SUPublicEDKey raw $app/Contents/Info.plist) == $public_key ]] ||
     fail "The app got a public key that differs from SPARKLE_PUBLIC_KEY. Does it have // in it?"
 
@@ -60,7 +69,7 @@ security set-key-partition-list -S apple-tool:,apple: -s -k $password $keychain 
 # Without a team, macOS would refuse to load a framework signed apart from the app. The rest of the hardened runtime
 # stays on.
 entitlements=$output/release.entitlements
-cp Config/PixelShot.entitlements $entitlements
+codesign --display --entitlements - --xml $app > $entitlements 2> /dev/null
 /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" $entitlements
 sign() { codesign --force --options runtime --keychain $keychain --sign PixelShot "$@" }
 sparkle=$app/Contents/Frameworks/Sparkle.framework/Versions/B
@@ -88,9 +97,14 @@ fi
 
 ditto -c -k --sequesterRsrc --keepParent $app $output/PixelShot.zip
 rm -rf $app $entitlements
-cp $notes $output/PixelShot.md
+[[ $(scripts/verify.sh $output) == *$commit ]] || fail "The build is of another commit."
+# The feed offers every zip next to it.
+feed=$output/feed
+mkdir $feed && cp $output/PixelShot.zip $feed && cp $notes $feed/PixelShot.md
 print -r -- $update_key | $tools/generate_appcast --ed-key-file - --embed-release-notes --maximum-deltas 0 \
-    --link $repository --download-url-prefix $repository/releases/download/$tag/ $output
+    --link $repository --download-url-prefix $repository/releases/download/$tag/ $feed
+mv $feed/appcast.xml $output && rm -rf $feed
 
-print "\n$output has PixelShot.zip and appcast.xml. To publish them:\n"
-print "gh release create $tag $output/PixelShot.zip $output/appcast.xml --title 'PixelShot $version' --notes-file ${(q)notes} --target $(git rev-parse HEAD)"
+files=($output/{PixelShot.zip,appcast.xml,PixelShot-unsigned.zip} $PWD/install.sh)
+print "\nTo publish $tag, which can't be changed afterwards:\n"
+print "gh release create $tag $files --title 'PixelShot $version' --notes-file ${(q)notes} --target $commit"
