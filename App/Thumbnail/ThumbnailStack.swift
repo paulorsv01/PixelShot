@@ -14,6 +14,8 @@ final class ThumbnailStack {
         /// Nil when the thumbnail stays until it is closed.
         let lifetime: TimeInterval?
         var remaining: TimeInterval
+        /// How far a movement took it from its place, towards the edge of the screen.
+        var offset: CGFloat = 0
     }
 
     private(set) var items: [Item] = []
@@ -31,9 +33,14 @@ final class ThumbnailStack {
         if hoveredID == id { hoveredID = nil }
     }
 
-    /// Counts down every thumbnail except the one under the pointer.
+    func slide(_ id: UUID, to offset: CGFloat) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].offset != offset else { return }
+        items[index].offset = offset
+    }
+
+    /// Counts down every thumbnail except the one under the pointer or in the hand.
     func advance(by interval: TimeInterval) {
-        for index in items.indices where items[index].lifetime != nil && items[index].id != hoveredID {
+        for index in items.indices where items[index].lifetime != nil && items[index].id != hoveredID && items[index].offset == 0 {
             items[index].remaining -= interval
         }
         items.removeAll { $0.lifetime != nil && $0.remaining <= 0 }
@@ -56,7 +63,7 @@ final class ThumbnailController {
     let stack = ThumbnailStack()
     private let preferences: Preferences
     private let actions: ThumbnailActions
-    private var panel: NSPanel?
+    private var panel: ThumbnailPanel?
     private var countdown: Task<Void, Never>?
 
     init(preferences: Preferences, actions: ThumbnailActions) {
@@ -70,7 +77,7 @@ final class ThumbnailController {
     func show(_ record: ShotRecord, image: CGImage, on screen: NSScreen?) {
         guard preferences.thumbnailTime != .hidden else { return }
         stack.add(record.id, image: image, length: record.length, lifetime: preferences.thumbnailTime.seconds)
-        let panel = panel ?? makePanel()
+        let panel = panel ?? ThumbnailPanel(stack: stack, actions: actions)
         self.panel = panel
         place(panel, on: screen ?? NSScreen.main)
         panel.orderFrontRegardless()
@@ -81,20 +88,8 @@ final class ThumbnailController {
         isHidden ? panel?.orderOut(nil) : panel?.orderFrontRegardless()
     }
 
-    private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.contentView = NSHostingView(rootView: ThumbnailStackView(stack: stack, actions: actions))
-        return panel
-    }
-
-    private func place(_ panel: NSPanel, on screen: NSScreen?) {
+    private func place(_ panel: ThumbnailPanel, on screen: NSScreen?) {
+        panel.edge = preferences.thumbnailCorner == .left ? -1 : 1
         guard let area = screen?.visibleFrame else { return }
         let size = CGSize(width: ThumbnailStackView.width, height: min(area.height, 720))
         let x = preferences.thumbnailCorner == .left ? area.minX : area.maxX - size.width
@@ -126,21 +121,37 @@ final class ThumbnailController {
 }
 
 struct ThumbnailStackView: View {
-    static let width: CGFloat = 232
+    static let card = CGSize(width: 200, height: 126)
+    static let width = card.width + Space.l * 2
     let stack: ThumbnailStack
     let actions: ThumbnailActions
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: Space.m) {
             Spacer(minLength: 0)
             ForEach(stack.items) { item in
                 ThumbnailCard(item: item, stack: stack, actions: actions)
-                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
+                    .transition(transition(of: item))
             }
         }
         .padding(Space.l)
         .frame(width: Self.width)
         .animation(.snappy(duration: 0.3, extraBounce: 0.1), value: stack.items.map(\.id))
+    }
+
+    private func transition(of item: ThumbnailStack.Item) -> AnyTransition {
+        guard item.offset != 0 else { return .scale(scale: 0.85, anchor: .bottom).combined(with: .opacity) }
+        // Thrown away, so it leaves the way it was going.
+        return reduceMotion ? .opacity : .offset(x: item.offset < 0 ? -Self.width : Self.width)
+    }
+
+    /// Which of the thumbnails is at a point of the window. The last one is at the bottom, where the points start.
+    static func position(at point: CGPoint, of count: Int) -> Int? {
+        let x = point.x - Space.l, y = point.y - Space.l, step = card.height + Space.m
+        guard x >= 0, x < card.width, y >= 0, y.truncatingRemainder(dividingBy: step) < card.height else { return nil }
+        let position = count - 1 - Int(y / step)
+        return position >= 0 ? position : nil
     }
 }
 
@@ -150,12 +161,12 @@ private struct ThumbnailCard: View {
     let actions: ThumbnailActions
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    private var isHovered: Bool { stack.hoveredID == item.id }
+    private var isHovered: Bool { stack.hoveredID == item.id && item.offset == 0 }
 
     var body: some View {
         Color(white: 0.1)
             .overlay { picture.blur(radius: isHovered ? 6 : 0) }
-            .frame(width: 200, height: 126)
+            .frame(width: ThumbnailStackView.card.width, height: ThumbnailStackView.card.height)
             .overlay(alignment: .bottomTrailing) {
                 if let length = item.length, !isHovered { LengthBadge(length: length).padding(Space.s) }
             }
@@ -166,7 +177,7 @@ private struct ThumbnailCard: View {
             .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(.white.opacity(0.35)) }
             .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
             .contentShape(.rect(cornerRadius: Radius.card))
-            .onHover { stack.hoveredID = $0 ? item.id : (isHovered ? nil : stack.hoveredID) }
+            .onHover { stack.hoveredID = $0 ? item.id : (stack.hoveredID == item.id ? nil : stack.hoveredID) }
             .onTapGesture(count: 2) { actions.edit(item.id) }
             .contextMenu {
                 Button("Copy", systemImage: "doc.on.doc") { actions.copy(item.id) }
@@ -181,6 +192,8 @@ private struct ThumbnailCard: View {
             .onDrag {
                 actions.dragFile(item.id).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider()
             } preview: { picture.frame(width: 160, height: 100).clipShape(.rect(cornerRadius: 10)) }
+            .offset(x: item.offset)
+            .opacity(1 - 0.5 * min(1, abs(item.offset) / ThumbnailStackView.card.width))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(item.length == nil ? "Screenshot" : "Recording")
     }
@@ -233,7 +246,7 @@ private struct ThumbnailCard: View {
 
     @ViewBuilder private var countdown: some View {
         if let lifetime = item.lifetime {
-            Rectangle().fill(Color.accentColor).frame(width: 200 * item.remaining / lifetime, height: 3)
+            Rectangle().fill(Color.accentColor).frame(width: ThumbnailStackView.card.width * item.remaining / lifetime, height: 3)
         }
     }
 }

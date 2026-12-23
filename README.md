@@ -120,6 +120,12 @@ Screenshots**. Each one can be changed in the PixelShot settings.
 | `[` `]`, U | Edge sensitivity, unit (pixels, points or dp) |
 | ⌘V | Lay a copied picture over the screen, to compare it with a design |
 
+| On a capture in the corner | |
+|---|---|
+| Drag it to the side of the screen, or swipe with two fingers | Dismiss it. It stays in the history |
+| Drag it any other way | Take the file to another app |
+| Double-click | Open it in the editor |
+
 And in the editor:
 
 | Key | What it does |
