@@ -1,4 +1,6 @@
 import CoreGraphics
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import Testing
 @testable import PixelKit
 
@@ -58,6 +60,25 @@ struct TextReaderTests {
             #expect(abs(match.rect.middle.y - place.1 - 7) <= 4)
             #expect((place.0 + 30 ... place.0 + 80).contains(match.rect.middle.x))
         }
+    }
+
+    @Test func readsCodesNextToTheText() async throws {
+        let canvas = Canvas(width: 900, height: 500)
+        canvas.write("Pague com o app", x: 40, y: 40, size: 20)
+        try canvas.draw(Self.code("https://example.com/pix?valor=48"), in: PixelRect(x: 500, y: 120, width: 240, height: 240))
+        let text = try await TextReader().read(canvas.image)
+        #expect(text.string == "Pague com o app\nhttps://example.com/pix?valor=48")
+        let code = try #require(text.codes.first)
+        #expect(text.paragraph(at: PixelPoint(x: 620, y: 240)) == code.rect)
+        #expect(text.inside(code.rect).string == code.text)
+        #expect(text.matches("PIX") == [code])
+    }
+
+    private static func code(_ text: String) throws -> CGImage {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        let picture = try #require(filter.outputImage)
+        return try #require(CIContext().createCGImage(picture, from: picture.extent))
     }
 
     @Test func joinsAWordThatNoPieceHasWhole() async throws {

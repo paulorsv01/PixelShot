@@ -114,6 +114,7 @@ private extension PrivateData.Kind {
         case .payment: "creditcard"
         case .document: "person.text.rectangle"
         case .network: "network"
+        case .code: "qrcode"
         case .person: "person"
         case .other: "eye.slash"
         }
@@ -128,6 +129,7 @@ private extension PrivateData.Kind {
         case .payment: "Card or account"
         case .document: "Document number"
         case .network: "Network address"
+        case .code: "Code"
         case .person: "Name"
         case .other: "Private"
         }

@@ -44,7 +44,7 @@ for an iPhone, `adb shell wm density` ÷ 160 for Android.
 
 Words are the quickest way to a place: `pixelshot image text --input shot.png --find "Save" --json` gives the rectangle of
 every match. The reader leaves some room around the letters, so pass that rectangle to `--around` when you need the exact
-size. The first reading on a Mac takes a minute or two; let it finish.
+size. What QR codes and barcodes say comes after the text. The first reading on a Mac takes a minute or two; let it finish.
 
 `pixelshot image color` gives the hex of a pixel with `--at`, and with `--around` the text and background of a line with
 the contrast and the WCAG level. Tell a wrong color by that hex, since a color seen in a picture is only an impression.

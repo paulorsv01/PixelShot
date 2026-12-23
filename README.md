@@ -28,7 +28,8 @@ want them. Clicks can be highlighted and keys shown, only the shortcuts or every
 it: drag it to another corner, or double-click to fill the recording with it. Pause, go on, and trim the ends. What stays
 goes out as MP4 or as a GIF.
 
-**Copy the text** of anything on the screen, even where it can't be selected. Click a paragraph or drag around some words.
+**Copy the text** of anything on the screen, even where it can't be selected. Click a paragraph, drag around some words, or
+click a QR code or barcode to copy what it says.
 
 **Measure** gaps and objects to the pixel. Point at a gap to see its size and click to keep it, or drag roughly
 around an object and the measurement snaps to its edges. The colour under the pointer is there too, and whatever you

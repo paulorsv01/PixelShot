@@ -1,7 +1,7 @@
 import CoreGraphics
 import Vision
 
-/// Reads what is written on a picture, on this Mac.
+/// Reads what is written on a picture, and what its codes say, on this Mac.
 ///
 /// Vision shrinks what it gets, which loses the small text of a whole screen. Reading it in pieces keeps every pixel.
 public struct TextReader: Sendable {
@@ -16,6 +16,8 @@ public struct TextReader: Sendable {
 
     public func read(_ image: CGImage) async throws -> PictureText {
         let pieces = Self.pieces(width: image.width, height: image.height)
+        // Nobody should lose the text because of a code.
+        async let codes = (try? Self.codes(on: image)) ?? []
         let words = try await withThrowingTaskGroup(of: [Fragment].self) { group in
             var waiting = pieces[...]
             func addNext() {
@@ -30,7 +32,22 @@ public struct TextReader: Sendable {
             }
             return Self.merge(all)
         }
-        return PictureText(assembling: words)
+        return await PictureText(assembling: words, codes: codes)
+    }
+
+    /// Codes people scan. Vision also takes lines of text for some of the older kinds.
+    private static let symbologies: [BarcodeSymbology] = [
+        .qr, .microQR, .aztec, .dataMatrix, .pdf417, .code128, .ean13, .ean8, .upce,
+    ]
+
+    private static func codes(on image: CGImage) async throws -> [PictureText.Match] {
+        var request = DetectBarcodesRequest()
+        request.symbologies = symbologies
+        let size = CGSize(width: image.width, height: image.height)
+        return try await request.perform(on: image).compactMap { code in
+            guard let text = code.payloadString?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return PictureText.Match(text: text, rect: PixelRect(code.boundingBox.toImageCoordinates(size, origin: .upperLeft).integral))
+        }.sorted { ($0.rect.y, $0.rect.x) < ($1.rect.y, $1.rect.x) }
     }
 
     /// Lets macOS prepare its model, which takes more than a minute the first time and nobody should wait for.

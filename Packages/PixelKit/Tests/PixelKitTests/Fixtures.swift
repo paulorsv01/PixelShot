@@ -37,6 +37,12 @@ struct Canvas {
         CTLineDraw(line, context)
     }
 
+    /// Keeps the edges of the pixels sharp when it enlarges them.
+    func draw(_ image: CGImage, in rect: PixelRect) {
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: rect.x, y: height - rect.maxY, width: rect.width, height: rect.height))
+    }
+
     var image: CGImage { context.makeImage()! }
     var buffer: PixelBuffer { PixelBuffer(image)! }
 }

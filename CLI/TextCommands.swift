@@ -13,7 +13,8 @@ extension ImageCommand {
               pixelshot image text --input shot.png --find "Save changes"
               pixelshot image text --input shot.png --inside 0,80,640,400 --json
 
-            Prints the text, with a tab between things on the same line. With
+            Prints the text, with a tab between things on the same line, and then
+            what QR codes and barcodes say. With
             --find or --json, every result has its rectangle, which can be used
             as the "rect" of an annotation. --find looks past case and accents
             and gives whole words. It exits with 1 when there is no match.
@@ -34,7 +35,7 @@ extension ImageCommand {
             let all = try await Reading.text(of: Image(input).image)
             let text = inside.map(all.inside) ?? all
             guard let find else {
-                if format.json { return try Console.json(text.lines.map { PictureText.Match(text: $0.text, rect: $0.rect) }) }
+                if format.json { return try Console.json(text.lines.map { PictureText.Match(text: $0.text, rect: $0.rect) } + text.codes) }
                 return text.isEmpty ? Console.message("Nothing is written there.") : print(text.string)
             }
             let matches = text.matches(find)

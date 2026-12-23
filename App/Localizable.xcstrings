@@ -881,6 +881,26 @@
         }
       }
     },
+    "Code" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código"
+          }
+        }
+      }
+    },
+    "Code copied" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código copiado"
+          }
+        }
+      }
+    },
     "Command Line" : {
       "localizations" : {
         "pt-BR" : {
@@ -2754,6 +2774,16 @@
         }
       }
     },
+    "Record Without the Camera" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gravar Sem a Câmera"
+          }
+        }
+      }
+    },
     "Record Without Them" : {
       "localizations" : {
         "pt-BR" : {
@@ -4162,16 +4192,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sua vez"
-          }
-        }
-      }
-    },
-    "Record Without the Camera" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gravar Sem a Câmera"
           }
         }
       }

@@ -602,7 +602,7 @@ final class AppModel {
         }
         guard !text.isEmpty else { return notices.show("Nothing to read here", symbol: "text.viewfinder", on: screen) }
         exporter.copy(text.string)
-        notices.show("Text copied", detail: text.lines.map(\.text).joined(separator: " "), on: screen)
+        notices.show(text.lines.isEmpty ? "Code copied" : "Text copied", detail: text.string.replacing(/\s+/, with: " "), on: screen)
     }
 
     private func handOff(_ id: UUID) {

@@ -55,17 +55,30 @@ public struct PictureText: Codable, Hashable, Sendable {
     }
 
     public let lines: [Line]
+    /// What QR codes and barcodes say.
+    public let codes: [Match]
 
-    init(lines: [Line]) { self.lines = lines }
+    init(lines: [Line], codes: [Match] = []) {
+        self.lines = lines
+        self.codes = codes
+    }
 
-    public var isEmpty: Bool { lines.isEmpty }
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        lines = try values.decode([Line].self, forKey: .lines)
+        // Captures that were read before 0.4 don't have them.
+        codes = try values.decodeIfPresent([Match].self, forKey: .codes) ?? []
+    }
 
-    /// Everything, ready to be pasted: the cells of a row are separated by tabs.
+    public var isEmpty: Bool { lines.isEmpty && codes.isEmpty }
+
+    /// Everything, ready to be pasted: the cells of a row are separated by tabs, and the codes come last.
     public var string: String {
-        lines.reduce(into: "") { text, line in
+        let written = lines.reduce(into: "") { text, line in
             if !text.isEmpty { text += line.isBesidePrevious ? "\t" : "\n" }
             text += line.text
         }
+        return ([written] + codes.map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// Looks past case and accents, because reading a picture gets those wrong more often than the letters.
@@ -77,11 +90,12 @@ public struct PictureText: Codable, Hashable, Sendable {
             return text.ranges(like: query).compactMap { range in
                 line.rect(of: range, in: ranges).map { Match(text: String(text[range]), rect: $0) }
             }
-        }
+        } + codes.filter { !$0.text.ranges(like: query).isEmpty }
     }
 
-    /// The lines that are read together with the one at a point. Nil where nothing is written.
+    /// The lines that are read together with the one at a point, or the code there. Nil where there is nothing to read.
     public func paragraph(at point: PixelPoint) -> PixelRect? {
+        if let code = codes.first(where: { $0.rect.padded(by: 3).contains(point) }) { return code.rect }
         let rects = lines.map(\.rect)
         guard let index = rects.firstIndex(where: { $0.padded(by: 3).contains(point) }) else { return nil }
         var (first, last) = (index, index)
@@ -90,9 +104,11 @@ public struct PictureText: Codable, Hashable, Sendable {
         return rects[first ... last].union
     }
 
-    /// Only the words whose middle is inside of an area.
+    /// Only the words and the codes whose middle is inside of an area.
     public func inside(_ area: PixelRect) -> PictureText {
-        PictureText(assembling: lines.flatMap(\.words).filter { area.contains($0.rect.middle) })
+        PictureText(
+            assembling: lines.flatMap(\.words).filter { area.contains($0.rect.middle) }, codes: codes.filter { area.contains($0.rect.middle) }
+        )
     }
 }
 
@@ -102,7 +118,7 @@ extension PictureText {
     /// Puts words that were read anywhere on a picture in order.
     ///
     /// Works from the places of the words and not from the lines Vision gives, which join neighbouring columns.
-    public init(assembling words: [Word]) {
+    public init(assembling words: [Word], codes: [Match] = []) {
         let blocks = Self.blocks(of: Self.rows(of: words))
         // Blocks that start on the same height are read from left to right.
         var waiting = blocks.sorted { ($0[0].bounds.y, $0[0].bounds.x) < ($1[0].bounds.y, $1[0].bounds.x) }
@@ -115,7 +131,7 @@ extension PictureText {
                 lines += block.map { Line(words: $0.words, isBesidePrevious: isRow && index > 0) }
             }
         }
-        self.init(lines: lines)
+        self.init(lines: lines, codes: codes)
     }
 
     private struct Row {

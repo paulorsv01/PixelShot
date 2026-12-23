@@ -13,6 +13,8 @@ public struct PrivateData: Codable, Hashable, Sendable {
         case document
         /// The address of a computer.
         case network
+        /// A QR code or a barcode, which can be a ticket, a payment or a way into an account.
+        case code
         case person
         /// Anything else that only somebody who understands the text would notice.
         case other
@@ -49,7 +51,7 @@ public struct PrivateData: Codable, Hashable, Sendable {
                 found.append(PrivateData(kind: .secret, text: value.text, rects: [rect]))
             }
         }
-        return found.unique
+        return (found + text.codes.map { PrivateData(kind: .code, text: $0.text, rects: [$0.rect]) }).unique
     }
 
     /// Names of people, which are only a guess: a product can have one too.
