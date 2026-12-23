@@ -160,14 +160,12 @@ public struct ShotRenderer: Sendable {
         case .redaction, .spotlight:
             break
         case let .line(from, to):
-            context.addLines(between: hand?.line(from: from, to: to) ?? [from, to])
+            let bow = Bow(from: from, to: to, bend: layer.bend ?? 0)
+            context.addLines(between: hand?.line(from: from, to: to, bend: bow.bend) ?? bow.points)
             context.strokePath()
         case let .arrow(from, to):
-            if let hand {
-                drawArrow(from: from, to: to, width: width, by: hand, in: context)
-            } else {
-                drawArrow(from: from, to: to, width: width, in: context)
-            }
+            let bow = Bow(from: from, to: to, bend: layer.bend ?? 0)
+            if let hand { drawArrow(along: bow, width: width, by: hand, in: context) } else { drawArrow(along: bow, width: width, in: context) }
         case let .rectangle(rect):
             let rect = rect.standardized
             let isFilled = layer.style.isFilled
@@ -203,14 +201,17 @@ public struct ShotRenderer: Sendable {
         }
     }
 
-    private func drawArrow(from: CGPoint, to: CGPoint, width: CGFloat, in context: CGContext) {
-        let length = hypot(to.x - from.x, to.y - from.y)
+    private func drawArrow(along bow: Bow, width: CGFloat, in context: CGContext) {
+        let length = bow.length
         guard length > 0 else { return }
-        let angle = atan2(to.y - from.y, to.x - from.x)
+        let to = bow.to
         let head = min(length, width * 4.2)
         // The shaft stops inside the head so its round cap never pokes through the tip.
-        let neck = CGPoint(x: to.x - cos(angle) * head * 0.7, y: to.y - sin(angle) * head * 0.7)
-        context.strokeLineSegments(between: [from, neck])
+        let end = 1 - head * 0.7 / length
+        let neck = bow.point(at: end)
+        let angle = atan2(to.y - neck.y, to.x - neck.x)
+        context.addLines(between: bow.points(upTo: end))
+        context.strokePath()
         context.move(to: to)
         for side in [-1.0, 1.0] {
             let corner = angle + .pi + side * 0.48
@@ -222,10 +223,11 @@ public struct ShotRenderer: Sendable {
     }
 
     /// Two quick strokes for the head, open like the ones people draw.
-    private func drawArrow(from: CGPoint, to: CGPoint, width: CGFloat, by hand: HandDrawing, in context: CGContext) {
-        let length = hypot(to.x - from.x, to.y - from.y)
+    private func drawArrow(along bow: Bow, width: CGFloat, by hand: HandDrawing, in context: CGContext) {
+        let length = bow.length
         guard length > 0 else { return }
-        let shaft = hand.line(from: from, to: to)
+        let to = bow.to
+        let shaft = hand.line(from: bow.from, to: to, bend: bow.bend)
         let before = shaft[shaft.count * 4 / 5]
         let angle = atan2(to.y - before.y, to.x - before.x)
         let head = min(length * 0.6, width * 5.5)

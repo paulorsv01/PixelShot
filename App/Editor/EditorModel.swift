@@ -177,7 +177,8 @@ final class EditorModel {
             })
         case let .resize(layer, handle):
             var changed = layer.movingHandle(handle, to: point, renderer: renderer)
-            if layer.ends != nil {
+            // The third one only bends it.
+            if layer.ends != nil, handle < 2 {
                 let anchor = attaching ? anchor(at: point, for: layer) : nil
                 if handle == 0 { changed.start = anchor } else { changed.end = anchor }
                 attachingID = anchor?.layer

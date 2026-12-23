@@ -60,9 +60,12 @@ public extension ShotDocument {
             }
             let from = aim(start, else: ends.from)
             let to = aim(end, else: ends.to)
+            // What bends leaves in the direction of its bend, and not of its other end.
+            let ahead = Bow(from: from, to: to, bend: layer.bend ?? 0).ahead
+            let isBent = layer.bend != nil
             layers[index] = layer.movingEnds(
-                from: start.map { $0.place == nil ? $0.frame.edge(towards: to, isRound: $0.isRound) : from } ?? from,
-                to: end.map { $0.place == nil ? $0.frame.edge(towards: from, isRound: $0.isRound) : to } ?? to
+                from: start.map { $0.place == nil ? $0.frame.edge(towards: isBent ? ahead : to, isRound: $0.isRound) : from } ?? from,
+                to: end.map { $0.place == nil ? $0.frame.edge(towards: isBent ? ahead : from, isRound: $0.isRound) : to } ?? to
             )
         }
     }

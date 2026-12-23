@@ -65,7 +65,8 @@ public extension ShotRenderer {
             CGRect(x: x - size.width / 2, y: y - size.height / 2, width: size.width, height: size.height)
         }
         if let ends = layer.ends {
-            let middle = centered((ends.from.x + ends.to.x) / 2, (ends.from.y + ends.to.y) / 2)
+            let halfway = Bow(from: ends.from, to: ends.to, bend: layer.bend ?? 0).middle
+            let middle = centered(halfway.x, halfway.y)
             // An arrow that leaves something has its tail busy.
             if case .line = layer.content { return [middle] }
             if layer.start != nil { return [middle] }

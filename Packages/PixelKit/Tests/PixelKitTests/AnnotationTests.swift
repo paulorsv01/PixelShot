@@ -53,7 +53,7 @@ struct AnnotationTests {
           {"id": "save", "type": "rectangle", "rect": [50, 60, 80, 30], "label": "Too small", "handDrawn": true},
           {"type": "text", "at": [10, 200], "text": "Two\\nlines", "filled": true, "width": 150},
           {"id": "tip", "type": "arrow", "to": "save", "label": "Tap here"},
-          {"type": "line", "from": {"id": "save", "at": [1, 0.5]}, "to": [300, 100]},
+          {"type": "line", "from": {"id": "save", "at": [1, 0.5]}, "to": [300, 100], "bend": -0.25},
           {"type": "counter", "at": [20, 20]},
           {"type": "freehand", "points": [[1, 2], [3, 4], [5, 6]]},
           {"type": "distance", "from": [10, 10], "to": [60, 10], "label": "should be 48"},

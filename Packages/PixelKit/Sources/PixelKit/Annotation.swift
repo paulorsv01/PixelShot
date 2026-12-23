@@ -47,7 +47,7 @@ public struct Annotation: Codable, Hashable, Sendable {
     let action: Action
 
     private enum Key: String, CodingKey, CaseIterable {
-        case id, type, from, to, rect, at, text, label, width, number, points, axis, position
+        case id, type, from, to, bend, rect, at, text, label, width, number, points, axis, position
         case color, lineWidth, filled, handDrawn, erased
     }
 
@@ -180,6 +180,11 @@ public struct Annotation: Codable, Hashable, Sendable {
         guard style.lineWidth > 0 else { throw refuse(.lineWidth, "Expected more than 0") }
         var layer = Layer(content: content, style: style, label: label)
         layer.name = id
+        if let bend = try values.decodeIfPresent(CGFloat.self, forKey: .bend) {
+            guard kind == .arrow || kind == .line else { throw refuse(.bend, "Only arrows and lines bend") }
+            guard (-1 ... 1).contains(bend) else { throw refuse(.bend, "Expected from -1 to 1") }
+            layer.bend = bend == 0 ? nil : bend
+        }
         if kind == .text {
             layer.width = try values.decodeIfPresent(CGFloat.self, forKey: .width)
             if let width = layer.width, width <= 0 { throw refuse(.width, "Expected more than 0") }
@@ -231,6 +236,7 @@ public struct Annotation: Codable, Hashable, Sendable {
         }
         try values.encodeIfPresent(from, forKey: .from)
         try values.encodeIfPresent(to, forKey: .to)
+        try values.encodeIfPresent(layer.bend.map { ($0 * 1000).rounded() / 1000 }, forKey: .bend)
         try values.encodeIfPresent(layer.label, forKey: .label)
         try values.encode(layer.style.color, forKey: .color)
         try values.encode(Self.tenth(layer.style.lineWidth), forKey: .lineWidth)

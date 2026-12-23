@@ -174,6 +174,9 @@ struct ImageCommand: AsyncParsableCommand {
               freehand                        "points": [[x, y], …]
               guide                           "axis": "horizontal", "position": y
 
+            An arrow or a line with a "bend" goes around something: 0.3 to the left of
+            its way and -0.3 to the right, for the distance between its ends.
+
             A redaction is a mosaic of made-up blocks, with nothing left of what it
             covers. With "filled": true it is a black bar, and with "erased": true it
             looks like what is around it.

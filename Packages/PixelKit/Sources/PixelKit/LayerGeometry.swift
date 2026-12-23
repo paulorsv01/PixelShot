@@ -17,7 +17,9 @@ public extension Layer {
     /// Where the layer sits, without its line width or label.
     func frame(renderer: ShotRenderer, canvas: CGRect) -> CGRect {
         switch content {
-        case let .arrow(from, to), let .line(from, to), let .distance(from, to):
+        case .arrow, .line:
+            (bow?.points ?? []).frame
+        case let .distance(from, to):
             CGRect(from: from, to: to)
         case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
             rect.standardized
@@ -28,9 +30,7 @@ public extension Layer {
                 dx: -renderer.counterRadius(for: style), dy: -renderer.counterRadius(for: style)
             )
         case let .freehand(points):
-            points.dropFirst().reduce(CGRect(origin: points.first ?? .zero, size: .zero)) {
-                $0.union(CGRect(origin: $1, size: .zero))
-            }
+            points.frame
         case let .bounds(rect):
             rect.cgRect
         case let .guide(axis, position):
@@ -47,10 +47,13 @@ public extension Layer {
             path.copy(strokingWithWidth: reach * 2, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(point)
         }
         switch content {
-        case let .arrow(from, to), let .line(from, to), let .distance(from, to):
+        case .arrow, .line:
             let path = CGMutablePath()
-            path.move(to: from)
-            path.addLine(to: to)
+            path.addLines(between: bow?.points ?? [])
+            return isNear(path)
+        case let .distance(from, to):
+            let path = CGMutablePath()
+            path.addLines(between: [from, to])
             return isNear(path)
         case let .freehand(points):
             return isNear(ShotRenderer.smoothPath(points))
@@ -90,10 +93,12 @@ public extension Layer {
         return layer
     }
 
-    /// Points the user can drag to reshape the layer. The one of a text sets where its lines break.
+    /// Points the user can drag to reshape the layer. The one of a text sets where its lines break, and the last one of an arrow
+    /// how it curves.
     func handles(renderer: ShotRenderer) -> [CGPoint] {
         switch content {
-        case let .arrow(from, to), let .line(from, to), let .distance(from, to): [from, to]
+        case let .arrow(from, to), let .line(from, to): [from, to] + (bow.map { [$0.middle] } ?? [])
+        case let .distance(from, to): [from, to]
         case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
             rect.corners
         case let .bounds(rect): rect.cgRect.corners
@@ -107,6 +112,8 @@ public extension Layer {
         var layer = self
         func resized(_ rect: CGRect) -> CGRect { CGRect(from: rect.corners[(index + 2) % 4], to: point) }
         switch content {
+        case let .arrow(from, to) where index == 2, let .line(from, to) where index == 2:
+            layer.bend = Bow.bend(from: from, to: to, through: point, slop: 5 * renderer.scale)
         case let .arrow(from, to): layer.content = index == 0 ? .arrow(from: point, to: to) : .arrow(from: from, to: point)
         case let .line(from, to): layer.content = index == 0 ? .line(from: point, to: to) : .line(from: from, to: point)
         case let .distance(from, to):
@@ -165,5 +172,12 @@ public extension CGRect {
             CGPoint(x: minX, y: minY), CGPoint(x: maxX, y: minY),
             CGPoint(x: maxX, y: maxY), CGPoint(x: minX, y: maxY),
         ]
+    }
+}
+
+extension [CGPoint] {
+    /// Around all of them.
+    var frame: CGRect {
+        dropFirst().reduce(CGRect(origin: first ?? .zero, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
     }
 }

@@ -14,7 +14,8 @@ struct HandDrawing {
     }
 
     /// A line that leaves its course a little and still ends where it should.
-    func line(from: CGPoint, to: CGPoint, index: Int = 0) -> [CGPoint] {
+    func line(from: CGPoint, to: CGPoint, bend: CGFloat = 0, index: Int = 0) -> [CGPoint] {
+        let bow = Bow(from: from, to: to, bend: bend)
         let length = hypot(to.x - from.x, to.y - from.y)
         guard length > 0 else { return [from, to] }
         let sway = min(length * 0.02, width * 1.1)
@@ -23,10 +24,10 @@ struct HandDrawing {
         return (0 ... steps).map { step in
             let progress = CGFloat(step) / CGFloat(steps)
             let offset = sway * sin(.pi * progress) * wave(progress, index: index)
-            return CGPoint(
+            return bow.bowed(CGPoint(
                 x: from.x + (to.x - from.x) * progress + normal.dx * offset,
                 y: from.y + (to.y - from.y) * progress + normal.dy * offset
-            )
+            ), at: progress)
         }
     }
 

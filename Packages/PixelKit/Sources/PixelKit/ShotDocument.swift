@@ -88,6 +88,8 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
     /// What the ends of an arrow or a line are attached to.
     public var start: Anchor?
     public var end: Anchor?
+    /// How much an arrow or a line curves to the left of its way, for the distance between its ends. Nil is straight.
+    public var bend: CGFloat?
     /// The colour of a measurement, which keeps the one it was made with. Nil is yellow, the only one before 0.3.3.
     public var accent: Accent?
 

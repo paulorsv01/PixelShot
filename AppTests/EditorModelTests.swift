@@ -133,8 +133,8 @@ struct EditorModelTests {
         #expect(model.document.layers.last?.ends?.to == CGPoint(x: 210, y: 100))
 
         // Pulling the arrow away by its line lets go, so the box moves alone from then on.
-        select(model, CGPoint(x: 155, y: 85))
-        drag(model, from: CGPoint(x: 155, y: 85), to: CGPoint(x: 155, y: 135))
+        select(model, CGPoint(x: 128, y: 78))
+        drag(model, from: CGPoint(x: 128, y: 78), to: CGPoint(x: 128, y: 128))
         let ends = try #require(model.document.layers.last?.ends)
         #expect(ends.to == CGPoint(x: 210, y: 150))
         select(model, CGPoint(x: 240, y: 80))

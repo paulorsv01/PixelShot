@@ -71,6 +71,30 @@ struct LayerGeometryTests {
         #expect(document.layers[0].end == nil)
     }
 
+    /// Pulled by its middle, it goes through the pointer, and close to the straight way it is straight again.
+    @Test func anArrowBendsToWhereItsMiddleIsPulled() throws {
+        let arrow = Layer(content: .arrow(from: CGPoint(x: 20, y: 80), to: CGPoint(x: 180, y: 80)))
+        let bent = arrow.movingHandle(2, to: CGPoint(x: 90, y: 40), renderer: renderer)
+        #expect(bent.bend == 0.25)
+        #expect(bent.handles(renderer: renderer).last == CGPoint(x: 100, y: 40))
+        #expect(bent.ends?.to == CGPoint(x: 180, y: 80))
+        #expect(bent.contains(CGPoint(x: 100, y: 40), slop: 2, renderer: renderer, canvas: canvas))
+        #expect(!bent.contains(CGPoint(x: 100, y: 80), slop: 2, renderer: renderer, canvas: canvas))
+        #expect(bent.frame(renderer: renderer, canvas: canvas).minY == 40, "Cropping would leave it out")
+        #expect(bent.movingHandle(2, to: CGPoint(x: 90, y: 77), renderer: renderer).bend == nil)
+    }
+
+    @Test func aBentArrowTouchesWhatHoldsItOnTheSideItComesFrom() throws {
+        let target = Layer(content: .rectangle(CGRect(x: 100, y: 60, width: 40, height: 30)))
+        var arrow = Layer(content: .arrow(from: CGPoint(x: 10, y: 75), to: .zero))
+        arrow.end = Layer.Anchor(layer: target.id)
+        arrow.bend = 0.5
+        var document = ShotDocument(layers: [target, arrow])
+        document.followAnchors(renderer: renderer, canvas: canvas)
+        let tip = try #require(document.layers[1].ends?.to)
+        #expect(tip.y < 60 && tip.x > 100)
+    }
+
     @Test func aPlaceInsideALayerGrowsWithIt() {
         let target = Layer(content: .rectangle(CGRect(x: 100, y: 20, width: 40, height: 40)))
         var arrow = Layer(content: .arrow(from: CGPoint(x: 20, y: 40), to: .zero))

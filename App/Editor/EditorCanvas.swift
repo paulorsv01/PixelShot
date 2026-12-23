@@ -172,10 +172,12 @@ final class EditorCanvasView: NSView {
         let handles = layers.count == 1 ? layers[0].handles(renderer: model.renderer) : []
         // The corners or the ends already show where a shape is.
         for layer in layers where handles.count < 2 { outline(layer, distance: 4) }
-        for handle in handles {
+        for (index, handle) in handles.enumerated() {
             let circle = CGRect(x: handle.x - 5 * unit, y: handle.y - 5 * unit, width: 10 * unit, height: 10 * unit)
                 .offsetBy(dx: handles.count == 1 ? 4 * unit : 0, dy: 0)
-            context.setFillColor(Accent.current.cgColor)
+            // What bends an arrow is no end of it.
+            let isMiddle = index == 2 && handles.count == 3
+            context.setFillColor(isMiddle ? LayerColor.white.cgColor : Accent.current.cgColor)
             context.fillEllipse(in: circle)
             context.setStrokeColor(LayerColor.black.cgColor)
             context.strokeEllipse(in: circle)
