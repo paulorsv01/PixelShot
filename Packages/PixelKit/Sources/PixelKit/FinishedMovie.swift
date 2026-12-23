@@ -41,7 +41,7 @@ public struct FinishedMovie: Hashable, Sendable {
         var configuration = try await AVVideoComposition.Configuration(for: movie)
         if edit.clips.contains(where: { $0.speed > 1 }) || edit.look.needsEveryFrame { configuration.setFrameRate(Self.framesPerSecond) }
         let isSmaller = maxPixels.map { CGFloat($0) < max(screen.naturalSize.width, screen.naturalSize.height) } ?? false
-        if !edit.look.changesNothing || isSmaller {
+        if !edit.look.changesNoPicture || isSmaller {
             try await configuration.draw(frame(maxPixels: maxPixels) { [edit] in edit.moment(playing: $0) }, over: CMTimeRange(start: .zero, duration: movie.duration), screen: screen.trackID)
         }
         return (movie, AVVideoComposition(configuration: configuration))
@@ -50,7 +50,7 @@ public struct FinishedMovie: Hashable, Sendable {
     /// Shows the whole recording the way the finished movie will look, no larger than `maxPixels`. Nil when that is how it already
     /// looks.
     public func preview(maxPixels: Int) async throws -> AVVideoComposition? {
-        guard !edit.look.changesNothing else { return nil }
+        guard !edit.look.changesNoPicture else { return nil }
         let asset = AVURLAsset(url: recording)
         guard let screen = try await asset.loadTracks(withMediaType: .video).first else { throw MovieFileError.unreadable }
         var configuration = try await AVVideoComposition.Configuration(for: asset)

@@ -92,6 +92,18 @@ public struct MovieEdit: Hashable, Sendable {
         clips.remove(at: index)
     }
 
+    /// Takes a stretch out of whatever stays. A piece that would be too short to see goes with it.
+    mutating func cut(_ range: ClosedRange<TimeInterval>) {
+        let rest = clips.flatMap { clip -> [Clip] in
+            guard clip.start < range.upperBound, range.lowerBound < clip.end else { return [clip] }
+            var (before, after) = (clip, clip)
+            before.end = min(clip.end, range.lowerBound)
+            after.start = max(clip.start, range.upperBound)
+            return [before, after].filter { $0.end - $0.start >= Self.shortest }
+        }
+        if !rest.isEmpty { clips = rest }
+    }
+
     public mutating func setSpeed(_ speed: Double, of index: Int) { clips[index].speed = speed }
 
     /// Goes as far as the clip before it and never past its own end.

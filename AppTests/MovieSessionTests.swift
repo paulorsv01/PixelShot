@@ -14,7 +14,7 @@ import Testing
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         return MovieSession(
             record: record, movie: movie, pointer: pointer, preferences: Preferences(defaults: defaults),
-            actions: .init(copy: copy, save: { _ in }, keep: { _ in }, finish: {})
+            actions: .init(copy: copy, save: { _ in }, keep: { _ in }, saveSubtitles: { _ in }, finish: {})
         )
     }
 
@@ -72,6 +72,37 @@ import Testing
         session.previewCrop(session.bounds)
         session.endDrag()
         #expect(session.edit.look.crop == nil && !session.hasChanges)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func `What was said becomes captions that can be corrected and undone`() async {
+        let record = ShotRecord(createdAt: .now, kind: .recording, pixelWidth: 100, pixelHeight: 80, scale: 1, duration: 10)
+        var asked: [String] = []
+        var subtitles = ""
+        let session = MovieSession(
+            record: record, movie: movie, preferences: Preferences(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+            listen: { _, language in
+                asked.append(language.identifier(.bcp47))
+                return asked.count == 1 ? [] : [.init("Pixel", start: 1, end: 2), .init(" Soft", start: 2, end: 3)]
+            }, actions: .init(copy: { _ in }, save: { _ in }, keep: { _ in }, saveSubtitles: { subtitles = $0 }, finish: {})
+        )
+        session.captionLanguage = "pt-BR"
+        session.writeCaptions()
+        while session.isListening { await Task.yield() }
+        #expect(session.heardNothing && !session.canUndo)
+        session.writeCaptions()
+        while session.isListening { await Task.yield() }
+        #expect(asked == ["pt-BR", "pt-BR"] && !session.heardNothing)
+        #expect(session.caption == nil)
+        session.scrub(to: 1.5)
+        for text in ["PixelS", "PixelShot"] { session.previewCaption(text) }
+        session.endDrag()
+        #expect(session.caption?.text == "PixelShot" && session.hasChanges)
+        session.saveSubtitles()
+        #expect(subtitles == "1\n00:00:01,000 --> 00:00:03,000\nPixelShot\n\n")
+        session.undo()
+        #expect(session.caption?.text == "Pixel Soft")
+        session.undo()
+        #expect(session.edit.look.captions.isEmpty && !session.canUndo)
     }
 
     @Test func `Every click gets a zoom, and the one that is changed is the one that was chosen`() throws {
@@ -146,7 +177,7 @@ import Testing
         let session = MovieSession(
             record: ShotRecord(createdAt: .now, kind: .recording, pixelWidth: 160, pixelHeight: 120, scale: 1, duration: 2), movie: movie,
             preferences: Preferences(defaults: UserDefaults(suiteName: UUID().uuidString)!),
-            actions: .init(copy: { _ in }, save: { _ in }, keep: { kept = $0 }, finish: {})
+            actions: .init(copy: { _ in }, save: { _ in }, keep: { kept = $0 }, saveSubtitles: { _ in }, finish: {})
         )
         defer { session.close() }
         session.tool = .cover(nil)

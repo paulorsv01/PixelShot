@@ -31,6 +31,10 @@ wrong in the middle, and let the slow parts play faster. Zoom in on every click 
 follow the pointer. Crop it, to 9:16 for a phone if you like, and put it on your wallpaper. It goes out as MP4, as
 large as it is or smaller, or as a GIF.
 
+**Caption** a recording with what is said in it, written down on your Mac in more than forty languages and accents. Correct the words, and
+have them drawn on the movie or saved as a file of subtitles. Once it knows where the words are, it can also cut the pauses
+between them.
+
 **Copy the text** of anything on the screen, even where it can't be selected. Click a paragraph, drag around some words, or
 click a QR code or barcode to copy what it says.
 

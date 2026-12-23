@@ -11,13 +11,22 @@ public struct MovieLook: Hashable, Sendable {
     public internal(set) var zooms: [MovieZoom] = []
     /// The last one is on top.
     public internal(set) var covers: [MovieCover] = []
+    /// In order, and never two at the same time.
+    public internal(set) var captions: [MovieCaption] = []
+    /// Without it they are only there for a file of their own.
+    public var showsCaptions = true
+    /// For when something at the bottom has to stay in sight.
+    public var hasCaptionsOnTop = false
 
     public init() {}
 
-    public var changesNothing: Bool { crop == nil && backdrop.fill == .none && zooms.isEmpty && covers.isEmpty }
+    public var changesNothing: Bool { changesNoPicture && captions.isEmpty }
+    /// Whether every picture is the one that was recorded.
+    var changesNoPicture: Bool { crop == nil && backdrop.fill == .none && zooms.isEmpty && covers.isEmpty && !hasVisibleCaptions }
+    private var hasVisibleCaptions: Bool { showsCaptions && !captions.isEmpty }
 
     /// Whether something happens between two pictures of the recording, which only has one when the screen changed.
-    var needsEveryFrame: Bool { !zooms.isEmpty || covers.contains { $0.start > 0 || $0.end != nil } }
+    var needsEveryFrame: Bool { !zooms.isEmpty || hasVisibleCaptions || covers.contains { $0.start > 0 || $0.end != nil } }
 
     /// Changes one, if it is still there.
     public mutating func changeZoom(_ id: MovieZoom.ID, _ change: (inout MovieZoom) -> Void) {
@@ -54,7 +63,7 @@ extension CGSize {
 
 extension MovieLook: Codable {
     private enum CodingKeys: CodingKey {
-        case crop, backdrop, zooms, covers
+        case crop, backdrop, zooms, covers, captions, showsCaptions, hasCaptionsOnTop
     }
 
     /// What is missing wasn't there yet when it was stored.
@@ -64,5 +73,8 @@ extension MovieLook: Codable {
         backdrop = try values.decodeIfPresent(Backdrop.self, forKey: .backdrop) ?? Backdrop()
         zooms = try values.decodeIfPresent([MovieZoom].self, forKey: .zooms) ?? []
         covers = try values.decodeIfPresent([MovieCover].self, forKey: .covers) ?? []
+        captions = try values.decodeIfPresent([MovieCaption].self, forKey: .captions) ?? []
+        showsCaptions = try values.decodeIfPresent(Bool.self, forKey: .showsCaptions) ?? true
+        hasCaptionsOnTop = try values.decodeIfPresent(Bool.self, forKey: .hasCaptionsOnTop) ?? false
     }
 }

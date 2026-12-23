@@ -1,6 +1,7 @@
 import AppKit
 import PixelKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Connects the parts: a shortcut opens the stage, the stage produces a capture, the capture goes to
 /// the history, the clipboard and the corner of the screen.
@@ -826,6 +827,7 @@ final class AppModel {
                 copy: { try self.exporter.copy($0, of: record) },
                 save: { try self.exporter.save($0, of: record) },
                 keep: { try await self.keepMovieEdit($0, of: record) },
+                saveSubtitles: { self.saveSubtitles($0, of: record) },
                 finish: { self.windows.finish(record.id) }
             )
         )
@@ -855,6 +857,13 @@ final class AppModel {
         ))
         guard session.wallpaper == nil, let screen = NSScreen.main else { return }
         attempt { session.wallpaper = await self.capturer.wallpaper(for: screen.displayID) }
+    }
+
+    private func saveSubtitles(_ subtitles: String, of record: ShotRecord) {
+        attempt {
+            guard let type = UTType(filenameExtension: "srt"), let target = await SavePanel.ask(for: self.exporter.fileName(record), as: [type]) else { return }
+            try Data(subtitles.utf8).write(to: target, options: .atomic)
+        }
     }
 
     private func keepMovieEdit(_ kept: MovieSession.Kept, of recording: ShotRecord) async throws {

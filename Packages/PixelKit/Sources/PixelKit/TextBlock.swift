@@ -25,13 +25,32 @@ struct TextBlock {
         size = CGSize(width: ceil(widest), height: CGFloat(max(1, lines.count)) * lineHeight)
     }
 
+    /// Lines of about the same length, without a single word on the last one. As many of them as `width` takes.
+    static func balanced(_ string: String, font: CTFont, color: LayerColor, width: CGFloat) -> TextBlock {
+        var best = TextBlock(string, font: font, color: color, width: width)
+        guard best.lines.count > 1 else { return best }
+        var range = best.size.width / CGFloat(best.lines.count) ... best.size.width
+        while range.upperBound - range.lowerBound > 4 {
+            let middle = (range.lowerBound + range.upperBound) / 2
+            let block = TextBlock(string, font: font, color: color, width: middle)
+            if block.lines.count > best.lines.count {
+                range = middle ... range.upperBound
+            } else {
+                best = block
+                range = range.lowerBound ... middle
+            }
+        }
+        return best
+    }
+
     static func lineHeight(of font: CTFont) -> CGFloat { ceil(CTFontGetAscent(font) + CTFontGetDescent(font)) }
 
     /// Expects a context whose origin is at the top left.
-    func draw(at origin: CGPoint, in context: CGContext) {
+    func draw(at origin: CGPoint, isCentered: Bool = false, in context: CGContext) {
         for (index, line) in lines.enumerated() {
             context.saveGState()
-            context.translateBy(x: origin.x, y: origin.y + CGFloat(index) * lineHeight + baseline)
+            let width = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
+            context.translateBy(x: origin.x + (isCentered ? ((size.width - width) / 2).rounded() : 0), y: origin.y + CGFloat(index) * lineHeight + baseline)
             context.scaleBy(x: 1, y: -1)
             context.textMatrix = .identity
             context.textPosition = .zero

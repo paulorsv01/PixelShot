@@ -111,6 +111,7 @@ struct MovieEditorView: View {
                     } else if !session.edit.look.zooms.isEmpty {
                         TimeLane.zooms(of: session)
                     }
+                    if !session.edit.look.captions.isEmpty { TimeLane.captions(of: session) }
                 }
             }
             HStack(spacing: Space.m) {
@@ -136,6 +137,7 @@ private struct MovieSidebar: View {
             if session.tool == .crop { crop }
             if session.isCovering { redaction }
             zoom
+            CaptionSection(session: session)
             // A movie has no transparent pixels.
             BackdropSection(
                 backdrop: session.edit.look.backdrop, fills: [.wallpaper, .blurredWallpaper, .windowColor, .gradient, .none], wallpaper: session.wallpaper,

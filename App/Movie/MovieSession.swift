@@ -17,6 +17,7 @@ final class MovieSession {
         var copy: (URL) throws -> Void
         var save: (URL) throws -> Void
         var keep: (Kept) async throws -> Void
+        var saveSubtitles: (String) -> Void
         var finish: () -> Void
     }
 
@@ -52,6 +53,10 @@ final class MovieSession {
             refreshPreview()
         }
     }
+    private(set) var hasSound = false
+    /// While what is said is being written down.
+    private(set) var isListening = false
+    private(set) var heardNothing = false
     /// Of the desktop, for the backdrop. It can arrive after the window opens.
     var wallpaper: CGImage? { didSet { refreshPreview() } }
     /// What a crop is held to. Automatic leaves it free.
@@ -95,6 +100,8 @@ final class MovieSession {
     /// Where the pointer went. Nil for a recording without it, or from before 0.4.
     @ObservationIgnored let pointer: PointerTrack?
     @ObservationIgnored private let actions: Actions
+    @ObservationIgnored private let listen: Listen
+    typealias Listen = (URL, Locale) async throws -> [SpeechReader.Word]
     private let preferences: Preferences
     @ObservationIgnored private let folder = URL.untilNextLaunch.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     @ObservationIgnored private var timeObserver: Any?
@@ -117,12 +124,16 @@ final class MovieSession {
         var output = Output.movie(maxPixels: nil)
     }
 
-    init(record: ShotRecord, movie: URL, wallpaper: CGImage? = nil, pointer: PointerTrack? = nil, preferences: Preferences, actions: Actions) {
+    init(
+        record: ShotRecord, movie: URL, wallpaper: CGImage? = nil, pointer: PointerTrack? = nil, preferences: Preferences,
+        listen: @escaping Listen = { try await SpeechReader.words(in: $0, language: $1) }, actions: Actions
+    ) {
         self.record = record
         self.movie = movie
         self.pointer = pointer
         self.preferences = preferences
         self.actions = actions
+        self.listen = listen
         let duration = record.duration ?? 0
         self.duration = duration
         let edit = record.edit ?? MovieEdit(duration: duration)
@@ -135,6 +146,7 @@ final class MovieSession {
         player.isMuted = edit.isMuted
         seek(to: position)
         refreshPreview()
+        Task { hasSound = await SpeechReader.hasSound(movie) }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.played(to: time.seconds) }
         }
@@ -375,6 +387,63 @@ final class MovieSession {
             if let cover { change { $0.look.changeCover(cover.id) { $0.isSolid = newValue == .solid } } }
         }
     }
+
+    // MARK: - Captions
+
+    /// The one on the screen.
+    var caption: MovieCaption? { edit.look.caption(at: position) }
+
+    var captionLanguage: String {
+        get { preferences.captionLanguage ?? Locale.current.identifier(.bcp47) }
+        set {
+            preferences.captionLanguage = newValue
+            heardNothing = false
+        }
+    }
+
+    func writeCaptions() {
+        guard !isListening else { return }
+        isListening = true
+        heardNothing = false
+        failure = nil
+        Task {
+            defer { isListening = false }
+            do {
+                let captions = try await MovieCaption.captions(of: listen(movie, Locale(identifier: captionLanguage)))
+                heardNothing = captions.isEmpty
+                change { $0.look.setCaptions(captions) }
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    var canAddCaption: Bool { edit.look.canAddCaption(at: position, duration: duration) }
+    func addCaption() { change { $0.look.addCaption(String(localized: "Caption"), at: position, duration: duration) } }
+
+    func previewCaption(_ text: String) {
+        guard let caption else { return }
+        drag { $0.look.writeCaption(caption.id, text) }
+    }
+
+    func select(_ caption: MovieCaption) {
+        tool = nil
+        if !caption.isShown(at: position) { scrub(to: caption.start) }
+    }
+
+    func removeCaption() {
+        guard let caption else { return }
+        change { $0.look.removeCaption(caption.id) }
+    }
+
+    func removeCaptions() { change { $0.look.setCaptions([]) } }
+    func setShowsCaptions(_ shows: Bool) { change { $0.look.showsCaptions = shows } }
+    func setCaptionsOnTop(_ isOnTop: Bool) { change { $0.look.hasCaptionsOnTop = isOnTop } }
+    func startCaption(_ id: MovieCaption.ID, at moment: TimeInterval) { drag { $0.look.startCaption(id, at: moment) } }
+    func endCaption(_ id: MovieCaption.ID, at moment: TimeInterval) { drag { $0.look.endCaption(id, at: moment, duration: duration) } }
+    func moveCaption(_ id: MovieCaption.ID, to start: TimeInterval) { drag { $0.look.moveCaption(id, to: start, duration: duration) } }
+    func cutPauses() { change { $0.cutPauses() } }
+    func saveSubtitles() { actions.saveSubtitles(edit.subtitles) }
 
     // MARK: - Editing
 

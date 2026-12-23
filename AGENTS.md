@@ -53,6 +53,8 @@ maintainer included. The command line only talks to the app it is embedded in.
   For a recording, `MovieSession.commit()` writes the original again with its `MovieCover`s in it.
 - **Private data is a suggestion.** Nothing gets covered without a click, and the app never says that a picture is safe.
   Apple Intelligence runs on this Mac only: use `SystemLanguageModel` and never Private Cloud Compute.
+- **What is said stays here too.** `SpeechReader` uses `SpeechAnalyzer`, which has no server to ask, and macOS itself downloads
+  the languages. `SFSpeechRecognizer` can send the sound to Apple, so leave it alone.
 - **Annotations have two formats.** `ShotDocument` is what is stored and can change. `Annotation` is what scripts and
   agents write, so it only grows, and it refuses what it doesn't know instead of leaving it out.
 - **Words are drawn and typed with the same measures.** `TextBlock` draws them and `WritingArea` tells the editor where

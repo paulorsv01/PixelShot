@@ -14,6 +14,7 @@ struct MovieFrame: MoviePainter {
     private let target: CGRect
     /// Each where it belongs, from the lower left corner of the recording.
     private let covers: [(cover: MovieCover, picture: CIImage)]
+    private let captions: CaptionPainter?
     /// Nil without a backdrop.
     private let surroundings: (plate: CIImage, mask: CIImage)?
 
@@ -36,6 +37,7 @@ struct MovieFrame: MoviePainter {
         size = CGSize(width: full.canvas.width * shrink, height: full.canvas.height * shrink).even
         let content = full.content.applying(CGAffineTransform(scaleX: shrink, y: shrink))
         target = CGRect(x: content.minX, y: size.height - content.maxY, width: content.width, height: content.height)
+        captions = CaptionPainter(look, target: target)
 
         let layout = ShotRenderer.Layout(canvas: size, content: content, cornerRadius: full.cornerRadius * shrink)
         guard look.backdrop.fill != .none, let plate = ShotRenderer(scale: scale * shrink).plate(
@@ -53,6 +55,12 @@ struct MovieFrame: MoviePainter {
 
     func paint(_ screen: CIImage, camera _: CIImage?, at time: TimeInterval) -> CIImage {
         let moment = moment(time)
+        let picture = picture(of: screen, at: moment)
+        // Over everything, and as large whatever the zoom.
+        return captions?.picture(at: moment)?.composited(over: picture) ?? picture
+    }
+
+    private func picture(of screen: CIImage, at moment: TimeInterval) -> CIImage {
         let screen = covers.reduce(screen) { $1.cover.isShown(at: moment) ? $1.picture.composited(over: $0) : $0 }
         let view = path.view(at: moment)
         let visible = CGRect(x: view.minX, y: height - view.maxY, width: view.width, height: view.height)

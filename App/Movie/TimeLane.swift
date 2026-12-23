@@ -140,6 +140,21 @@ extension TimeLane {
         )
     }
 
+    static func captions(of session: MovieSession) -> TimeLane {
+        TimeLane(
+            session: session, spans: session.edit.look.captions.map(Span.init), chosen: session.caption?.id,
+            select: { id in session.edit.look.captions.first { $0.id == id }.map(session.select) },
+            change: { id, part, moment in
+                switch part {
+                case .start: session.startCaption(id, at: moment)
+                case .end: session.endCaption(id, at: moment)
+                case .whole: session.moveCaption(id, to: moment)
+                }
+            },
+            delete: session.removeCaption
+        )
+    }
+
     /// Only the chosen one, because they can be there at the same time.
     static func cover(_ cover: MovieCover, of session: MovieSession) -> TimeLane {
         TimeLane(
@@ -161,6 +176,12 @@ extension TimeLane.Span {
         self.init(
             id: zoom.id, start: zoom.start, end: zoom.end, title: "Zoom",
             symbol: zoom.center == nil ? "cursorarrow.motionlines" : "plus.magnifyingglass", detail: Double(zoom.scale).times, delete: "Delete Zoom"
+        )
+    }
+
+    init(_ caption: MovieCaption) {
+        self.init(
+            id: caption.id, start: caption.start, end: caption.end, title: "Caption", symbol: "text.bubble", detail: caption.text, delete: "Delete Caption"
         )
     }
 

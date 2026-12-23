@@ -79,6 +79,16 @@
     "%lld s" : {
       "shouldTranslate" : false
     },
+    "%lld selected" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selecionadas"
+          }
+        }
+      }
+    },
     "1:1" : {
       "shouldTranslate" : false
     },
@@ -258,6 +268,16 @@
         }
       }
     },
+    "Add a Caption Here" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar legenda aqui"
+          }
+        }
+      }
+    },
     "Add App…" : {
       "localizations" : {
         "pt-BR" : {
@@ -284,6 +304,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adicionar Nota"
+          }
+        }
+      }
+    },
+    "Add Picture…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar imagem…"
           }
         }
       }
@@ -334,6 +364,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tudo"
+          }
+        }
+      }
+    },
+    "All of it happens on this Mac. The first time, macOS may have to download the language" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tudo acontece neste Mac. Na primeira vez, o macOS pode precisar baixar o idioma"
           }
         }
       }
@@ -631,6 +671,16 @@
         }
       }
     },
+    "Bottom" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Embaixo"
+          }
+        }
+      }
+    },
     "Bottom left" : {
       "localizations" : {
         "pt-BR" : {
@@ -717,6 +767,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancelar"
+          }
+        }
+      }
+    },
+    "Caption" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legenda"
+          }
+        }
+      }
+    },
+    "Captions" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legendas"
           }
         }
       }
@@ -1271,6 +1341,16 @@
         }
       }
     },
+    "Cut the Pauses" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cortar as pausas"
+          }
+        }
+      }
+    },
     "Date" : {
       "localizations" : {
         "pt-BR" : {
@@ -1297,6 +1377,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apagar"
+          }
+        }
+      }
+    },
+    "Delete All Captions" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar todas as legendas"
+          }
+        }
+      }
+    },
+    "Delete Caption" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar legenda"
           }
         }
       }
@@ -2011,6 +2111,26 @@
         }
       }
     },
+    "Join in a Column" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unir em coluna"
+          }
+        }
+      }
+    },
+    "Join Side by Side" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unir lado a lado"
+          }
+        }
+      }
+    },
     "Keep" : {
       "localizations" : {
         "pt-BR" : {
@@ -2097,6 +2217,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustes do Teclado…"
+          }
+        }
+      }
+    },
+    "Language" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idioma"
           }
         }
       }
@@ -2247,6 +2377,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Procurar"
+          }
+        }
+      }
+    },
+    "Loupe" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lupa"
           }
         }
       }
@@ -2431,6 +2571,16 @@
         }
       }
     },
+    "More" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "pt-BR" : {
@@ -2497,6 +2647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhuma captura ainda"
+          }
+        }
+      }
+    },
+    "Nobody could be understood in this language." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não deu para entender ninguém neste idioma."
           }
         }
       }
@@ -2577,6 +2737,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nada encontrado. Confira você também antes de compartilhar."
+          }
+        }
+      }
+    },
+    "Nothing stands out from its background." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada se destaca do fundo."
           }
         }
       }
@@ -2751,6 +2921,16 @@
         }
       }
     },
+    "Paste Picture" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colar imagem"
+          }
+        }
+      }
+    },
     "Pause" : {
       "localizations" : {
         "pt-BR" : {
@@ -2817,6 +2997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Foto"
+          }
+        }
+      }
+    },
+    "Picture" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem"
           }
         }
       }
@@ -3020,6 +3210,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pontos da tela (U)"
+          }
+        }
+      }
+    },
+    "Position" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posição"
           }
         }
       }
@@ -3344,6 +3544,16 @@
         }
       }
     },
+    "Remove Background" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover fundo"
+          }
+        }
+      }
+    },
     "Remove from Favorites" : {
       "localizations" : {
         "pt-BR" : {
@@ -3490,6 +3700,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salvar (⌘S), ou escolher onde e em que formato (⇧⌘S)"
+          }
+        }
+      }
+    },
+    "Save as Subtitles…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvar arquivo de legendas…"
           }
         }
       }
@@ -3780,6 +4000,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar no Finder"
+          }
+        }
+      }
+    },
+    "Show in the Movie" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar no vídeo"
           }
         }
       }
@@ -4190,6 +4420,16 @@
         }
       }
     },
+    "Takes out the silence between two captions" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tira o silêncio entre duas legendas"
+          }
+        }
+      }
+    },
     "Teal" : {
       "localizations" : {
         "pt-BR" : {
@@ -4446,6 +4686,16 @@
         }
       }
     },
+    "This Mac can't write down what is said in this language." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac não consegue transcrever este idioma."
+          }
+        }
+      }
+    },
     "This Mac reads the text and keeps it next to each picture." : {
       "localizations" : {
         "pt-BR" : {
@@ -4492,6 +4742,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Timer"
+          }
+        }
+      }
+    },
+    "Top" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em cima"
           }
         }
       }
@@ -4816,6 +5076,16 @@
         }
       }
     },
+    "Write What Is Said" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrever o que é dito"
+          }
+        }
+      }
+    },
     "Yellow" : {
       "localizations" : {
         "pt-BR" : {
@@ -4892,96 +5162,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aproximar nos cliques"
-          }
-        }
-      }
-    },
-    "Loupe" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lupa"
-          }
-        }
-      }
-    },
-    "%lld selected" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld selecionadas"
-          }
-        }
-      }
-    },
-    "Join Side by Side" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unir lado a lado"
-          }
-        }
-      }
-    },
-    "Join in a Column" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unir em coluna"
-          }
-        }
-      }
-    },
-    "Picture" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Imagem"
-          }
-        }
-      }
-    },
-    "Remove Background" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remover Fundo"
-          }
-        }
-      }
-    },
-    "Nothing stands out from its background." : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nada se destaca do fundo."
-          }
-        }
-      }
-    },
-    "Paste Picture" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colar Imagem"
-          }
-        }
-      }
-    },
-    "Add Picture…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar Imagem…"
           }
         }
       }

@@ -37,6 +37,8 @@ final class Preferences {
     /// How the camera was left the last time.
     var cameraLook: CameraLook { didSet { defaults.set(try? JSONEncoder().encode(cameraLook), forKey: Key.cameraLook) } }
     /// The longest side of a movie that leaves the app. Nil is as large as it was recorded.
+    /// What was spoken last, as a BCP 47 tag. Nil is the language of the Mac.
+    var captionLanguage: String? { didSet { defaults.set(captionLanguage, forKey: Key.captionLanguage) } }
     var movieMaxPixels: Int? { didSet { defaults.set(movieMaxPixels, forKey: Key.movieMaxPixels) } }
     var gif: GIFFile.Options { didSet { defaults.set(try? JSONEncoder().encode(gif), forKey: Key.gif) } }
     /// What the editor draws with, as it was left the last time.
@@ -101,6 +103,7 @@ final class Preferences {
             .flatMap { try? JSONDecoder().decode(RecordingOptions.self, from: $0) } ?? RecordingOptions()
         cameraLook = defaults.data(forKey: Key.cameraLook)
             .flatMap { try? JSONDecoder().decode(CameraLook.self, from: $0) } ?? CameraLook()
+        captionLanguage = defaults.string(forKey: Key.captionLanguage)
         movieMaxPixels = defaults.object(forKey: Key.movieMaxPixels) as? Int
         gif = defaults.data(forKey: Key.gif)
             .flatMap { try? JSONDecoder().decode(GIFFile.Options.self, from: $0) } ?? GIFFile.Options()
@@ -162,6 +165,7 @@ final class Preferences {
         static let hiddenClutter = "hiddenClutter"
         static let recording = "recording"
         static let cameraLook = "cameraLook"
+        static let captionLanguage = "captionLanguage"
         static let movieMaxPixels = "movieMaxPixels"
         static let gif = "gif"
         static let annotationStyle = "annotationStyle"
