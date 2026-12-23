@@ -29,14 +29,20 @@ final class PrivacyReview {
     private(set) var mode: Preferences.PrivacyMode
 
     @ObservationIgnored private let read: () async throws -> PictureText
-    @ObservationIgnored private let think: (PictureText) async throws -> PrivacyAssistant.Result
+    /// Looks for what is not known yet, and tells what it finds on the way.
+    typealias Think = (
+        _ text: PictureText, _ known: [PrivateData], _ found: @escaping @MainActor ([PrivateData]) -> Void
+    ) async throws -> PrivacyAssistant.Result
+    @ObservationIgnored private let think: Think
     @ObservationIgnored private let assistantState: () -> PrivacyAssistant.State
     @ObservationIgnored private var text: PictureText?
     @ObservationIgnored private var work: Task<Void, Never>?
 
     init(
         mode: Preferences.PrivacyMode, read: @escaping () async throws -> PictureText,
-        think: @escaping (PictureText) async throws -> PrivacyAssistant.Result = { try await PrivacyAssistant().find(in: $0) },
+        think: @escaping Think = { text, known, found in
+            try await PrivacyAssistant().find(in: text, besides: known) { await found($0) }
+        },
         assistantState: @escaping () -> PrivacyAssistant.State = { PrivacyAssistant.state }
     ) {
         self.mode = mode
@@ -86,7 +92,9 @@ final class PrivacyReview {
             add(known, chosen: true)
             if mode == .smart, assistant == .ready, !text.isEmpty {
                 progress = .thinking
-                let result = try? await think(text)
+                let result = try? await think(text, known) { [weak self] in
+                    if !Task.isCancelled { self?.add($0, chosen: true) }
+                }
                 guard !Task.isCancelled else { return }
                 add(result?.items ?? [], chosen: true)
                 unreadLines = result?.unreadLines ?? text.lines.count

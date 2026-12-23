@@ -21,12 +21,14 @@ struct CoverPrivateDataIntent: AppIntent {
     /// Nobody is there to pick from the suggestions, so all of them get covered.
     @concurrent static func covered(
         _ image: CGImage, scale: CGFloat, read: ReadText = { try await TextReader().read($0) },
-        think: @Sendable (PictureText) async throws -> [PrivateData] = { try await PrivacyAssistant().find(in: $0).items },
+        think: @Sendable (PictureText, _ known: [PrivateData]) async throws -> [PrivateData] = {
+            try await PrivacyAssistant().find(in: $0, besides: $1).items
+        },
         isSmart: Bool = PrivacyAssistant.state == .ready
     ) async throws -> CGImage {
         let text = try await read(image)
         var found = PrivateData.detect(in: text)
-        if isSmart, !text.isEmpty { found += try await think(text) }
+        if isSmart, !text.isEmpty { found += try await think(text, found) }
         let bounds = PixelRect(x: 0, y: 0, width: image.width, height: image.height)
         let document = ShotDocument(layers: found.flatMap(\.rects).map { Layer(content: .redaction($0.cover(in: bounds).cgRect)) })
         guard let result = ShotRenderer(scale: scale).burningRedactions(of: document, into: image) else { throw ImageFileError.encodingFailed }

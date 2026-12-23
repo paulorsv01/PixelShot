@@ -220,7 +220,7 @@ struct PrivacyReviewTests {
         let amount = PrivateData(kind: .other, text: "Meet", rects: page.matches("Meet").map(\.rect))
         let known = PrivateData(kind: .email, text: "ana@example.com", rects: [email])
         let review = PrivacyReview(
-            mode: .smart, read: { page }, think: { _ in .init(items: [known, amount], unreadLines: 3) }, assistantState: { .ready }
+            mode: .smart, read: { page }, think: { _, _, _ in .init(items: [known, amount], unreadLines: 3) }, assistantState: { .ready }
         )
         review.start()
         await review.finished()
@@ -234,11 +234,29 @@ struct PrivacyReviewTests {
         #expect(review.unreadLines == 0)
     }
 
+    /// The model takes seconds for a full screen, and the first piece is there long before the last.
+    @Test func whatTheModelFindsShowsUpRightAway() async {
+        let meet = PrivateData(kind: .other, text: "Meet", rects: page.matches("Meet").map(\.rect))
+        let (rest, finish) = AsyncStream.makeStream(of: Void.self)
+        let review = PrivacyReview(mode: .smart, read: { page }, think: { _, known, found in
+            #expect(known.contains { $0.text == "ana@example.com" })
+            found([meet])
+            for await _ in rest {}
+            return .init(items: [meet], unreadLines: 0)
+        }, assistantState: { .ready })
+        review.start()
+        while !review.suggestions.contains(where: { $0.item == meet }) { await Task.yield() }
+        #expect(review.progress == .thinking)
+        finish.finish()
+        await review.finished()
+        #expect(review.suggestions.filter { $0.item == meet }.count == 1)
+    }
+
     /// Without Apple Intelligence, or when it fails, what the rules found must still be there.
     @Test(arguments: [PrivacyAssistant.State.turnedOff, .preparing, .unsupported, .ready])
     func theRulesNeedNothingElse(state: PrivacyAssistant.State) async {
         let review = PrivacyReview(
-            mode: .smart, read: { page }, think: { _ in throw CancellationError() }, assistantState: { state }
+            mode: .smart, read: { page }, think: { _, _, _ in throw CancellationError() }, assistantState: { state }
         )
         review.start()
         await review.finished()

@@ -18,7 +18,7 @@ struct ShortcutIntentTests {
     }
 
     @Test func `What Apple Intelligence finds is covered too`() async throws {
-        let result = try await CoverPrivateDataIntent.covered(picture, scale: 1, read: { _ in Self.page }, think: { text in
+        let result = try await CoverPrivateDataIntent.covered(picture, scale: 1, read: { _ in Self.page }, think: { _, _ in
             [PrivateData(kind: .person, text: "Ana", rects: [Self.name])]
         }, isSmart: true)
         #expect(result.color(90, 70)[0] < 255)
@@ -29,7 +29,7 @@ struct ShortcutIntentTests {
     @Test func `A shortcut stops when part of the search fails`() async {
         await #expect(throws: CancellationError.self) {
             try await CoverPrivateDataIntent.covered(
-                picture, scale: 1, read: { _ in Self.page }, think: { _ in throw CancellationError() }, isSmart: true
+                picture, scale: 1, read: { _ in Self.page }, think: { _, _ in throw CancellationError() }, isSmart: true
             )
         }
     }
