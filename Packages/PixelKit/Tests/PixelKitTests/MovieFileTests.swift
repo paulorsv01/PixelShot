@@ -4,6 +4,20 @@ import Testing
 @testable import PixelKit
 
 struct MovieFileTests {
+    @Test func aMovieFromSomewhereElseBecomesAnMP4() async throws {
+        let folder = try TemporaryFolder.created()
+        let source = folder.url.appending(path: "source.mov")
+        try await SyntheticMovie.write([SyntheticMovie.red, SyntheticMovie.green], to: source)
+        let output = folder.url.appending(path: "movie.mp4")
+        try await MovieFile.bring(in: source, to: output)
+        #expect(try await abs(MovieFile.details(output).duration - 2) < 0.15)
+        #expect(try Data(contentsOf: output).dropFirst(4).prefix(4) == Data("ftyp".utf8))
+        await #expect(throws: (any Error).self) {
+            try Data("no movie".utf8).write(to: source)
+            try await MovieFile.bring(in: source, to: output)
+        }
+    }
+
     @Test func partsAreJoinedInOrderWithoutAGap() async throws {
         let folder = try TemporaryFolder.created()
         let parts = [folder.url.appending(path: "0.mp4"), folder.url.appending(path: "1.mp4")]

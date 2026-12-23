@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import PixelKit
+import UniformTypeIdentifiers
 
 /// How words are found on a picture. Tests answer by themselves, because macOS takes a minute to prepare its reader for
 /// every new build.
@@ -47,6 +48,42 @@ final class ShotLibrary {
     func add(_ record: ShotRecord, movie: URL, firstFrame: CGImage) async throws {
         try await Self.write(store) { try $0.add(record, movie: movie, firstFrame: firstFrame) }
         records.insert(record, at: 0)
+    }
+
+    /// Copies a picture or a movie into the history. The file itself never changes.
+    func add(contentsOf url: URL) async throws -> ShotRecord {
+        let name = url.deletingPathExtension().lastPathComponent
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true {
+            let folder = URL.untilNextLaunch.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let movie = folder.appending(path: "movie.mp4")
+            try await MovieFile.bring(in: url, to: movie)
+            let details = try await MovieFile.details(movie)
+            let record = ShotRecord(
+                createdAt: .now, kind: .recording, name: name, pixelWidth: details.width, pixelHeight: details.height, scale: 1,
+                duration: details.duration
+            )
+            try await add(record, movie: movie, firstFrame: MovieFile.frame(movie))
+            return record
+        }
+        let (image, scale) = try await Self.picture(url)
+        return try await add(image, scale: scale, name: name)
+    }
+
+    /// Something that wasn't captured, such as a picture from the clipboard.
+    func add(_ image: CGImage, scale: CGFloat, name: String? = nil) async throws -> ShotRecord {
+        let record = ShotRecord(
+            createdAt: .now, kind: .imported, name: name, pixelWidth: image.width, pixelHeight: image.height, scale: scale
+        )
+        try await add(record, image: image)
+        return record
+    }
+
+    @concurrent private static func picture(_ url: URL) async throws -> (CGImage, scale: CGFloat) {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard let image = ImageFile.decode(data) else { throw ImageFileError.unreadable(url) }
+        return (image, ImageFile.scale(of: data))
     }
 
     @discardableResult

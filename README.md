@@ -51,6 +51,8 @@ window, the date or the time.
 
 **Compare** two captures under a slider or next to each other, with everything that changed marked.
 
+**Open** any picture or movie, from the menu, the clipboard or Open With in the Finder, and use everything above on it.
+
 **Find** past captures by app, by name or by what is written on them, in a history that cleans up after itself.
 
 ## Install

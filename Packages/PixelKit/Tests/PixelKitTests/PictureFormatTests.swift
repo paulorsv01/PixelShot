@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 @testable import PixelKit
 
@@ -30,6 +31,19 @@ struct PictureFormatTests {
     @Test func theFileOfTheHistoryIsPassedOnAsItIs() throws {
         let stored = try ImageFile.png(Self.picture, scale: 2)
         #expect(try FinishedPicture.png(stored).file(scale: 2) == stored)
+    }
+
+    @Test func aPhotoFromAPhoneIsTheRightWayUp() throws {
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+        // Turned to the left, so its top is on the left side of the pixels.
+        CGImageDestinationAddImage(destination, Self.picture, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+        let image = try #require(ImageFile.decode(data as Data))
+        #expect(image.width == 80 && image.height == 120)
+        let pixels = try #require(PixelBuffer(image))
+        #expect(pixels.color(40, 40)[0] < 60)
+        #expect(pixels.color(10, 100)[0] > 240)
     }
 
     @Test func transparentCornersBecomeWhiteInAJPEG() throws {

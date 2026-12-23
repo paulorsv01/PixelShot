@@ -73,6 +73,17 @@ public enum MovieFile {
         try await AVURLAsset(url: url).loadTracks(withMediaType: .audio).count
     }
 
+    /// Copies a movie from somewhere else into a file like the ones of the recordings, encoding it again only when it has to.
+    public static func bring(in url: URL, to output: URL) async throws {
+        let asset = AVURLAsset(url: url)
+        guard try await !asset.loadTracks(withMediaType: .video).isEmpty else { throw MovieFileError.unreadable }
+        let presets = [AVAssetExportPresetPassthrough, AVAssetExportPresetHighestQuality]
+        for preset in presets where await AVAssetExportSession.compatibility(ofExportPreset: preset, with: asset, outputFileType: .mp4) {
+            do { return try await export(asset, preset: preset, to: output) } catch where preset != presets.last {}
+        }
+        throw MovieFileError.unreadable
+    }
+
     /// Encodes the kept part again. Copying the compressed frames would be faster, but it leaves the seconds before
     /// the cut inside the file, where whoever receives it can recover them.
     ///

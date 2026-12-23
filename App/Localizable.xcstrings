@@ -2351,6 +2351,16 @@
         }
       }
     },
+    "Open from Clipboard" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir da Área de Transferência"
+          }
+        }
+      }
+    },
     "Open Keyboard Settings" : {
       "localizations" : {
         "pt-BR" : {
@@ -2367,6 +2377,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir Ajustes do Sistema"
+          }
+        }
+      }
+    },
+    "Open…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir…"
           }
         }
       }
@@ -3942,6 +3962,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Depois, reabra o PixelShot"
+          }
+        }
+      }
+    },
+    "There is no picture on the clipboard" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não há imagem na área de transferência"
           }
         }
       }

@@ -206,22 +206,12 @@ final class StageView: NSView {
         guard event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "v" else {
             return super.performKeyEquivalent(with: event)
         }
-        guard let image = Self.pastedImage() else {
+        guard let image = NSPasteboard.general.picture?.image else {
             NSSound.beep()
             return true
         }
         model.paste(image)
         return true
-    }
-
-    /// An image on the clipboard, or an image file copied in the Finder.
-    private static func pastedImage() -> CGImage? {
-        let pasteboard = NSPasteboard.general
-        // Files come first because the Finder also copies their icon as an image.
-        let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
-        if let image = files?.lazy.compactMap({ try? ImageFile.read($0) }).first { return image }
-        return [NSPasteboard.PasteboardType.png, .tiff].lazy
-            .compactMap { pasteboard.data(forType: $0).flatMap(ImageFile.decode) }.first
     }
 
     override func flagsChanged(with event: NSEvent) { model.keepsLongerSide = event.modifierFlags.contains(.shift) }

@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -17,15 +18,23 @@ public enum ImageFileError: LocalizedError {
 
 public enum ImageFile {
     public static func read(_ url: URL) throws -> CGImage {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = picture(in: source)
         else { throw ImageFileError.unreadable(url) }
         return image
     }
 
     public static func decode(_ data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap(picture)
+    }
+
+    /// The way it is meant to be seen. A phone stores a photo as the sensor saw it, and next to it how to turn it.
+    private static func picture(in source: CGImageSource) -> CGImage? {
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        guard let value = properties?[kCGImagePropertyOrientation] as? UInt32, let orientation = CGImagePropertyOrientation(rawValue: value),
+              orientation != .up else { return image }
+        let turned = CIImage(cgImage: image).oriented(orientation)
+        return CIContext().createCGImage(turned, from: turned.extent, format: .RGBA8, colorSpace: image.colorSpace)
     }
 
     /// Image pixels per screen point, from the DPI that `png(_:scale:)` writes. Images without one count as 1.

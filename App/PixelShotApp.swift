@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.start()
     }
 
+    func application(_: NSApplication, open files: [URL]) { model.open(files) }
+
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         guard model.hasUnfinishedWork else {
             model.prepareToQuit()
@@ -62,6 +64,8 @@ private struct MenuContent: View {
         item("Measure", "ruler", .measure)
         Divider()
         item("History", "clock", .history)
+        Button("Open…", systemImage: "folder") { model.chooseFiles() }
+        Button("Open from Clipboard", systemImage: "clipboard") { model.openClipboard() }
         Divider()
         if let updater = model.updater {
             Button(updater.title, systemImage: "arrow.down.circle") { updater.check() }

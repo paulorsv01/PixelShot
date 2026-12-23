@@ -29,6 +29,7 @@ final class AppModel {
     private var isFreezing = false
     /// The capture in progress, from the frozen screen to the history.
     private var work: Task<Void, Never>?
+    private var loading: Task<Void, Never>?
 
     private static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.pixelshot.app"
 
@@ -78,8 +79,10 @@ final class AppModel {
         exporter.removeDragFiles()
         hotKeys.onAction = { [weak self] in self?.perform($0) }
         hotKeys.register(preferences.shortcuts)
+        let loading = Task { await library.load() }
+        self.loading = loading
         Task {
-            await library.load()
+            await loading.value
             await library.prune(preferences.retention)
             stage.warmUp()
             readTexts()
@@ -541,6 +544,32 @@ final class AppModel {
             }
             throw CaptureError.windowUnavailable
         }
+    }
+
+    // MARK: - Opening
+
+    /// Pictures and movies from anywhere else. Each one becomes a capture of the history, and the file stays as it is.
+    func open(_ files: [URL]) {
+        attempt {
+            // A file can be what starts the app.
+            await self.loading?.value
+            for file in files { try await self.edit(self.library.add(contentsOf: file).id) }
+        }
+    }
+
+    func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image, .movie]
+        panel.allowsMultipleSelection = true
+        NSApp.activate()
+        if panel.runModal() == .OK { open(panel.urls) }
+    }
+
+    func openClipboard() {
+        guard let picture = NSPasteboard.general.picture else {
+            return notices.show("There is no picture on the clipboard", symbol: "clipboard")
+        }
+        attempt { try await self.edit(self.library.add(picture.image, scale: picture.scale).id) }
     }
 
     // MARK: - Using a capture
