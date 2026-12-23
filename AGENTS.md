@@ -102,6 +102,9 @@ in that language, down to the panes of System Settings. The command line and wha
 A change to a command, its output or an exit code also changes its `--help` and, when an agent would act
 differently, the skill. Data goes to stdout and messages to stderr. An error names the way out.
 
+`pixelshot mcp` makes a tool of every command out of its help, so an option has to make sense to who only reads that. A command
+that destroys something is left out in `ToolCommand`.
+
 ## Tests
 
 The first time a program reads text, Vision prepares itself for about a minute, and each build of the tests is a new

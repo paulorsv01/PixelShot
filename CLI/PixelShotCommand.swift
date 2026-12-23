@@ -31,7 +31,7 @@ struct PixelShotCommand: AsyncParsableCommand {
         Issues: https://github.com/paulorsv01/PixelShot/issues
         """,
         version: Host.version,
-        subcommands: [CaptureCommand.self, ShowCommand.self, ImageCommand.self, HistoryCommand.self, WindowCommand.self]
+        subcommands: [CaptureCommand.self, ShowCommand.self, ImageCommand.self, HistoryCommand.self, WindowCommand.self, ToolCommand.self]
     )
 }
 

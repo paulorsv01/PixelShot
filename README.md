@@ -248,6 +248,22 @@ You can move, change or answer everything it drew. `--wait --json` gives the res
 agent can ask you to point at something and read where you did.
 
 Coding agents can learn when and how to use it from the skill in [`skills/pixelshot`](skills/pixelshot/SKILL.md).
+
+An agent without a terminal gets the same commands as tools through `pixelshot mcp`, which speaks the
+[Model Context Protocol](https://modelcontextprotocol.io) and shows it the pictures too:
+
+```json
+{
+  "mcpServers": {
+    "pixelshot": {
+      "command": "/Applications/PixelShot.app/Contents/Helpers/pixelshot",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+It asks for nothing more than the commands do: a capture still waits for you, and no tool deletes one.
 Copy that folder to where your agent looks for skills, such as `~/.claude/skills`.
 
 ## Where things are
