@@ -56,8 +56,10 @@ maintainer included. The command line only talks to the app it is embedded in.
 - **The way to the permission depends on macOS.** Since 27.3 a request shows nothing and the list takes no drops, only
   apps chosen with its + button. `ScreenAccessRoute` picks what people are told, so look at both when changing it.
 - **Keys are only watched while recording.** `KeyMonitor` listens and never changes an event, skips password fields, and
-  ends with the recording. The recording of a window has no floating panels in it, so there the keys are written into the
-  movie afterwards, by `MovieFile.addKeys`.
+  ends with the recording.
+- **A recorded window has no floating panels in it.** An area is recorded with the keys and the camera on the screen. For a
+  window, `MovieFile.addOverlays` writes both into the movie afterwards, so whatever happens to them on the screen also has
+  to reach `KeyTrack` and `CameraTrack`.
 - **Heavy work leaves the main actor.** Everything is `@MainActor` by default; reading pixels and joining frames
   are not.
 

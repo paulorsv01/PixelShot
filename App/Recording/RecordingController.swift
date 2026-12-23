@@ -20,10 +20,13 @@ final class RecordingSession {
     /// Set while the recorder is switching, so that two quick clicks don't start two switches.
     @ObservationIgnored private var isSwitching = false
     @ObservationIgnored private let recording: any ScreenRecording
+    /// Nil without a camera.
+    let camera: CameraBubble?
     @ObservationIgnored private var decision: CheckedContinuation<Bool, Never>?
 
-    init(_ recording: any ScreenRecording) {
+    init(_ recording: any ScreenRecording, camera: CameraBubble? = nil) {
         self.recording = recording
+        self.camera = camera
         recording.onInterruption = { [weak self] reason in
             self?.interruption = reason
             self?.decide(keeps: true)
@@ -38,9 +41,11 @@ final class RecordingSession {
         defer { isSwitching = false }
         if state == .recording {
             hold(.paused)
+            camera?.pause()
             try await recording.pause()
         } else {
             try await recording.resume()
+            camera?.resume()
             resumedAt = .now
             state = .recording
         }
@@ -87,9 +92,10 @@ final class RecordingController {
     var isRunning: Bool { session != nil }
 
     func run(
-        _ recording: any ScreenRecording, target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, keys: KeyOverlay? = nil
+        _ recording: any ScreenRecording, target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, keys: KeyOverlay? = nil,
+        camera: CameraBubble? = nil
     ) async throws -> URL? {
-        let session = RecordingSession(recording)
+        let session = RecordingSession(recording, camera: camera)
         self.session = session
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Recording the screen"
@@ -101,16 +107,18 @@ final class RecordingController {
             outline = FloatingPanel.outline(area)
         }
         let control = FloatingPanel(
-            frame: FloatingPanel.frame(of: RecordingControl.size, under: area, in: display.visibleFrame),
+            frame: FloatingPanel.frame(of: RecordingControl.size(hasCamera: camera != nil), under: area, in: display.visibleFrame),
             content: RecordingControl(session: session, togglePause: togglePause)
         )
         control.isMovableByWindowBackground = true
         outline?.orderFrontRegardless()
         control.orderFrontRegardless()
         showStatusItem(session)
+        camera?.start { session.elapsed / .seconds(1) }
         keys?.start { session.state == .recording ? session.elapsed / .seconds(1) : nil }
         defer {
             keys?.close()
+            camera?.close()
             ProcessInfo.processInfo.endActivity(activity)
             clock?.cancel()
             statusItem.map(NSStatusBar.system.removeStatusItem)
@@ -120,13 +128,19 @@ final class RecordingController {
             close(control, after: session.interruption)
         }
         let movie = try await session.result()
-        guard let movie, let track = keys?.track, !track.isEmpty, case .window = target else { return movie }
+        guard let movie, case .window = target else { return movie }
+        keys?.stop()
+        let track = keys?.track ?? KeyTrack()
+        let face = await camera?.finishedMovie()
+        guard face != nil || !track.isEmpty else { return movie }
         do {
-            let output = movie.deletingLastPathComponent().appending(path: "keys.mp4")
-            try await MovieFile.addKeys(track, to: movie, scale: display.scale, framesPerSecond: options.framesPerSecond, output: output)
+            let output = movie.deletingLastPathComponent().appending(path: "finished.mp4")
+            try await MovieFile.addOverlays(
+                keys: track, camera: face, to: movie, scale: display.scale, framesPerSecond: options.framesPerSecond, output: output
+            )
             return output
         } catch {
-            // A recording without its keys is still worth keeping.
+            // A recording without its keys and its camera is still worth keeping.
             present(error)
             return movie
         }
@@ -173,7 +187,7 @@ final class RecordingController {
 }
 
 struct RecordingControl: View {
-    static let size = CGSize(width: 380, height: GlassBar.floatingHeight)
+    static func size(hasCamera: Bool) -> CGSize { CGSize(width: hasCamera ? 420 : 380, height: GlassBar.floatingHeight) }
     let session: RecordingSession
     let togglePause: () -> Void
 
@@ -193,6 +207,14 @@ struct RecordingControl: View {
                 }
                 Spacer(minLength: 0)
                 Group {
+                    if let camera = session.camera, camera.isConnected {
+                        Button(
+                            camera.isShown ? "Hide Camera" : "Show Camera", systemImage: camera.isShown ? "video.fill" : "video.slash.fill",
+                            action: camera.toggleShown
+                        )
+                        .contentTransition(.symbolEffect(.replace))
+                        .help(camera.isShown ? "Hide Camera" : "Show Camera")
+                    }
                     Button(
                         session.state == .paused ? "Resume" : "Pause", systemImage: session.state == .paused ? "play.fill" : "pause.fill",
                         action: togglePause
@@ -219,8 +241,10 @@ struct RecordingControl: View {
         .animation(.snappy(duration: 0.25), value: session.isAskingToDiscard)
         .animation(.snappy(duration: 0.25), value: session.interruption)
         .disabled(session.state == .finishing)
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: size.width, height: size.height)
     }
+
+    private var size: CGSize { Self.size(hasCamera: session.camera != nil) }
 
     @ViewBuilder private var indicator: some View {
         if session.state == .finishing {

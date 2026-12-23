@@ -345,29 +345,41 @@ final class AppModel {
         }
         var options = preferences.recording
         if let microphone = options.microphoneID {
-            guard Microphone.connected.contains(where: { $0.id == microphone }) else { throw RecordingError.microphoneUnavailable }
-            switch await Microphone.access() {
-            case .allowed: break
-            case .denied where explainMicrophone(): options.microphoneID = nil
-            case .denied: return nil
+            guard InputDevice.connected(.microphone).contains(where: { $0.id == microphone }) else { throw RecordingError.microphoneUnavailable }
+            if await !InputDevice.isAllowed(.microphone) {
+                guard explainMicrophone() else { return nil }
+                options.microphoneID = nil
             }
+        }
+        if options.cameraID != nil, await !InputDevice.isAllowed(.camera) {
+            guard explainCamera() else { return nil }
+            options.cameraID = nil
         }
         if options.shownKeys != nil, !KeyMonitor.isAllowed {
             guard explainKeys() else { return nil }
             options.shownKeys = nil
         }
-        guard await countDown(.video, under: area, on: display) else { return nil }
+        // Before the countdown, so that people have the time to look into it.
+        let camera: CameraBubble? = if let id = options.cameraID { try await openCamera(id, over: area) } else { nil }
+        guard await countDown(.video, under: area, on: display) else {
+            camera?.close()
+            return nil
+        }
         let keys = options.shownKeys.map { KeyOverlay($0, over: area, scale: display.scale) }
         let recording: any ScreenRecording
         do {
-            recording = try await capturer.record(target, on: display, options: options, including: keys.map { [$0.windowID] } ?? [])
+            if case .window = target { try await camera?.record(in: cameraFolder()) }
+            recording = try await capturer.record(
+                target, on: display, options: options, including: [camera?.windowID, keys?.windowID].compactMap(\.self)
+            )
         } catch {
+            camera?.close()
             keys?.close()
             throw error
         }
         hotKeys.onStop = { [weak self] in self?.recorder.stop() }
         defer { hotKeys.onStop = nil }
-        guard let movie = try await recorder.run(recording, target: target, on: display, options: options, keys: keys) else { return nil }
+        guard let movie = try await recorder.run(recording, target: target, on: display, options: options, keys: keys, camera: camera) else { return nil }
         return try await keep(movie, from: display, window: window, isPrivate: isPrivate)
     }
 
@@ -399,6 +411,26 @@ final class AppModel {
         }
     }
 
+    private func openCamera(_ id: String, over area: CGRect) async throws -> CameraBubble {
+        let camera = try CameraBubble(CameraSession(id: id), look: preferences.cameraLook, over: area)
+        camera.onChange = { [preferences] in preferences.cameraLook = $0 }
+        camera.onLoss = { [notices] in notices.show("The camera is gone", symbol: "video.slash") }
+        // Nothing is on the screen yet, and a second shortcut must not start something else meanwhile.
+        isFreezing = true
+        defer { isFreezing = false }
+        do { try await camera.open() } catch {
+            camera.close()
+            throw error
+        }
+        return camera
+    }
+
+    private func cameraFolder() throws -> URL {
+        let folder = URL.untilNextLaunch.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
     /// Returns true to go on without sound from the microphone.
     private func explainMicrophone() -> Bool {
         explain(
@@ -406,6 +438,15 @@ final class AppModel {
             String(localized: "Allow it in System Settings, Privacy & Security, Microphone, or record without it."),
             goOn: String(localized: "Record Without It")
         ) { SystemSettings.microphone.open() }
+    }
+
+    /// Returns true to go on without the camera.
+    private func explainCamera() -> Bool {
+        explain(
+            String(localized: "PixelShot can't use the camera"),
+            String(localized: "Allow it in System Settings, Privacy & Security, Camera, or record without it."),
+            goOn: String(localized: "Record Without the Camera")
+        ) { SystemSettings.camera.open() }
     }
 
     /// Returns true to go on without showing the keys.

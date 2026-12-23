@@ -89,32 +89,70 @@ public enum MovieFile {
         )
     }
 
-    /// Writes the keys into the picture, for a recording that didn't have them on the screen it recorded.
+    /// A movie of the camera that was made together with a recording.
+    public struct Camera: Sendable {
+        public let url: URL
+        /// How much earlier than the recording it starts.
+        public let lead: TimeInterval
+        public let track: CameraTrack
+
+        public init(url: URL, lead: TimeInterval, track: CameraTrack) {
+            self.url = url
+            self.lead = lead
+            self.track = track
+        }
+    }
+
+    /// Writes the camera and the keys into the picture, for a recording that didn't have them on the screen it recorded.
     ///
-    /// A recording only has a frame when something changed. `framesPerSecond` gives the keys frames of their own.
-    public static func addKeys(_ track: KeyTrack, to url: URL, scale: CGFloat, framesPerSecond: Int, output: URL) async throws {
+    /// A recording only has a frame when something changed. `framesPerSecond` gives what is drawn frames of its own.
+    public static func addOverlays(
+        keys: KeyTrack = KeyTrack(), camera: Camera? = nil, to url: URL, scale: CGFloat, framesPerSecond: Int, output: URL
+    ) async throws {
         let asset = AVURLAsset(url: url)
         let size = try await details(url)
+        let duration = try await asset.load(.duration)
+        let movie = AVMutableComposition()
+        try await movie.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: asset, at: .zero)
+        guard let screen = movie.tracks(withMediaType: .video).first else { throw MovieFileError.unreadable }
+        let face: CMPersistentTrackID? = if let camera { try await insert(camera, into: movie, upTo: duration) } else { nil }
+        let overlays = MovieOverlays(
+            keys: keys, keyPictures: pictures(of: keys, over: size, scale: scale), camera: camera?.track ?? CameraTrack()
+        )
+        let composition = AVVideoComposition(configuration: .init(
+            customVideoCompositorClass: OverlayCompositor.self,
+            frameDuration: CMTime(value: 1, timescale: CMTimeScale(framesPerSecond)),
+            instructions: [OverlayInstruction(
+                timeRange: CMTimeRange(start: .zero, duration: duration), screen: screen.trackID, camera: face, overlays: overlays
+            )],
+            renderSize: CGSize(width: size.width, height: size.height), sourceTrackIDForFrameTiming: kCMPersistentTrackID_Invalid
+        ))
+        try await export(movie, preset: AVAssetExportPresetHighestQuality, composition: composition, to: output)
+    }
+
+    /// Returns the new track, or nil when the camera stopped before the recording started.
+    private static func insert(
+        _ camera: Camera, into movie: AVMutableComposition, upTo end: CMTime
+    ) async throws -> CMPersistentTrackID? {
+        let asset = AVURLAsset(url: camera.url)
+        guard let source = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+        let start = time(max(camera.lead, 0))
+        let position = time(max(-camera.lead, 0))
+        let length = try await CMTimeMinimum(asset.load(.duration) - start, end - position)
+        guard length > .zero, let track = movie.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+        else { return nil }
+        try track.insertTimeRange(CMTimeRange(start: start, duration: length), of: source, at: position)
+        return track.trackID
+    }
+
+    private static func pictures(of keys: KeyTrack, over size: Details, scale: CGFloat) -> [KeyTrack.Label: CIImage] {
         let renderer = KeyLabelRenderer(areaHeight: CGFloat(size.height) / scale, scale: scale)
-        var pictures: [KeyTrack.Label: CIImage] = [:]
-        for label in track.labels {
-            guard let image = renderer.image(of: label).map({ CIImage(cgImage: $0) }) else { continue }
+        return keys.labels.reduce(into: [:]) { pictures, label in
+            guard let image = renderer.image(of: label).map({ CIImage(cgImage: $0) }) else { return }
             pictures[label] = image.transformed(by: CGAffineTransform(
                 translationX: ((CGFloat(size.width) - image.extent.width) / 2).rounded(), y: renderer.margin * scale
             ))
         }
-        let drawing = try await AVVideoComposition(applyingFiltersTo: asset) { [pictures] frame in
-            guard let (label, opacity) = track.label(at: frame.compositionTime.seconds), let picture = pictures[label] else {
-                return AVCIImageFilteringResult(resultImage: frame.sourceImage)
-            }
-            let faded = opacity < 1 ? picture.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity)]) : picture
-            return AVCIImageFilteringResult(resultImage: faded.composited(over: frame.sourceImage).cropped(to: frame.sourceImage.extent))
-        }
-        let composition = AVVideoComposition(configuration: .init(
-            customVideoCompositorClass: drawing.customVideoCompositorClass, frameDuration: CMTime(value: 1, timescale: CMTimeScale(framesPerSecond)),
-            instructions: drawing.instructions, renderSize: drawing.renderSize, sourceTrackIDForFrameTiming: kCMPersistentTrackID_Invalid
-        ))
-        try await export(asset, preset: AVAssetExportPresetHighestQuality, composition: composition, to: output)
     }
 
     private static func export(

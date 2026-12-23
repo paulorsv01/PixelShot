@@ -4,7 +4,8 @@ import SwiftUI
 struct StageOptions: View {
     @Bindable var preferences: Preferences
     let medium: StageModel.Medium
-    @State private var microphones = Microphone.connected
+    @State private var microphones = InputDevice.connected(.microphone)
+    @State private var cameras = InputDevice.connected(.camera)
 
     var body: some View {
         VStack(spacing: Space.m) {
@@ -19,7 +20,8 @@ struct StageOptions: View {
                 }
                 Divider()
                 toggle("System audio", "speaker.wave.2", $preferences.recording.recordsSystemAudio)
-                microphone
+                device("Microphone", "microphone", of: .microphone, in: microphones, $preferences.recording.microphoneID)
+                device("Camera", "web.camera", of: .camera, in: cameras, $preferences.recording.cameraID)
                 Divider()
                 toggle("Pointer", "cursorarrow", $preferences.recording.showsPointer)
                 toggle("Highlight clicks", "cursorarrow.click", $preferences.recording.highlightsClicks)
@@ -39,6 +41,7 @@ struct StageOptions: View {
         .clipShape(.rect(cornerRadius: GlassBar.height / 2))
         .glassEffect(.regular, in: .rect(cornerRadius: GlassBar.height / 2))
         .animation(.snappy(duration: 0.25), value: preferences.recording.microphoneID == nil)
+        .animation(.snappy(duration: 0.25), value: preferences.recording.cameraID == nil)
         .animation(.snappy(duration: 0.25), value: preferences.recording.shownKeys == nil)
     }
 
@@ -74,27 +77,29 @@ struct StageOptions: View {
         }
     }
 
-    // MARK: - Microphone
+    // MARK: - Microphone and camera
 
     /// The list only shows up when there is something to choose.
-    @ViewBuilder private var microphone: some View {
-        let isOn = Binding { preferences.recording.microphoneID != nil } set: {
-            preferences.recording.microphoneID = $0 ? (Microphone.standard ?? microphones.first)?.id : nil
-        }
-        toggle("Microphone", "microphone", isOn).disabled(microphones.isEmpty)
-        if isOn.wrappedValue, microphones.count > 1 {
-            VStack(spacing: 0) { ForEach(microphones, content: choice) }
+    @ViewBuilder private func device(
+        _ title: LocalizedStringKey, _ symbol: String, of kind: InputDevice.Kind, in devices: [InputDevice], _ selection: Binding<String?>
+    ) -> some View {
+        toggle(title, symbol, .init(get: { selection.wrappedValue != nil }, set: {
+            selection.wrappedValue = $0 ? InputDevice.standard(kind)?.id : nil
+        }))
+        .disabled(devices.isEmpty)
+        if selection.wrappedValue != nil, devices.count > 1 {
+            VStack(spacing: 0) { ForEach(devices) { choice($0, selection) } }
                 .padding(.leading, 20 + Space.m)
                 .padding(.top, -Space.s)
                 .transition(.opacity)
         }
     }
 
-    private func choice(_ microphone: Microphone) -> some View {
-        let isSelected = preferences.recording.microphoneID == microphone.id
-        return Button { preferences.recording.microphoneID = microphone.id } label: {
+    private func choice(_ device: InputDevice, _ selection: Binding<String?>) -> some View {
+        let isSelected = selection.wrappedValue == device.id
+        return Button { selection.wrappedValue = device.id } label: {
             HStack(spacing: Space.s) {
-                Text(verbatim: microphone.name).lineLimit(1).foregroundStyle(.primary.opacity(isSelected ? 1 : 0.7))
+                Text(verbatim: device.name).lineLimit(1).foregroundStyle(.primary.opacity(isSelected ? 1 : 0.7))
                 Spacer(minLength: 0)
                 Image(systemName: "checkmark").font(.callout.weight(.semibold)).opacity(isSelected ? 1 : 0)
             }

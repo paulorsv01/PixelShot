@@ -125,13 +125,14 @@ final class StreamRecording: ScreenRecording {
 }
 
 enum RecordingError: LocalizedError {
-    case diskFull, nothingRecorded, microphoneUnavailable
+    case diskFull, nothingRecorded, microphoneUnavailable, cameraUnavailable
 
     var errorDescription: String? {
         switch self {
         case .diskFull: String(localized: "There isn't enough free space on the disk to record.")
         case .nothingRecorded: String(localized: "Nothing was recorded.")
         case .microphoneUnavailable: String(localized: "The microphone chosen for recordings is not connected.")
+        case .cameraUnavailable: String(localized: "The camera chosen for recordings is not connected, or another app keeps it for itself.")
         }
     }
 }

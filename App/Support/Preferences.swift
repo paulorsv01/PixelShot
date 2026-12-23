@@ -31,6 +31,8 @@ final class Preferences {
     /// Only where nobody has to point at something on the frozen picture: the whole screen and after a delay.
     var showsPointer: Bool { didSet { defaults.set(showsPointer, forKey: Key.showsPointer) } }
     var recording: RecordingOptions { didSet { defaults.set(try? JSONEncoder().encode(recording), forKey: Key.recording) } }
+    /// How the camera was left the last time.
+    var cameraLook: CameraLook { didSet { defaults.set(try? JSONEncoder().encode(cameraLook), forKey: Key.cameraLook) } }
     var gif: GIFFile.Options { didSet { defaults.set(try? JSONEncoder().encode(gif), forKey: Key.gif) } }
     /// What the editor draws with, as it was left the last time.
     var annotationStyle: Layer.Style { didSet { defaults.set(try? JSONEncoder().encode(annotationStyle), forKey: Key.annotationStyle) } }
@@ -77,6 +79,8 @@ final class Preferences {
         showsPointer = defaults.bool(forKey: Key.showsPointer)
         recording = defaults.data(forKey: Key.recording)
             .flatMap { try? JSONDecoder().decode(RecordingOptions.self, from: $0) } ?? RecordingOptions()
+        cameraLook = defaults.data(forKey: Key.cameraLook)
+            .flatMap { try? JSONDecoder().decode(CameraLook.self, from: $0) } ?? CameraLook()
         gif = defaults.data(forKey: Key.gif)
             .flatMap { try? JSONDecoder().decode(GIFFile.Options.self, from: $0) } ?? GIFFile.Options()
         annotationStyle = defaults.data(forKey: Key.annotationStyle)
@@ -121,6 +125,7 @@ final class Preferences {
         static let delay = "delay"
         static let showsPointer = "showsPointer"
         static let recording = "recording"
+        static let cameraLook = "cameraLook"
         static let gif = "gif"
         static let annotationStyle = "annotationStyle"
         static let savesAutomatically = "savesAutomatically"

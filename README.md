@@ -24,8 +24,9 @@ PixelShot joins what appears. A part it can't place is refused and it tells you,
 repeats content.
 
 **Record** an area, a window or a whole display, with the sound of the Mac, a microphone and the pointer if you
-want them. Clicks can be highlighted and keys shown, only the shortcuts or everything you type. Pause, go on, and trim the
-ends. What stays goes out as MP4 or as a GIF.
+want them. Clicks can be highlighted and keys shown, only the shortcuts or everything you type. Your camera can float over
+it: drag it to another corner, or double-click to fill the recording with it. Pause, go on, and trim the ends. What stays
+goes out as MP4 or as a GIF.
 
 **Copy the text** of anything on the screen, even where it can't be selected. Click a paragraph or drag around some words.
 

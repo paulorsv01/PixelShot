@@ -100,7 +100,6 @@ private struct UpdateSettings: View {
 
 private struct RecordingSettings: View {
     @Bindable var preferences: Preferences
-    private let microphones = Microphone.connected
 
     var body: some View {
         Form {
@@ -109,12 +108,19 @@ private struct RecordingSettings: View {
             }
             Section {
                 Toggle("Record system audio", isOn: $preferences.recording.recordsSystemAudio)
-                Picker("Microphone", selection: $preferences.recording.microphoneID) {
-                    Text("None").tag(String?.none)
-                    ForEach(microphones) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
-                    if let chosen = preferences.recording.microphoneID, !microphones.contains(where: { $0.id == chosen }) {
-                        Text("Not connected").tag(String?.some(chosen))
-                    }
+                DevicePicker(title: "Microphone", kind: .microphone, selection: $preferences.recording.microphoneID)
+            }
+            Section {
+                DevicePicker(title: "Camera", kind: .camera, selection: $preferences.recording.cameraID)
+                Picker("Shape", selection: $preferences.cameraLook.shape) {
+                    ForEach(CameraLook.Shape.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Size", selection: $preferences.cameraLook.size) {
+                    ForEach(CameraLook.Size.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Toggle(isOn: $preferences.cameraLook.isMirrored) {
+                    Text("Mirror the picture")
+                    Text("Turn it off when you hold up something to read.")
                 }
             }
             Section {
@@ -131,6 +137,24 @@ private struct RecordingSettings: View {
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct DevicePicker: View {
+    let title: LocalizedStringKey
+    let kind: InputDevice.Kind
+    @Binding var selection: String?
+    @State private var devices: [InputDevice] = []
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            Text("None").tag(String?.none)
+            ForEach(devices) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
+            if let selection, !devices.contains(where: { $0.id == selection }) {
+                Text("Not connected").tag(String?.some(selection))
+            }
+        }
+        .onAppear { devices = InputDevice.connected(kind) }
     }
 }
 

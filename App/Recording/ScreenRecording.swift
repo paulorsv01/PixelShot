@@ -10,6 +10,8 @@ struct RecordingOptions: Codable, Hashable {
     var recordsSystemAudio = false
     /// The identifier of the microphone to record. Nil records none.
     var microphoneID: String?
+    /// The identifier of the camera to show. Nil shows none.
+    var cameraID: String?
     var framesPerSecond = 30
     /// Which keys show up in the video. Nil shows none.
     var shownKeys: ShownKeys?

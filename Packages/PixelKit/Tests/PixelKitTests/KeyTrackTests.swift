@@ -55,7 +55,7 @@ struct KeyTrackTests {
         let movie = folder.url.appending(path: "movie.mp4")
         try await SyntheticMovie.write([SyntheticMovie.red, SyntheticMovie.green, .blue], to: movie)
         let output = folder.url.appending(path: "keys.mp4")
-        try await MovieFile.addKeys(track([(.keys(["⌘", "C"]), 0.5)]), to: movie, scale: 1, framesPerSecond: 30, output: output)
+        try await MovieFile.addOverlays(keys: track([(.keys(["⌘", "C"]), 0.5)]), to: movie, scale: 1, framesPerSecond: 30, output: output)
         #expect(try await abs(MovieFile.details(output).duration - 3) < 0.1)
         // The label is dark and in the middle of the lower end.
         func brightness(at seconds: Double) async throws -> Double {

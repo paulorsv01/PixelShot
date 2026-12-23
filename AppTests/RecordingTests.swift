@@ -98,8 +98,8 @@ import Testing
         let options = try JSONDecoder().decode(RecordingOptions.self, from: saved)
         #expect(options.framesPerSecond == 60)
         #expect(options.shownKeys == nil)
+        #expect(options.cameraID == nil)
     }
-
 
     @Test(arguments: [ShortcutSet.macOS, .separate]) func `No two actions start with the same shortcut`(set: ShortcutSet) {
         #expect(Set(set.shortcuts.values).count == GlobalAction.allCases.count)

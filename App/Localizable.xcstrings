@@ -308,6 +308,16 @@
         }
       }
     },
+    "Allow it in System Settings, Privacy & Security, Camera, or record without it." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permita em Ajustes do Sistema, Privacidade e Segurança, Câmera, ou grave sem ela."
+          }
+        }
+      }
+    },
     "Allow it in System Settings, Privacy & Security, Input Monitoring. It only looks while it records, and nothing leaves this Mac." : {
       "localizations" : {
         "pt-BR" : {
@@ -591,6 +601,16 @@
         }
       }
     },
+    "Camera" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Câmera"
+          }
+        }
+      }
+    },
     "Can't encode the image." : {
       "localizations" : {
         "pt-BR" : {
@@ -767,6 +787,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escolha seus atalhos"
+          }
+        }
+      }
+    },
+    "Circle" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Círculo"
           }
         }
       }
@@ -1271,6 +1301,16 @@
         }
       }
     },
+    "Drag to move it, double-click to fill the recording, right-click for more" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste para mover, clique duas vezes para preencher a gravação e clique com o botão direito para ver mais"
+          }
+        }
+      }
+    },
     "Duplicate" : {
       "localizations" : {
         "pt-BR" : {
@@ -1411,6 +1451,16 @@
         }
       }
     },
+    "Fill the Recording" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preencher a Gravação"
+          }
+        }
+      }
+    },
     "Filled" : {
       "localizations" : {
         "pt-BR" : {
@@ -1537,6 +1587,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Difícil de ler"
+          }
+        }
+      }
+    },
+    "Hide Camera" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar Câmera"
           }
         }
       }
@@ -1677,6 +1737,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustes do Teclado…"
+          }
+        }
+      }
+    },
+    "Large" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grande"
           }
         }
       }
@@ -1921,6 +1991,16 @@
         }
       }
     },
+    "Medium" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Média"
+          }
+        }
+      }
+    },
     "Microphone" : {
       "localizations" : {
         "pt-BR" : {
@@ -1937,6 +2017,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Microfone ligado"
+          }
+        }
+      }
+    },
+    "Mirror the picture" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espelhar a imagem"
+          }
+        }
+      }
+    },
+    "Mirror the Picture" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espelhar a Imagem"
           }
         }
       }
@@ -2380,6 +2480,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O PixelShot não consegue ver as teclas que você aperta"
+          }
+        }
+      }
+    },
+    "PixelShot can't use the camera" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O PixelShot não pode usar a câmera"
           }
         }
       }
@@ -3064,12 +3174,32 @@
         }
       }
     },
+    "Shape" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato"
+          }
+        }
+      }
+    },
     "Shortcuts" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atalhos"
+          }
+        }
+      }
+    },
+    "Show Camera" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar Câmera"
           }
         }
       }
@@ -3200,6 +3330,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cortina"
+          }
+        }
+      }
+    },
+    "Small" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pequena"
           }
         }
       }
@@ -3510,6 +3650,26 @@
         }
       }
     },
+    "The camera chosen for recordings is not connected, or another app keeps it for itself." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A câmera escolhida para as gravações não está conectada ou outro app não deixa usá-la."
+          }
+        }
+      }
+    },
+    "The camera is gone" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A câmera foi desconectada"
+          }
+        }
+      }
+    },
     "The contrast that WCAG asks for: 4.5 for text, 7 for its strictest level, and 3 for large text and icons." : {
       "localizations" : {
         "pt-BR" : {
@@ -3732,6 +3892,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Teste nos dois cartões acima."
+          }
+        }
+      }
+    },
+    "Turn it off when you hold up something to read." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desative quando for mostrar algo para ser lido."
           }
         }
       }
@@ -3992,6 +4162,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sua vez"
+          }
+        }
+      }
+    },
+    "Record Without the Camera" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gravar Sem a Câmera"
           }
         }
       }
