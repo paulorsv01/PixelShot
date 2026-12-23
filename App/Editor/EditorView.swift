@@ -146,16 +146,7 @@ private struct EditorSidebar: View {
 
     private var redaction: some View {
         Section("Redact") {
-            Picker("Look", selection: .init(
-                get: { model.styled.map(\.style.isFilled) ?? model.redactsSolid }, set: { model.setRedactsSolid($0) }
-            )) {
-                Text("Pixelated").tag(false)
-                Text("Solid").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .tint(Color.quietSelection)
-            .labelsHidden()
-            .help("Both leave nothing of what they cover. The blocks are made up.")
+            RedactionLook(isSolid: .init(get: { model.styled.map(\.style.isFilled) ?? model.redactsSolid }, set: { model.setRedactsSolid($0) }))
         }
         .selectionDisabled()
     }

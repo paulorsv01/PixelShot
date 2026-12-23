@@ -12,16 +12,25 @@ struct MovieFrame: MoviePainter {
     private let height: CGFloat
     /// Where that part goes, from the lower left corner.
     private let target: CGRect
+    /// Each where it belongs, from the lower left corner of the recording.
+    private let covers: [(cover: MovieCover, picture: CIImage)]
     /// Nil without a backdrop.
     private let surroundings: (plate: CIImage, mask: CIImage)?
 
+    /// `covered` is what is under each cover.
     init(
         _ look: MovieLook, width: Int, height: Int, scale: CGFloat, maxPixels: Int? = nil, poster: CGImage, wallpaper: CGImage? = nil,
-        pointer: PointerTrack? = nil, moment: @escaping @Sendable (TimeInterval) -> TimeInterval = { $0 }
+        pointer: PointerTrack? = nil, covered: [CGImage?] = [], moment: @escaping @Sendable (TimeInterval) -> TimeInterval = { $0 }
     ) {
         path = look.path(width: width, height: height, pointer: pointer)
         self.moment = moment
         self.height = CGFloat(height)
+        covers = look.covers.enumerated().map { index, cover in
+            let picture = cover.picture(over: index < covered.count ? covered[index] : nil, index: index, scale: scale)
+            return (cover, picture.transformed(by: CGAffineTransform(
+                translationX: CGFloat(cover.area.x), y: CGFloat(height - cover.area.maxY)
+            )))
+        }
         let full = look.layout(width: width, height: height, scale: scale)
         let shrink = maxPixels.map { min(1, CGFloat($0) / max(full.canvas.width, full.canvas.height)) } ?? 1
         size = CGSize(width: full.canvas.width * shrink, height: full.canvas.height * shrink).even
@@ -43,7 +52,9 @@ struct MovieFrame: MoviePainter {
     }
 
     func paint(_ screen: CIImage, camera _: CIImage?, at time: TimeInterval) -> CIImage {
-        let view = path.view(at: moment(time))
+        let moment = moment(time)
+        let screen = covers.reduce(screen) { $1.cover.isShown(at: moment) ? $1.picture.composited(over: $0) : $0 }
+        let view = path.view(at: moment)
         let visible = CGRect(x: view.minX, y: height - view.maxY, width: view.width, height: view.height)
         let zoom = target.width / visible.width
         let picture = screen.cropped(to: visible).clampedToExtent()

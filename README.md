@@ -46,7 +46,8 @@ wrong with a screen, and it shows you on the screen itself.
 
 **Redact** with solid bars or a pixelated look. The blocks are made up, so nothing can be read back from them, and what is
 covered is removed from the stored original too. PixelShot suggests what to cover: e-mails, phone numbers, keys and cards
-by their shape, and with Apple Intelligence also amounts, messages and names. Both work on your Mac.
+by their shape, and with Apple Intelligence also amounts, messages and names. Both work on your Mac. In a recording, a
+redaction lasts for as long as you want it to, and what is under it is gone from the original as well.
 
 **Save** as PNG, JPEG, HEIC or AVIF, at full size or at the size it had on the screen, and with names made of the app, the
 window, the date or the time.

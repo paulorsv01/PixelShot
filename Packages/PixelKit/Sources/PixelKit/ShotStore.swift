@@ -169,7 +169,12 @@ public struct ShotStore: Sendable {
 
     /// Keeps the edited movie next to the original, which stays as it was recorded.
     /// Without an edit in the record, the original becomes the finished movie again.
-    public func saveMovieEdit(_ record: ShotRecord, movie: URL?, firstFrame: CGImage, wallpaper: CGImage? = nil) throws {
+    ///
+    /// `redacted` takes the place of the original when something in it was covered, so that what is under it is gone from the history too.
+    public func saveMovieEdit(
+        _ record: ShotRecord, movie: URL?, redacted: URL? = nil, firstFrame: CGImage, wallpaper: CGImage? = nil
+    ) throws {
+        if let redacted { _ = try FileManager.default.replaceItemAt(originalMovieURL(record.id), withItemAt: redacted) }
         let edited = editedMovieURL(record.id)
         try? FileManager.default.removeItem(at: edited)
         if let movie { try FileManager.default.moveItem(at: movie, to: edited) }

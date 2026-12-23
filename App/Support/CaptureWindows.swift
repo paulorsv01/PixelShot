@@ -13,7 +13,7 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
         let view: AnyView
         /// Whether closing the window would lose something.
         var hasChanges: () -> Bool = { false }
-        var warning = ""
+        var warning: () -> String = { "" }
         /// Stores the changes. Returns whether it worked.
         var commit: () async -> Bool = { true }
         var didClose: () -> Void = {}
@@ -115,7 +115,7 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
     private func ask(_ open: OpenWindow) async -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Keep your changes?")
-        alert.informativeText = open.content.warning
+        alert.informativeText = open.content.warning()
         alert.addButton(withTitle: String(localized: "Keep Changes"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.addButton(withTitle: String(localized: "Discard")).hasDestructiveAction = true

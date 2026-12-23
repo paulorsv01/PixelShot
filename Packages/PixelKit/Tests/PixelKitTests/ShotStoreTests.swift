@@ -228,9 +228,13 @@ import Testing
         #expect(try Data(contentsOf: store.movieURL(saved)).count == 500)
         #expect(try Data(contentsOf: store.originalMovieURL(shot.id)).count == 200_000)
 
+        // What was covered is gone from the recording itself.
+        try store.saveMovieEdit(shot, movie: movie(in: folder.url, bytes: 500), redacted: movie(in: folder.url, bytes: 190_000), firstFrame: secretImage())
+        #expect(try Data(contentsOf: store.originalMovieURL(shot.id)).count == 190_000)
+
         shot.edit = nil
         try store.saveMovieEdit(shot, movie: nil, firstFrame: secretImage())
-        #expect(try Data(contentsOf: store.movieURL(store.record(shot.id))).count == 200_000)
+        #expect(try Data(contentsOf: store.movieURL(store.record(shot.id))).count == 190_000)
         #expect(store.totalBytes(of: [shot]) < 250_000)
     }
 

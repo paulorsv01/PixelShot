@@ -3,19 +3,26 @@ import SwiftUI
 
 /// A part of the recording to draw, move and resize over the whole picture.
 struct AreaPicker: View {
-    /// Nil until there is one. What is outside of it steps back.
+    /// Nil until there is one.
     let area: PixelRect?
     let bounds: PixelRect
     /// How far the area can go. Nil is all of the bounds.
     var limits: PixelRect?
     /// How wide it is for its height. Nil leaves it free.
     var ratio: Double?
+    /// Whether what is outside of the area steps back.
+    var isDimmed = true
+    /// Areas that a click takes in hand instead of this one.
+    var others: [PixelRect] = []
+    var pick: (Int) -> Void = { _ in }
+    /// A new area begins, or the click was next to all of them.
+    var begin: () -> Void = {}
     let change: (PixelRect) -> Void
     /// The drag is over.
     let commit: () -> Void
 
     private enum Grip {
-        case new(from: PixelPoint), move(PixelRect), resize(PixelRect, x: HorizontalEdge?, y: VerticalEdge?)
+        case new(from: PixelPoint), pick(Int), move(PixelRect), resize(PixelRect, x: HorizontalEdge?, y: VerticalEdge?)
     }
 
     @State private var grip: Grip?
@@ -29,11 +36,13 @@ struct AreaPicker: View {
             ZStack(alignment: .topLeading) {
                 Color.clear
                 if let frame {
-                    Path { path in
-                        path.addRect(CGRect(origin: .zero, size: geometry.size))
-                        path.addRect(frame)
+                    if isDimmed {
+                        Path { path in
+                            path.addRect(CGRect(origin: .zero, size: geometry.size))
+                            path.addRect(frame)
+                        }
+                        .fill(.black.opacity(0.55), style: FillStyle(eoFill: true))
                     }
-                    .fill(.black.opacity(0.55), style: FillStyle(eoFill: true))
                     Rectangle().strokeBorder(Color.accent, lineWidth: 1).frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
                     ForEach(Array(corners(of: frame).enumerated()), id: \.offset) { _, corner in
                         Circle().fill(.white).strokeBorder(.black.opacity(0.3), lineWidth: 0.5).frame(width: 9, height: 9)
@@ -47,7 +56,7 @@ struct AreaPicker: View {
                 cursor(of: self.grip(at: point, scale: scale)).set()
             }
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                let grip = self.grip ?? self.grip(at: drag.startLocation, scale: scale)
+                let grip = self.grip ?? takeHold(at: drag.startLocation, scale: scale)
                 self.grip = grip
                 pull(grip, drag, scale: scale)
             }.onEnded { _ in
@@ -70,10 +79,27 @@ struct AreaPicker: View {
         )
     }
 
+    private func takeHold(at point: CGPoint, scale: CGFloat) -> Grip {
+        let grip = grip(at: point, scale: scale)
+        switch grip {
+        case .new: begin()
+        case let .pick(index):
+            pick(index)
+            return .move(others[index])
+        default: break
+        }
+        return grip
+    }
+
     private func grip(at point: CGPoint, scale: CGFloat) -> Grip {
-        guard let area else { return .new(from: pixel(point, scale: scale)) }
+        areaGrip(at: point, scale: scale) ?? others.lastIndex { $0.contains(pixel(point, scale: scale)) }.map(Grip.pick)
+            ?? .new(from: pixel(point, scale: scale))
+    }
+
+    private func areaGrip(at point: CGPoint, scale: CGFloat) -> Grip? {
+        guard let area else { return nil }
         let frame = area.cgRect.applying(CGAffineTransform(scaleX: scale, y: scale))
-        guard frame.insetBy(dx: -Self.reach, dy: -Self.reach).contains(point) else { return .new(from: pixel(point, scale: scale)) }
+        guard frame.insetBy(dx: -Self.reach, dy: -Self.reach).contains(point) else { return nil }
         let x: HorizontalEdge? = abs(point.x - frame.minX) < Self.reach ? .leading : abs(point.x - frame.maxX) < Self.reach ? .trailing : nil
         let y: VerticalEdge? = abs(point.y - frame.minY) < Self.reach ? .top : abs(point.y - frame.maxY) < Self.reach ? .bottom : nil
         // One side alone can't change without the other when the ratio is fixed.
@@ -84,6 +110,7 @@ struct AreaPicker: View {
     private func pull(_ grip: Grip, _ drag: DragGesture.Value, scale: CGFloat) {
         let point = pixel(drag.location, scale: scale)
         switch grip {
+        case .pick: break
         case let .new(start): report(rect(from: start, to: point))
         case let .move(area):
             report(area.moved(
@@ -111,6 +138,7 @@ struct AreaPicker: View {
     private func cursor(of grip: Grip) -> NSCursor {
         switch grip {
         case .new: .crosshair
+        case .pick: .pointingHand
         case .move: .openHand
         case let .resize(_, x, y):
             switch (x, y) {

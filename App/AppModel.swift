@@ -734,7 +734,7 @@ final class AppModel {
                 controls: CGSize(width: 290, height: 170), minimum: EditorView.minSize
             ),
             view: AnyView(EditorView(session: session)), hasChanges: { session.hasChanges },
-            warning: String(localized: "Redacted areas are removed from the original for good."),
+            warning: { String(localized: "Redacted areas are removed from the original for good.") },
             commit: { await self.finishEditing(session) },
             didClose: {
                 self.editors[record.id] = nil
@@ -820,7 +820,7 @@ final class AppModel {
             actions: MovieSession.Actions(
                 copy: { try self.exporter.copy($0, of: record) },
                 save: { try self.exporter.save($0, of: record) },
-                keep: { try await self.keepMovieEdit($0, of: record, movie: $1, firstFrame: $2, wallpaper: $3) },
+                keep: { try await self.keepMovieEdit($0, of: record) },
                 finish: { self.windows.finish(record.id) }
             )
         )
@@ -831,7 +831,10 @@ final class AppModel {
                 controls: CGSize(width: 290, height: 200), minimum: MovieEditorView.minSize
             ),
             view: AnyView(MovieEditorView(session: session)), hasChanges: { session.hasChanges },
-            warning: String(localized: "The original recording stays as it is."),
+            warning: {
+                session.redacts ? String(localized: "Redacted areas are removed from the original for good.")
+                    : String(localized: "The original recording stays as it is.")
+            },
             commit: {
                 do {
                     try await session.commit()
@@ -849,12 +852,10 @@ final class AppModel {
         attempt { session.wallpaper = await self.capturer.wallpaper(for: screen.displayID) }
     }
 
-    private func keepMovieEdit(
-        _ edit: MovieEdit?, of recording: ShotRecord, movie: URL?, firstFrame: CGImage, wallpaper: CGImage?
-    ) async throws {
+    private func keepMovieEdit(_ kept: MovieSession.Kept, of recording: ShotRecord) async throws {
         var record = library.record(recording.id) ?? recording
-        record.edit = edit
-        try await library.saveMovieEdit(record, movie: movie, firstFrame: firstFrame, wallpaper: wallpaper)
+        record.edit = kept.edit
+        try await library.saveMovieEdit(record, kept)
         exporter.removeDragFiles(of: record.id)
         if preferences.copiesAutomatically { try exporter.copy(library.store.movieURL(record), of: record) }
     }

@@ -98,8 +98,10 @@ final class ShotLibrary {
         return saved
     }
 
-    func saveMovieEdit(_ record: ShotRecord, movie: URL?, firstFrame: CGImage, wallpaper: CGImage?) async throws {
-        try await Self.write(store) { try $0.saveMovieEdit(record, movie: movie, firstFrame: firstFrame, wallpaper: wallpaper) }
+    func saveMovieEdit(_ record: ShotRecord, _ kept: MovieSession.Kept) async throws {
+        try await Self.write(store) {
+            try $0.saveMovieEdit(record, movie: kept.movie, redacted: kept.redacted, firstFrame: kept.firstFrame, wallpaper: kept.wallpaper)
+        }
         replace(record)
         revisions[record.id, default: 0] += 1
     }

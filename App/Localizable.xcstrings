@@ -1291,6 +1291,16 @@
         }
       }
     },
+    "Delete Redaction" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar tarja"
+          }
+        }
+      }
+    },
     "Delete Zoom" : {
       "localizations" : {
         "pt-BR" : {
@@ -1371,6 +1381,16 @@
         }
       }
     },
+    "Drag its ends under the timeline to cover only a part of the recording" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste as pontas embaixo da linha do tempo para cobrir só uma parte da gravação"
+          }
+        }
+      }
+    },
     "Drag over an area" : {
       "localizations" : {
         "pt-BR" : {
@@ -1387,6 +1407,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arraste sobre ele. A captura espera você no canto da tela."
+          }
+        }
+      }
+    },
+    "Drag over what nobody should see. When you are done, the original loses it too." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste sobre o que ninguém deve ver. Ao concluir, o original também perde essa parte."
           }
         }
       }
@@ -3174,12 +3204,32 @@
         }
       }
     },
+    "Redact (X)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarjar (X)"
+          }
+        }
+      }
+    },
     "Redacted areas are removed from the original for good." : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "O que você tarja sai do original para sempre."
+          }
+        }
+      }
+    },
+    "Redaction" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarja"
           }
         }
       }

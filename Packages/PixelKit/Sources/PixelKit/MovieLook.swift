@@ -9,10 +9,15 @@ public struct MovieLook: Hashable, Sendable {
     public var backdrop = Backdrop()
     /// In order, and never two at the same time.
     public internal(set) var zooms: [MovieZoom] = []
+    /// The last one is on top.
+    public internal(set) var covers: [MovieCover] = []
 
     public init() {}
 
-    public var changesNothing: Bool { crop == nil && backdrop.fill == .none && zooms.isEmpty }
+    public var changesNothing: Bool { crop == nil && backdrop.fill == .none && zooms.isEmpty && covers.isEmpty }
+
+    /// Whether something happens between two pictures of the recording, which only has one when the screen changed.
+    var needsEveryFrame: Bool { !zooms.isEmpty || covers.contains { $0.start > 0 || $0.end != nil } }
 
     /// Changes one, if it is still there.
     public mutating func changeZoom(_ id: MovieZoom.ID, _ change: (inout MovieZoom) -> Void) {
@@ -49,7 +54,7 @@ extension CGSize {
 
 extension MovieLook: Codable {
     private enum CodingKeys: CodingKey {
-        case crop, backdrop, zooms
+        case crop, backdrop, zooms, covers
     }
 
     /// What is missing wasn't there yet when it was stored.
@@ -58,5 +63,6 @@ extension MovieLook: Codable {
         crop = try values.decodeIfPresent(PixelRect.self, forKey: .crop)
         backdrop = try values.decodeIfPresent(Backdrop.self, forKey: .backdrop) ?? Backdrop()
         zooms = try values.decodeIfPresent([MovieZoom].self, forKey: .zooms) ?? []
+        covers = try values.decodeIfPresent([MovieCover].self, forKey: .covers) ?? []
     }
 }

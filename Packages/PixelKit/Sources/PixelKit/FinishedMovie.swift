@@ -39,7 +39,7 @@ public struct FinishedMovie: Hashable, Sendable {
         guard let screen = movie.tracks(withMediaType: .video).first else { throw MovieFileError.unreadable }
 
         var configuration = try await AVVideoComposition.Configuration(for: movie)
-        if edit.clips.contains(where: { $0.speed > 1 }) || !edit.look.zooms.isEmpty { configuration.setFrameRate(Self.framesPerSecond) }
+        if edit.clips.contains(where: { $0.speed > 1 }) || edit.look.needsEveryFrame { configuration.setFrameRate(Self.framesPerSecond) }
         if !edit.look.changesNothing {
             try await configuration.draw(frame { [edit] in edit.moment(playing: $0) }, over: CMTimeRange(start: .zero, duration: movie.duration), screen: screen.trackID)
         }
@@ -53,7 +53,7 @@ public struct FinishedMovie: Hashable, Sendable {
         let asset = AVURLAsset(url: recording)
         guard let screen = try await asset.loadTracks(withMediaType: .video).first else { throw MovieFileError.unreadable }
         var configuration = try await AVVideoComposition.Configuration(for: asset)
-        if !edit.look.zooms.isEmpty { configuration.setFrameRate(Self.framesPerSecond) }
+        if edit.look.needsEveryFrame { configuration.setFrameRate(Self.framesPerSecond) }
         try await configuration.draw(
             frame(maxPixels: maxPixels) { $0 }, over: CMTimeRange(start: .zero, duration: asset.load(.duration)), screen: screen.trackID
         )
@@ -65,9 +65,13 @@ public struct FinishedMovie: Hashable, Sendable {
         // Enough to tell the main colour of the picture.
         let poster = try await MovieFile.filmstrip(recording, count: 1, height: 200).first
         guard let poster else { throw MovieFileError.unreadable }
+        var covered: [CGImage?] = []
+        for cover in edit.look.covers {
+            try await covered.append(cover.isSolid ? nil : MovieFile.frame(recording, at: cover.start).cropping(to: cover.area.cgRect))
+        }
         return MovieFrame(
             edit.look, width: details.width, height: details.height, scale: scale, maxPixels: maxPixels, poster: poster, wallpaper: wallpaper,
-            pointer: pointer, moment: moment
+            pointer: pointer, covered: covered, moment: moment
         )
     }
 }

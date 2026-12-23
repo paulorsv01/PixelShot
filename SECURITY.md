@@ -10,8 +10,8 @@ Fixes go into the next release, and only the latest one gets them. PixelShot off
 
 PixelShot promises these, so breaking any of them is a vulnerability:
 
-- **What is redacted is gone.** Nothing under a bar or a mosaic can be read back from an exported picture, from the
-  stored original or from the text that the history searches.
+- **What is redacted is gone.** Nothing under a bar or a mosaic can be read back from an exported picture or movie, from
+  the stored original or from the text that the history searches.
 - **What is cut from a recording is gone** from the file too.
 - **A command gets no picture of the screen without Return**, except from the windows of apps that you allowed in the
   settings.

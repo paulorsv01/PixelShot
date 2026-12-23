@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import PixelKit
 import Testing
@@ -13,7 +14,7 @@ import Testing
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         return MovieSession(
             record: record, movie: movie, pointer: pointer, preferences: Preferences(defaults: defaults),
-            actions: .init(copy: copy, save: { _ in }, keep: { _, _, _, _ in }, finish: {})
+            actions: .init(copy: copy, save: { _ in }, keep: { _ in }, finish: {})
         )
     }
 
@@ -109,14 +110,75 @@ import Testing
         let session = session()
         session.scrub(to: 2)
         session.openZoom()
-        let zooms = session.edit.look.zooms
+        let zooms = session.edit.look.zooms.map(TimeLane.Span.init)
         let scale = TimelineScale(width: 1028, inset: 14, duration: 10)
-        #expect(ZoomLane.Hold(at: 100, of: zooms, scale: scale) == nil)
-        for (x, part, moment) in [(216.0, ZoomLane.Hold.Part.start, 3.0), (350, .whole, 3), (512, .end, 6)] {
-            let hold = try #require(ZoomLane.Hold(at: x, of: zooms, scale: scale))
+        #expect(TimeLane.Hold(at: 100, of: zooms, scale: scale) == nil)
+        for (x, part, moment) in [(216.0, TimeLane.Hold.Part.start, 3.0), (350, .whole, 3), (512, .end, 6)] {
+            let hold = try #require(TimeLane.Hold(at: x, of: zooms, scale: scale))
             #expect(hold.part == part)
             #expect(abs(hold.moment(movedBy: 100, scale: scale) - moment) < 0.001)
         }
+    }
+
+    @Test func `Drawing next to a redaction makes another one, and drawing it goes back at once`() throws {
+        let session = session()
+        session.tool = .cover(nil)
+        for width in [20, 30] { session.previewCover(PixelRect(x: 0, y: 0, width: width, height: 20)) }
+        session.endDrag()
+        let first = try #require(session.cover)
+        #expect(session.edit.look.covers.count == 1 && first.area.width == 30 && session.otherCovers.isEmpty)
+        session.tool = .cover(nil)
+        session.previewCover(PixelRect(x: 50, y: 50, width: 20, height: 20))
+        session.endDrag()
+        #expect(session.edit.look.covers.count == 2 && session.otherCovers == [first] && session.redacts)
+        session.undo()
+        #expect(session.edit.look.covers == [first] && session.cover == nil && session.isCovering)
+    }
+
+    /// Without the second file, what is under it would still be in the history.
+    @Test(arguments: [false, true]) func `Being done takes what was redacted out of the original too`(isCut: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let movie = folder.appending(path: "movie.mp4")
+        try await PlainMovie.write(width: 160, height: 120, to: movie)
+        var kept: MovieSession.Kept?
+        let session = MovieSession(
+            record: ShotRecord(createdAt: .now, kind: .recording, pixelWidth: 160, pixelHeight: 120, scale: 1, duration: 2), movie: movie,
+            preferences: Preferences(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+            actions: .init(copy: { _ in }, save: { _ in }, keep: { kept = $0 }, finish: {})
+        )
+        defer { session.close() }
+        session.tool = .cover(nil)
+        session.redactsSolid = true
+        session.previewCover(PixelRect(x: 40, y: 40, width: 40, height: 40))
+        session.endDrag()
+        if isCut { session.moveStart(of: 0, to: 1) }
+        try await session.commit()
+
+        let result = try #require(kept)
+        #expect((result.edit == nil) == !isCut && (result.movie == nil) == !isCut)
+        #expect(result.edit?.look.covers.isEmpty != false)
+        let files = try [#require(result.redacted)] + (isCut ? [#require(result.movie)] : [])
+        for file in files {
+            for time in [0, 0.9] {
+                let picture = try await MovieFile.frame(file, at: time)
+                #expect(try brightness(of: picture, x: 60, y: 60) < 40)
+                #expect(try brightness(of: picture, x: 20, y: 20) > 200)
+            }
+        }
+        #expect(try await MovieFile.details(files[0]).duration == 2)
+    }
+
+    private func brightness(of picture: CGImage, x: Int, y: Int) throws -> UInt8 {
+        var pixel: UInt8 = 0
+        let context = CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )
+        try context?.draw(#require(picture.cropping(to: CGRect(x: x, y: y, width: 1, height: 1))), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        context?.flush()
+        return pixel
     }
 
     @Test func `A whole movie goes out as the original file`() async {

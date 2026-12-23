@@ -2,7 +2,7 @@ import AVFoundation
 import Observation
 import PixelKit
 
-/// A recording being edited and exported. The original never changes.
+/// A recording being edited and exported. The original only changes to lose what was redacted.
 @Observable
 final class MovieSession {
     enum Format: CaseIterable {
@@ -16,14 +16,24 @@ final class MovieSession {
     struct Actions {
         var copy: (URL) throws -> Void
         var save: (URL) throws -> Void
-        /// Stores the edit, its movie, its first frame and its wallpaper. There is no edit and no movie when nothing was changed.
-        var keep: (MovieEdit?, URL?, CGImage, CGImage?) async throws -> Void
+        var keep: (Kept) async throws -> Void
         var finish: () -> Void
+    }
+
+    /// What goes into the history.
+    struct Kept {
+        /// Nil, like its movie, when nothing changed that the original doesn't show.
+        let edit: MovieEdit?
+        let movie: URL?
+        /// What the original becomes when something in it was redacted.
+        let redacted: URL?
+        let firstFrame: CGImage
+        let wallpaper: CGImage?
     }
 
     /// What is being pointed out on the picture, which shows all of the recording meanwhile.
     enum Tool: Equatable {
-        case crop, zoom(MovieZoom.ID)
+        case crop, zoom(MovieZoom.ID), cover(MovieCover.ID?)
     }
 
     let record: ShotRecord
@@ -207,7 +217,7 @@ final class MovieSession {
             defer { isPreparingPreview = false }
             while true {
                 var shown = MovieEdit(duration: duration)
-                if tool == nil { shown.look = edit.look }
+                shown.look = tool == nil ? edit.look : edit.look.onlyCovers
                 let wanted = finished(shown)
                 guard wanted != preview else { return }
                 preview = wanted
@@ -314,6 +324,42 @@ final class MovieSession {
         }
     }
 
+    // MARK: - Redactions
+
+    var isCovering: Bool { if case .cover = tool { true } else { false } }
+    var cover: MovieCover? {
+        guard case let .cover(id?) = tool else { return nil }
+        return edit.look.covers.first { $0.id == id }
+    }
+
+    /// The ones on the screen that are not in use.
+    var otherCovers: [MovieCover] { edit.look.covers.filter { $0.id != cover?.id && $0.isShown(at: position) } }
+
+    /// The first area that is drawn while none is chosen is a new one.
+    func previewCover(_ area: PixelRect) {
+        drag {
+            if let cover { $0.look.changeCover(cover.id) { $0.area = area } } else { tool = .cover($0.look.addCover(area, isSolid: redactsSolid)) }
+        }
+    }
+
+    func startCover(_ id: MovieCover.ID, at moment: TimeInterval) { drag { $0.look.startCover(id, at: moment, duration: duration) } }
+    func endCover(_ id: MovieCover.ID, at moment: TimeInterval) { drag { $0.look.endCover(id, at: moment, duration: duration) } }
+    func moveCover(_ id: MovieCover.ID, to start: TimeInterval) { drag { $0.look.moveCover(id, to: start, duration: duration) } }
+
+    func removeCover() {
+        guard let cover else { return }
+        change { $0.look.removeCover(cover.id) }
+    }
+
+    /// Of the chosen one and of the next ones.
+    var redactsSolid: Bool {
+        get { cover?.isSolid ?? preferences.redactsSolid }
+        set {
+            preferences.redactsSolid = newValue
+            if let cover { change { $0.look.changeCover(cover.id) { $0.isSolid = newValue } } }
+        }
+    }
+
     // MARK: - Editing
 
     /// Nil when the finished movie is the recording itself.
@@ -405,6 +451,7 @@ final class MovieSession {
 
     private func edited() {
         if case .zoom = tool, zoom == nil { tool = nil }
+        if isCovering, cover == nil { tool = .cover(nil) }
         player.isMuted = edit.isMuted
         if edit.clip(at: position) == nil { scrub(to: position) }
     }
@@ -418,13 +465,29 @@ final class MovieSession {
     func file() async throws -> URL { try await write(Request(movie: finished(edit), gif: format == .gif ? gif : nil)) }
     func finish() { actions.finish() }
 
-    /// Keeps the edit in the history. The original stays next to it.
+    var redacts: Bool { !edit.look.covers.isEmpty }
+
+    /// Keeps the edit in the history, next to the original. What was redacted is gone from both.
     func commit() async throws {
         guard hasChanges else { return }
-        let kept = kept
-        let file = if let kept { try await write(Request(movie: finished(kept), gif: nil)) } else { URL?.none }
+        var redacted: URL?
+        var kept = kept
         let movie = finished(kept ?? edit)
-        try await actions.keep(kept, file, MovieFile.frame(movie), movie.wallpaper)
+        if redacts {
+            var whole = MovieEdit(duration: duration)
+            whole.look = edit.look.onlyCovers
+            let url = folder.appending(path: "redacted.mp4")
+            try? FileManager.default.removeItem(at: url)
+            try await FileManager.default.moveItem(at: write(Request(movie: finished(whole), gif: nil)), to: url)
+            written = nil
+            redacted = url
+            // The original has them from now on, and may already be all there is to it.
+            kept?.look.removeCovers()
+            if kept?.changesNothing(of: duration) == true { kept = nil }
+        }
+        // Made from the recording and not from the redacted one, to be encoded only once.
+        let file = kept == nil ? nil : try await write(Request(movie: movie, gif: nil))
+        try await actions.keep(Kept(edit: kept, movie: file, redacted: redacted, firstFrame: MovieFile.frame(movie), wallpaper: movie.wallpaper))
         written = nil
     }
 

@@ -36,6 +36,13 @@ struct MovieEditorView: View {
                         ratio: Double(session.zoomBounds.width) / Double(session.zoomBounds.height),
                         change: session.previewZoomArea, commit: session.endDrag
                     )
+                case .cover:
+                    let others = session.otherCovers
+                    AreaPicker(
+                        area: session.cover?.area, bounds: session.bounds, isDimmed: false, others: others.map(\.area),
+                        pick: { session.tool = .cover(others[$0].id) }, begin: { session.tool = .cover(nil) },
+                        change: session.previewCover, commit: session.endDrag
+                    )
                 case nil: EmptyView()
                 }
             }
@@ -54,6 +61,8 @@ struct MovieEditorView: View {
             tool("Zoom", symbol: "plus.magnifyingglass", isOn: session.zoom != nil) { $0 ? session.openZoom() : (session.tool = nil) }
                 .help("Zoom in here (Z)")
                 .disabled(session.zoom == nil && !session.canZoomHere)
+            tool("Redact", symbol: "rectangle.fill", isOn: session.isCovering) { session.tool = $0 ? .cover(nil) : nil }
+                .help("Redact (X)")
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button("Undo", systemImage: "arrow.uturn.backward") { session.undo() }.disabled(!session.canUndo)
@@ -97,7 +106,11 @@ struct MovieEditorView: View {
                 .frame(height: MovieTimeline.height)
                 VStack(spacing: Space.xs) {
                     MovieTimeline(session: session)
-                    if !session.edit.look.zooms.isEmpty { ZoomLane(session: session) }
+                    if let cover = session.cover {
+                        TimeLane.cover(cover, of: session)
+                    } else if !session.edit.look.zooms.isEmpty {
+                        TimeLane.zooms(of: session)
+                    }
                 }
             }
             HStack(spacing: Space.m) {
@@ -114,13 +127,14 @@ struct MovieEditorView: View {
 }
 
 private struct MovieSidebar: View {
-    let session: MovieSession
+    @Bindable var session: MovieSession
 
     var body: some View {
         List(selection: .init(get: { session.edit.look.backdrop.fill }, set: { fill in
             if let fill { session.setBackdrop { $0.fill = fill } }
         })) {
             if session.tool == .crop { crop }
+            if session.isCovering { redaction }
             zoom
             // A movie has no transparent pixels.
             BackdropSection(
@@ -148,6 +162,21 @@ private struct MovieSidebar: View {
                 Button("Zoom In on Clicks") { session.zoomOnClicks() }
                     .disabled(!session.canZoomOnClicks)
                     .help("Comes closer for every click of the recording, and follows the pointer")
+            }
+        }
+        .selectionDisabled()
+    }
+
+    private var redaction: some View {
+        Section("Redact") {
+            Text("Drag over what nobody should see. When you are done, the original loses it too.")
+                .foregroundStyle(.secondary)
+                .lineLimit(5)
+                .fixedSize(horizontal: false, vertical: true)
+            RedactionLook(isSolid: $session.redactsSolid)
+            if session.cover != nil {
+                Button("Delete Redaction") { session.removeCover() }
+                    .help("Drag its ends under the timeline to cover only a part of the recording")
             }
         }
         .selectionDisabled()
@@ -359,7 +388,9 @@ private final class MovieView: NSView {
         switch event.specialKey {
         case .leftArrow: return session.step(by: isFast ? -10 : -1)
         case .rightArrow: return session.step(by: isFast ? 10 : 1)
-        case .delete, .deleteForward: return session.zoom == nil ? session.removeClip() : session.removeZoom()
+        case .delete, .deleteForward: 
+            if session.zoom != nil { return session.removeZoom() }
+            return session.isCovering ? session.removeCover() : session.removeClip()
         case .carriageReturn, .enter where session.tool != nil: return session.tool = nil
         default: break
         }
@@ -371,6 +402,7 @@ private final class MovieView: NSView {
         case "m": session.toggleSound()
         case "c": session.tool = session.tool == .crop ? nil : .crop
         case "z": session.zoom == nil ? session.openZoom() : (session.tool = nil)
+        case "x": session.tool = session.isCovering ? nil : .cover(nil)
         case "b": session.toggleBackdrop()
         case "\u{1B}" where session.tool != nil: session.tool = nil
         default: super.keyDown(with: event)
