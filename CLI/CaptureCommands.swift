@@ -72,7 +72,7 @@ struct CaptureCommand: ParsableCommand {
 }
 
 struct CaptureResult: ParsableArguments {
-    @Option(name: [.short, .long], help: "Also write the PNG here. Use - for stdout.") var output: String?
+    @Option(name: [.short, .long], help: "Also write the image here. Use - for stdout.") var output: String?
     @OptionGroup var format: OutputOptions
 
     func validate() throws {
@@ -81,7 +81,7 @@ struct CaptureResult: ParsableArguments {
 
     func finish(_ id: UUID) throws {
         let record = try Host.store.record(id)
-        if let output { try Console.write(ImageFile.png(Host.store.render(record), scale: record.scale), to: output) }
+        if let output { try Console.write(Host.store.render(record), scale: record.scale, to: output) }
         if output == "-" { return }
         if format.json {
             try Console.json(ShotSummary(record, path: output))

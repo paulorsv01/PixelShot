@@ -13,6 +13,7 @@ final class EditorSession {
     struct Actions {
         var copy: (CGImage, ShotRecord) -> Void
         var save: (CGImage, ShotRecord) -> Void
+        var saveAs: (CGImage, ShotRecord) -> Void
         var pin: (CGImage, ShotRecord) -> Void
         var copyText: (CGImage) -> Void
         var handOff: () -> Void
@@ -71,6 +72,7 @@ final class EditorSession {
 
     func copy() { rendered().map { actions.copy($0, record) } }
     func save() { rendered().map { actions.save($0, record) } }
+    func saveAs() { rendered().map { actions.saveAs($0, record) } }
     func pin() { rendered().map { actions.pin($0, record) } }
     func dragFile() -> URL? { rendered().flatMap { actions.dragFile($0, record) } }
     /// From the finished picture, so that nothing covered or cropped comes along.

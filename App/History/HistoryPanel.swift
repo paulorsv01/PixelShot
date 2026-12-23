@@ -40,6 +40,7 @@ final class HistoryController {
         }
         actions.edit = openingWindow(actions.edit)
         actions.compare = openingWindow(actions.compare)
+        actions.saveAs = openingWindow(actions.saveAs)
         panel.contentView = NSHostingView(rootView: HistoryView(library: library, actions: actions))
         self.panel = panel
         panel.makeKeyAndOrderFront(nil)
@@ -52,6 +53,7 @@ struct HistoryActions {
     var edit: (UUID) -> Void
     var copy: (UUID) -> Void
     var save: (UUID) -> Void
+    var saveAs: (UUID) -> Void
     var pin: (UUID) -> Void
     var copyText: (UUID) -> Void
     var handOff: (UUID) -> Void

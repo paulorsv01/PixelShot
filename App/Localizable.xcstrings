@@ -218,6 +218,16 @@
         }
       }
     },
+    "Add" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar"
+          }
+        }
+      }
+    },
     "Add App…" : {
       "localizations" : {
         "pt-BR" : {
@@ -244,6 +254,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adicionar Nota"
+          }
+        }
+      }
+    },
+    "Add something known about each capture" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar algo que se sabe de cada captura"
           }
         }
       }
@@ -381,6 +401,16 @@
         }
       }
     },
+    "App" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        }
+      }
+    },
     "Apple Intelligence didn't look at %lld lines. Read those yourself." : {
       "localizations" : {
         "en" : {
@@ -447,6 +477,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seta"
+          }
+        }
+      }
+    },
+    "As large as it looks on the screen, also when copied. The history keeps every pixel." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do tamanho que aparece na tela, também ao copiar. O histórico guarda todos os pixels."
           }
         }
       }
@@ -1161,6 +1201,16 @@
         }
       }
     },
+    "Date" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "pt-BR" : {
@@ -1471,6 +1521,16 @@
         }
       }
     },
+    "File name" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome do arquivo"
+          }
+        }
+      }
+    },
     "Fill the Recording" : {
       "localizations" : {
         "pt-BR" : {
@@ -1507,6 +1567,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ache a captura de novo"
+          }
+        }
+      }
+    },
+    "Format" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato"
           }
         }
       }
@@ -1591,6 +1661,16 @@
         }
       }
     },
+    "Half the size on Retina displays" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metade do tamanho em telas Retina"
+          }
+        }
+      }
+    },
     "Hand-Drawn" : {
       "localizations" : {
         "pt-BR" : {
@@ -1607,6 +1687,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Difícil de ler"
+          }
+        }
+      }
+    },
+    "Height" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altura"
           }
         }
       }
@@ -2674,6 +2764,16 @@
         }
       }
     },
+    "Quality" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualidade"
+          }
+        }
+      }
+    },
     "Quit PixelShot" : {
       "localizations" : {
         "pt-BR" : {
@@ -3014,6 +3114,26 @@
         }
       }
     },
+    "Save (⌘S), or choose where and as what (⇧⌘S)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvar (⌘S), ou escolher onde e em que formato (⇧⌘S)"
+          }
+        }
+      }
+    },
+    "Save As…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvar Como…"
+          }
+        }
+      }
+    },
     "Save every capture automatically" : {
       "localizations" : {
         "pt-BR" : {
@@ -3060,6 +3180,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salvo · %@"
+          }
+        }
+      }
+    },
+    "Saving" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arquivos"
           }
         }
       }
@@ -3876,6 +4006,16 @@
         }
       }
     },
+    "Time" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hora"
+          }
+        }
+      }
+    },
     "Timer" : {
       "localizations" : {
         "pt-BR" : {
@@ -4136,6 +4276,16 @@
         }
       }
     },
+    "Width" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Largura"
+          }
+        }
+      }
+    },
     "Window" : {
       "localizations" : {
         "pt-BR" : {
@@ -4152,6 +4302,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cor da janela"
+          }
+        }
+      }
+    },
+    "Window title" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Título da janela"
           }
         }
       }

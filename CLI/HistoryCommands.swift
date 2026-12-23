@@ -64,14 +64,15 @@ struct HistoryCommand: ParsableCommand {
             discussion: "Example:\n  pixelshot history export --id 5C2F… --output shot.png"
         )
         @Option(help: "Capture identifier, from: pixelshot history list") var id: UUID
-        @Option(name: [.short, .long], help: "Where to write the PNG, or the MP4 of a recording. Use - for stdout.") var output: String
+        @Option(name: [.short, .long], help: "Where to write the image, or the MP4 of a recording. Use - for stdout.") var output: String
 
         func run() throws {
             let record = try Host.record(id)
-            let data = try record.isRecording
-                ? Data(contentsOf: Host.store.movieURL(record), options: .mappedIfSafe)
-                : ImageFile.png(Host.store.render(record), scale: record.scale)
-            try Console.write(data, to: output)
+            if record.isRecording {
+                try Console.write(Data(contentsOf: Host.store.movieURL(record), options: .mappedIfSafe), to: output)
+            } else {
+                try Console.write(Host.store.render(record), scale: record.scale, to: output)
+            }
             if output != "-" { print("path: \(output)") }
         }
     }

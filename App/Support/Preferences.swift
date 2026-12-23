@@ -39,6 +39,9 @@ final class Preferences {
     var savesAutomatically: Bool { didSet { defaults.set(savesAutomatically, forKey: Key.savesAutomatically) } }
     var copiesAutomatically: Bool { didSet { defaults.set(copiesAutomatically, forKey: Key.copiesAutomatically) } }
     var exportFolder: URL { didSet { defaults.set(exportFolder.path(percentEncoded: false), forKey: Key.exportFolder) } }
+    /// The files that finished pictures become.
+    var picture: PictureOptions { didSet { defaults.set(try? JSONEncoder().encode(picture), forKey: Key.picture) } }
+    var fileName: FileNamePattern { didSet { defaults.set(fileName.text, forKey: Key.fileName) } }
     /// Zero keeps captures until the space limit is reached.
     var historyDays: Int { didSet { defaults.set(historyDays, forKey: Key.historyDays) } }
     var historyGigabytes: Int { didSet { defaults.set(historyGigabytes, forKey: Key.historyGigabytes) } }
@@ -89,6 +92,9 @@ final class Preferences {
         copiesAutomatically = defaults.bool(forKey: Key.copiesAutomatically)
         exportFolder = defaults.string(forKey: Key.exportFolder).map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? URL.picturesDirectory.appending(path: "PixelShot", directoryHint: .isDirectory)
+        picture = defaults.data(forKey: Key.picture)
+            .flatMap { try? JSONDecoder().decode(PictureOptions.self, from: $0) } ?? PictureOptions()
+        fileName = defaults.string(forKey: Key.fileName).map(FileNamePattern.init) ?? .standard
         historyDays = defaults.integer(forKey: Key.historyDays)
         historyGigabytes = defaults.integer(forKey: Key.historyGigabytes)
         recordingGigabytes = defaults.integer(forKey: Key.recordingGigabytes)
@@ -131,6 +137,8 @@ final class Preferences {
         static let savesAutomatically = "savesAutomatically"
         static let copiesAutomatically = "copiesAutomatically"
         static let exportFolder = "exportFolder"
+        static let picture = "picture"
+        static let fileName = "fileName"
         static let historyDays = "historyDays"
         static let historyGigabytes = "historyGigabytes"
         static let recordingGigabytes = "recordingGigabytes"

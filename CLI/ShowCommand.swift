@@ -75,7 +75,7 @@ struct ShowCommand: AsyncParsableCommand {
         if let output = result.output {
             var seen = record
             seen.document = document
-            try Console.write(ImageFile.png(Host.store.render(seen), scale: seen.scale), to: output)
+            try Console.write(Host.store.render(seen), scale: seen.scale, to: output)
             if output == "-" { return }
         }
         if result.format.json {

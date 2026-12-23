@@ -11,9 +11,9 @@ final class ShotExporter {
         self.pasteboard = pasteboard
     }
 
-    func copy(_ image: CGImage, scale: CGFloat) throws { try copy(png: ImageFile.png(image, scale: scale)) }
-
-    func copy(png data: Data) {
+    /// Always as a PNG, because that is what every app takes from the clipboard.
+    func copy(_ picture: FinishedPicture, scale: CGFloat) async throws {
+        let data = try await Self.file(picture, scale: scale, PictureOptions(isReduced: preferences.picture.isReduced))
         pasteboard.clearContents()
         pasteboard.setData(data, forType: .png)
     }
@@ -31,15 +31,24 @@ final class ShotExporter {
     }
 
     @discardableResult
-    func save(_ image: CGImage, of record: ShotRecord) throws -> URL {
-        try save(png: ImageFile.png(image, scale: record.scale), of: record)
-    }
-
-    @discardableResult
-    func save(png data: Data, of record: ShotRecord) throws -> URL {
-        let url = try exportURL(record, extension: "png")
+    func save(_ picture: FinishedPicture, of record: ShotRecord) async throws -> URL {
+        let options = preferences.picture
+        let data = try await Self.file(picture, scale: record.scale, options)
+        let url = try exportURL(record, extension: options.format.fileExtension)
         try data.write(to: url, options: .withoutOverwriting)
         return url
+    }
+
+    /// Where somebody chose, in the format of that file.
+    func save(_ picture: FinishedPicture, of record: ShotRecord, to url: URL) async throws {
+        var options = preferences.picture
+        options.format = PictureFormat(pathExtension: url.pathExtension) ?? options.format
+        try await Self.file(picture, scale: record.scale, options).write(to: url, options: .atomic)
+    }
+
+    /// Away from the main actor, because a large picture takes up to half a second.
+    @concurrent private static func file(_ picture: FinishedPicture, scale: CGFloat, _ options: PictureOptions) async throws -> Data {
+        try picture.file(scale: scale, options)
     }
 
     @discardableResult
@@ -49,18 +58,24 @@ final class ShotExporter {
         return url
     }
 
+    func save(_ file: URL, to url: URL) throws {
+        // The panel asked about replacing it already.
+        try? FileManager.default.removeItem(at: url)
+        try FileManager.default.copyItem(at: file, to: url)
+    }
+
     private func exportURL(_ record: ShotRecord, extension fileExtension: String) throws -> URL {
         let folder = preferences.exportFolder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return Self.availableURL(for: Self.fileName(record), extension: fileExtension, in: folder)
+        return Self.availableURL(for: fileName(record), extension: fileExtension, in: folder)
     }
 
     /// Writes a real file, because many apps only accept dropped files and not promises.
-    func dragFile(_ image: CGImage, of record: ShotRecord) throws -> URL {
-        let data = try ImageFile.png(image, scale: record.scale)
+    func dragFile(_ picture: FinishedPicture, of record: ShotRecord) throws -> URL {
+        let data = try picture.file(scale: record.scale, preferences.picture)
         let folder = dragFolder(record.id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appending(path: Self.fileName(record) + ".png")
+        let url = folder.appending(path: fileName(record) + "." + preferences.picture.format.fileExtension)
         try data.write(to: url, options: .atomic)
         return url
     }
@@ -69,7 +84,7 @@ final class ShotExporter {
     func dragFile(_ file: URL, of record: ShotRecord) throws -> URL {
         let folder = dragFolder(record.id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appending(path: Self.fileName(record) + "." + file.pathExtension)
+        let url = folder.appending(path: fileName(record) + "." + file.pathExtension)
         if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { try FileManager.default.removeItem(at: url) }
         try FileManager.default.copyItem(at: file, to: url)
         return url
@@ -83,14 +98,7 @@ final class ShotExporter {
 
     private func dragFolder(_ id: UUID) -> URL { URL.untilNextLaunch.appending(path: id.uuidString, directoryHint: .isDirectory) }
 
-    static func fileName(_ record: ShotRecord) -> String {
-        if let name = record.name { return name.replacing(/[\/:]/, with: "-") }
-        let style = Date.VerbatimFormatStyle(
-            format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)",
-            timeZone: .current, calendar: Calendar(identifier: .gregorian)
-        )
-        return "PixelShot \(record.createdAt.formatted(style))"
-    }
+    func fileName(_ record: ShotRecord) -> String { preferences.fileName.name(of: record) }
 
     static func availableURL(for name: String, extension fileExtension: String, in folder: URL) -> URL {
         let candidates = sequence(first: 1) { $0 + 1 }.lazy.map { number in

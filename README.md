@@ -46,6 +46,9 @@ wrong with a screen, and it shows you on the screen itself.
 covered is removed from the stored original too. PixelShot suggests what to cover: e-mails, phone numbers, keys and cards
 by their shape, and with Apple Intelligence also amounts, messages and names. Both work on your Mac.
 
+**Save** as PNG, JPEG, HEIC or AVIF, at full size or at the size it had on the screen, and with names made of the app, the
+window, the date or the time.
+
 **Compare** two captures under a slider or next to each other, with everything that changed marked.
 
 **Find** past captures by app, by name or by what is written on them, in a history that cleans up after itself.

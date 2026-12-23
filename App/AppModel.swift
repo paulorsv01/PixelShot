@@ -58,6 +58,7 @@ final class AppModel {
             edit: { [unowned self] id in edit(id) },
             copy: { [unowned self] id in copy(id) { self.history.close() } },
             save: { [unowned self] id in save(id) { self.history.close() } },
+            saveAs: { [unowned self] id in saveAs(id) },
             pin: { [unowned self] id in pin(id) { self.history.close() } },
             copyText: { [unowned self] id in
                 history.close()
@@ -306,11 +307,11 @@ final class AppModel {
             document: document
         )
         let finished = try await Self.png(image, of: record)
-        if isPrivate || preferences.copiesAutomatically { exporter.copy(png: finished) }
+        if isPrivate || preferences.copiesAutomatically { try await exporter.copy(.png(finished), scale: record.scale) }
         guard !isPrivate else { return nil }
         try await library.add(record, image: image, png: document.changesPicture ? nil : finished)
         introduction?.complete(.capture)
-        if preferences.savesAutomatically { try exporter.save(png: finished, of: record) }
+        if preferences.savesAutomatically { try await exporter.save(.png(finished), of: record) }
         await showInCorner(record, of: display)
         return record.id
     }
@@ -545,14 +546,14 @@ final class AppModel {
     // MARK: - Using a capture
 
     private enum Finished {
-        case png(Data)
+        case picture(FinishedPicture)
         case movie(URL)
     }
 
     private func copy(_ id: UUID, then finish: @escaping () -> Void) {
         withFinished(id) { record, content in
             switch content {
-            case let .png(data): self.exporter.copy(png: data)
+            case let .picture(picture): try await self.exporter.copy(picture, scale: record.scale)
             case let .movie(url): try self.exporter.copy(url, of: record)
             }
             finish()
@@ -562,11 +563,29 @@ final class AppModel {
     private func save(_ id: UUID, then finish: @escaping () -> Void) {
         withFinished(id) { record, content in
             switch content {
-            case let .png(data): try self.exporter.save(png: data, of: record)
+            case let .picture(picture): try await self.exporter.save(picture, of: record)
             case let .movie(url): try self.exporter.save(url, of: record)
             }
             finish()
         }
+    }
+
+    private func saveAs(_ id: UUID) {
+        withFinished(id) { record, content in
+            switch content {
+            case let .picture(picture): try await self.saveAs(picture, of: record)
+            case let .movie(url):
+                guard let target = await SavePanel.ask(for: self.exporter.fileName(record), as: [.mpeg4Movie]) else { return }
+                try self.exporter.save(url, to: target)
+            }
+        }
+    }
+
+    private func saveAs(_ picture: FinishedPicture, of record: ShotRecord) async throws {
+        let chosen = preferences.picture.format
+        let types = [chosen.type] + PictureFormat.allCases.filter { $0 != chosen }.map(\.type)
+        guard let target = await SavePanel.ask(for: exporter.fileName(record), as: types) else { return }
+        try await exporter.save(picture, of: record, to: target)
     }
 
     private func pin(_ id: UUID, then finish: @escaping () -> Void) {
@@ -619,16 +638,18 @@ final class AppModel {
     private func dragFile(_ id: UUID) -> URL? {
         guard let record = library.record(id) else { return nil }
         if record.isRecording { return try? exporter.dragFile(library.store.movieURL(record), of: record) }
-        if !record.document.changesPicture { return try? exporter.dragFile(library.store.originalURL(id), of: record) }
-        return (try? library.store.render(record)).flatMap { try? exporter.dragFile($0, of: record) }
+        if !record.document.changesPicture, preferences.picture == PictureOptions() {
+            return try? exporter.dragFile(library.store.originalURL(id), of: record)
+        }
+        return (try? library.store.render(record)).flatMap { try? exporter.dragFile(.image($0), of: record) }
     }
 
-    private func withFinished(_ id: UUID, _ work: @escaping (ShotRecord, Finished) throws -> Void) {
+    private func withFinished(_ id: UUID, _ work: @escaping (ShotRecord, Finished) async throws -> Void) {
         guard let record = library.record(id) else { return }
         attempt {
             let content: Finished = try await record.isRecording
-                ? .movie(self.library.store.movieURL(record)) : .png(self.library.png(record))
-            try work(record, content)
+                ? .movie(self.library.store.movieURL(record)) : .picture(.png(self.library.png(record)))
+            try await work(record, content)
         }
     }
 
@@ -695,7 +716,7 @@ final class AppModel {
             ),
             view: AnyView(ComparisonView(comparison: comparison, library: library) { image in
                 self.attempt {
-                    try self.exporter.copy(image, scale: comparison.scale)
+                    try await self.exporter.copy(.image(image), scale: comparison.scale)
                     self.notices.show("Copied both in one picture")
                 }
             })
@@ -784,14 +805,15 @@ final class AppModel {
 
     private func editorActions(_ id: UUID) -> EditorSession.Actions {
         EditorSession.Actions(
-            copy: { image, record in self.attempt { try self.exporter.copy(image, scale: record.scale) } },
-            save: { image, record in self.attempt { try self.exporter.save(image, of: record) } },
+            copy: { image, record in self.attempt { try await self.exporter.copy(.image(image), scale: record.scale) } },
+            save: { image, record in self.attempt { try await self.exporter.save(.image(image), of: record) } },
+            saveAs: { image, record in self.attempt { try await self.saveAs(.image(image), of: record) } },
             pin: { image, record in self.pins.pin(image, scale: record.scale, on: NSScreen.main) },
             copyText: { image in self.attempt { try await self.copyText { try await TextReader().read(image) } } },
             handOff: {
                 self.windows.finish(id) { self.handOff(id) }
             },
-            dragFile: { image, record in try? self.exporter.dragFile(image, of: record) },
+            dragFile: { image, record in try? self.exporter.dragFile(.image(image), of: record) },
             finish: { self.windows.finish(id) }
         )
     }
@@ -802,7 +824,7 @@ final class AppModel {
             guard await keepEdits(session) else { return false }
             // Copying again replaces the version from before the edit, which may show what is now redacted.
             do {
-                if preferences.copiesAutomatically { try exporter.copy(image, scale: session.record.scale) }
+                if preferences.copiesAutomatically { try await exporter.copy(.image(image), scale: session.record.scale) }
             } catch {
                 present(error)
                 return false

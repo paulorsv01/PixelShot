@@ -68,7 +68,9 @@ struct EditorView: View {
                 Group {
                     ShareLink(item: ShareableShot(file: session.dragFile), preview: SharePreview(session.record.title))
                     Button("Pin", systemImage: "pin") { session.pin() }.help("Keep on top of other windows")
-                    Button("Save", systemImage: "square.and.arrow.down") { session.save() }.help("Save (⌘S)")
+                    Button("Save", systemImage: "square.and.arrow.down") { session.save() }
+                        .help("Save (⌘S), or choose where and as what (⇧⌘S)")
+                        .contextMenu { Button("Save As…") { session.saveAs() } }
                     Button("Copy for an Agent", systemImage: "terminal") { session.handOff() }
                         .help("Keep the changes, close, and copy a message that lets an agent find this")
                     Button("Copy Text", systemImage: "text.viewfinder") { session.copyText() }.help("Copy the text of the picture")
@@ -96,7 +98,7 @@ private struct ShareableShot: Transferable {
     let file: @MainActor @Sendable () -> URL?
 
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .png) { shot in
+        FileRepresentation(exportedContentType: .image) { shot in
             guard let url = await shot.file() else { throw CocoaError(.fileWriteUnknown) }
             return SentTransferredFile(url)
         }

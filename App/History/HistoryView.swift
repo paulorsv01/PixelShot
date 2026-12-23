@@ -169,6 +169,7 @@ struct HistoryView: View {
         if !record.isRecording { Button("Compare with Previous", systemImage: "square.split.2x1") { actions.compare(record.id) } }
         Divider()
         Button("Save", systemImage: "square.and.arrow.down") { actions.save(record.id) }
+        Button("Save As…", systemImage: "folder") { actions.saveAs(record.id) }
         Button("Pin", systemImage: "pin") { actions.pin(record.id) }
         Divider()
         Button(record.isFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: "star") {

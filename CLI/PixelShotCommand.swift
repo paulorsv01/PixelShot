@@ -1,5 +1,7 @@
 import ArgumentParser
+import CoreGraphics
 import Foundation
+import PixelKit
 
 @main
 struct PixelShotCommand: AsyncParsableCommand {
@@ -17,6 +19,7 @@ struct PixelShotCommand: AsyncParsableCommand {
         Data goes to stdout and messages go to stderr.
         Coordinates are image pixels from the top-left corner.
         A file named "-" means stdin or stdout.
+        An --output that ends in .jpg, .heic or .avif is written in that format.
 
         Exit codes:
           0   success
@@ -62,6 +65,11 @@ enum Console {
         if path == "-" { return try FileHandle.standardInput.readToEnd() ?? Data() }
         guard FileManager.default.fileExists(atPath: path) else { throw Failure("No such file: \(path)") }
         return try Data(contentsOf: URL(filePath: path))
+    }
+
+    /// In the format that the name of the file asks for.
+    static func write(_ image: CGImage, scale: CGFloat, to path: String) throws {
+        try write(ImageFile.data(image, scale: scale, format: PictureFormat(pathExtension: URL(filePath: path).pathExtension) ?? .png), to: path)
     }
 
     static func write(_ data: Data, to path: String) throws {

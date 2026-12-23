@@ -355,7 +355,7 @@ final class EditorCanvasView: NSView {
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "z": event.modifierFlags.contains(.shift) ? model.redo() : model.undo()
         case "c": session.copy()
-        case "s": session.save()
+        case "s": event.modifierFlags.contains(.shift) ? session.saveAs() : session.save()
         case "a": model.selectAll()
         case "d": model.duplicateSelected()
         case "]": model.arrangeSelected(inFront: true)

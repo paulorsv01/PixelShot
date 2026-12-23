@@ -37,11 +37,15 @@ public enum ImageFile {
     }
 
     /// Stores the scale as DPI, which is how other apps know that a Retina capture is not twice as big.
-    public static func png(_ image: CGImage, scale: CGFloat) throws -> Data {
-        try encode(image, as: .png, properties: [
-            kCGImagePropertyDPIWidth: 72 * scale,
-            kCGImagePropertyDPIHeight: 72 * scale,
-        ])
+    public static func png(_ image: CGImage, scale: CGFloat) throws -> Data { try data(image, scale: scale, format: .png) }
+
+    public static func data(_ image: CGImage, scale: CGFloat, format: PictureFormat, quality: Double = 0.85) throws -> Data {
+        let isOpaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+        // The rounded corners of a window would turn black.
+        let image = try format.keepsTransparency || isOpaque ? image : drawn(image, width: image.width, height: image.height, on: .white)
+        var properties: [CFString: Any] = [kCGImagePropertyDPIWidth: 72 * scale, kCGImagePropertyDPIHeight: 72 * scale]
+        if format.isLossy { properties[kCGImageDestinationLossyCompressionQuality] = quality }
+        return try encode(image, as: format.type, properties: properties)
     }
 
     public static func thumbnail(_ image: CGImage, maxPixels: Int = 640) throws -> Data {
@@ -50,17 +54,37 @@ public enum ImageFile {
 
     static func resized(_ image: CGImage, maxPixels: Int) throws -> CGImage {
         let ratio = min(1, CGFloat(maxPixels) / CGFloat(max(image.width, image.height)))
-        let width = max(1, Int(CGFloat(image.width) * ratio))
-        let height = max(1, Int(CGFloat(image.height) * ratio))
-        guard let space = CGColorSpace(name: CGColorSpace.displayP3),
+        return try drawn(
+            image, width: max(1, Int(CGFloat(image.width) * ratio)), height: max(1, Int(CGFloat(image.height) * ratio)),
+            in: CGColorSpace(name: CGColorSpace.displayP3)
+        )
+    }
+
+    /// In its own colours.
+    public static func scaled(_ image: CGImage, by factor: CGFloat) throws -> CGImage {
+        try drawn(
+            image, width: max(1, Int((CGFloat(image.width) * factor).rounded())), height: max(1, Int((CGFloat(image.height) * factor).rounded()))
+        )
+    }
+
+    private static func drawn(
+        _ image: CGImage, width: Int, height: Int, in space: CGColorSpace? = nil, on background: CGColor? = nil
+    ) throws -> CGImage {
+        let own = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+        guard let space = space ?? own ?? CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
-                  data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                  bitmapInfo: (background == nil ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue
               ) else { throw ImageFileError.encodingFailed }
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        if let background {
+            context.setFillColor(background)
+            context.fill(bounds)
+        }
         context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let small = context.makeImage() else { throw ImageFileError.encodingFailed }
-        return small
+        context.draw(image, in: bounds)
+        guard let result = context.makeImage() else { throw ImageFileError.encodingFailed }
+        return result
     }
 
     private static func encode(_ image: CGImage, as type: UTType, properties: [CFString: Any]) throws -> Data {

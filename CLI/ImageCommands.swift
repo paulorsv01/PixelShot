@@ -136,7 +136,7 @@ struct ImageCommand: AsyncParsableCommand {
                 throw Failure("The images have different sizes: \(first.size) and \(second.size).")
             }
             if let output, let overlay = comparison.overlay.makeImage(colorSpace: first.image.colorSpace) {
-                try Console.write(ImageFile.png(overlay, scale: first.scale), to: output)
+                try Console.write(overlay, scale: first.scale, to: output)
             }
             if format.json {
                 try Console.json(Result(
@@ -196,7 +196,7 @@ struct ImageCommand: AsyncParsableCommand {
         )
         @Option(name: [.short, .long], help: "Image file. Use - for stdin.") var input: String
         @Option(help: "JSON file with the annotations. Use - for stdin.") var annotations: String
-        @Option(name: [.short, .long], help: "Where to write the PNG. Use - for stdout.") var output: String
+        @Option(name: [.short, .long], help: "Where to write the image. Use - for stdout.") var output: String
         @Option(help: "Backdrop color: none, windowColor or transparent.") var backdrop = Backdrop.Fill.none
         @Option(help: "Pixels per point, for the size of lines and labels. Defaults to what the file says, which is 1 for most phone screenshots.")
         var scale: Double?
@@ -216,7 +216,7 @@ struct ImageCommand: AsyncParsableCommand {
             guard let result = renderer.render(image.image, document: document) else { throw ImageFileError.encodingFailed }
             let canvas = CGRect(x: 0, y: 0, width: image.image.width, height: image.image.height)
             for problem in document.readingProblems(renderer: renderer, canvas: canvas) { Console.message("Warning: \(problem)") }
-            try Console.write(ImageFile.png(result, scale: scale), to: output)
+            try Console.write(result, scale: scale, to: output)
             if output != "-" { print("path: \(output)") }
         }
     }

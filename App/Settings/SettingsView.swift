@@ -8,13 +8,14 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettings(model: model) }
+            Tab("Saving", systemImage: "square.and.arrow.down") { SavingSettings(preferences: model.preferences) }
             Tab("Recording", systemImage: "video") { RecordingSettings(preferences: model.preferences) }
             Tab("Thumbnail", systemImage: "rectangle.inset.bottomleft.filled") { ThumbnailSettings(preferences: model.preferences) }
             Tab("History", systemImage: "clock") { HistorySettings(model: model) }
             Tab("Shortcuts", systemImage: "command") { ShortcutSettings(model: model) }
             Tab("Command Line", systemImage: "terminal") { CommandLineSettings(preferences: model.preferences) }
         }
-        .frame(width: 520)
+        .frame(width: 560)
         .toggleStyle(AccentToggleStyle())
         .onAppear { NSApp.activate() }
     }
@@ -22,20 +23,10 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     let model: AppModel
-    @State private var isChoosingFolder = false
 
     var body: some View {
         @Bindable var preferences = model.preferences
         Form {
-            LabeledContent("Save to") {
-                HStack {
-                    Text(verbatim: (preferences.exportFolder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Button("Change…") { isChoosingFolder = true }
-                }
-            }
-            Toggle("Save every capture automatically", isOn: $preferences.savesAutomatically)
             Toggle("Copy every capture automatically", isOn: $preferences.copiesAutomatically)
             Toggle(isOn: $preferences.showsPointer) {
                 Text("Show pointer in screenshots")
@@ -50,8 +41,93 @@ private struct GeneralSettings: View {
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct SavingSettings: View {
+    @Bindable var preferences: Preferences
+    @State private var isChoosingFolder = false
+
+    /// Shows what a name turns into.
+    private static let example = ShotRecord(
+        createdAt: .now, kind: .window, appName: "Safari", windowTitle: "PixelShot", pixelWidth: 1280, pixelHeight: 800, scale: 2
+    )
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Save to") {
+                    HStack {
+                        Text(verbatim: (preferences.exportFolder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Change…") { isChoosingFolder = true }
+                    }
+                }
+                Toggle("Save every capture automatically", isOn: $preferences.savesAutomatically)
+            }
+            Section {
+                HStack {
+                    TextField("File name", text: $preferences.fileName.text, prompt: Text(verbatim: FileNamePattern.standard.text))
+                    Menu("Add", systemImage: "plus") {
+                        ForEach(FileNamePattern.Part.allCases, id: \.self) { part in
+                            Button { add(part) } label: { Text(part.title) }
+                        }
+                    }
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    .help("Add something known about each capture")
+                }
+            } footer: {
+                Text(verbatim: "\(preferences.fileName.name(of: Self.example)).\(preferences.picture.format.fileExtension)")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Section {
+                Picker("Format", selection: $preferences.picture.format) {
+                    ForEach(PictureFormat.allCases, id: \.self) { Text(verbatim: $0.rawValue.uppercased()).tag($0) }
+                }
+                if preferences.picture.format.isLossy {
+                    LabeledContent("Quality") {
+                        HStack {
+                            Slider(value: $preferences.picture.quality, in: 0.3 ... 1).labelsHidden().tint(Color.accent).frame(width: 180)
+                            Text(preferences.picture.quality, format: .percent.precision(.fractionLength(0)))
+                                .monospacedDigit()
+                                .frame(width: 44, alignment: .trailing)
+                        }
+                    }
+                }
+                Toggle(isOn: $preferences.picture.isReduced) {
+                    Text("Half the size on Retina displays")
+                    Text("As large as it looks on the screen, also when copied. The history keeps every pixel.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             if case let .success(folder) = result { preferences.exportFolder = folder }
+        }
+    }
+
+    private func add(_ part: FileNamePattern.Part) {
+        let text = preferences.fileName.text
+        preferences.fileName.text = text + (text.isEmpty || text.hasSuffix(" ") ? "" : " ") + "{\(part.rawValue)}"
+    }
+}
+
+private extension FileNamePattern.Part {
+    var title: LocalizedStringResource {
+        switch self {
+        case .app: "App"
+        case .window: "Window title"
+        case .date: "Date"
+        case .time: "Time"
+        case .width: "Width"
+        case .height: "Height"
         }
     }
 }
