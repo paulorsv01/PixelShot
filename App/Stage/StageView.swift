@@ -287,39 +287,25 @@ private final class StageOverlayView: NSView {
     }
 
     /// What is held on the screen and, under the pointer, what a click or the end of the drag would keep.
-    private var shown: (layers: [Layer], live: [(content: Layer.Content, isKept: Bool)], label: String?, pointer: PixelPoint?) {
+    private var shown: (layers: [Layer], live: LiveMeasurement?) {
         let layers = model.layers[display.id] ?? []
-        guard model.activeID == display.id else { return (layers, [], nil, nil) }
+        guard model.activeID == display.id else { return (layers, nil) }
         let isMeasuring = model.mode == .measure
-        if let rect = model.drag?.rect {
-            let ruler = isMeasuring ? model.ruler : .pixels
-            return (layers, isMeasuring ? [(.bounds(rect), true)] : [], ruler.label(width: rect.width, height: rect.height), model.pointer)
+        if let rect = model.drag?.rect, let pointer = model.pointer {
+            return (layers, LiveMeasurement(rect, at: pointer, ruler: isMeasuring ? model.ruler : .pixels, isKept: isMeasuring))
         }
-        guard let span = model.liveSpan else { return (layers, [], nil, nil) }
-        let label = model.ruler.label(width: span.rect.width, height: span.rect.height)
-        let kept = model.keptAxis ?? span.shorterAxis
-        let cross: [(Layer.Content, Bool)] = [(.distance(across: span, along: kept.other), false), (.distance(across: span, along: kept), true)]
-        return (layers, cross, label, span.origin)
+        return (layers, model.liveSpan.map { LiveMeasurement($0, keeping: model.keptAxis ?? $0.shorterAxis, ruler: model.ruler) })
     }
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let (layers, live, label, pointer) = shown
+        let (layers, live) = shown
         let renderer = ShotRenderer(scale: display.scale)
         let canvas = display.bounds.cgRect
         let background = model.buffers[display.id]
         context.scaleBy(x: 1 / display.scale, y: 1 / display.scale)
         renderer.drawLayers(layers, ruler: model.ruler, canvas: canvas, over: background, in: context)
-        for (content, isKept) in live {
-            context.saveGState()
-            // The side that a click leaves behind.
-            if !isKept { context.setAlpha(0.45) }
-            renderer.drawMeasurement(content, accent: .current, canvas: canvas, over: background, in: context)
-            context.restoreGState()
-        }
-        if let label, let pointer {
-            renderer.drawLabel(label, sample: sample, near: CGPoint(x: pointer.x, y: pointer.y), canvas: canvas, in: context)
-        }
+        if let live { renderer.draw(live, sample: sample, accent: .current, canvas: canvas, over: background, in: context) }
         if let size { renderer.drawLabel(size.text, above: size.rect, canvas: canvas, in: context) }
         let radius = 4 * display.scale
         for handle in handles {

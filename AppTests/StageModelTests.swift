@@ -34,7 +34,7 @@ struct StageModelTests {
     }
 
     private var recording: (target: RecordingTarget, isPrivate: Bool)? {
-        guard case let .record(_, target, isPrivate) = result.outcomes.last else { return nil }
+        guard case let .record(_, target, _, _, isPrivate) = result.outcomes.last else { return nil }
         return (target, isPrivate)
     }
 
@@ -326,6 +326,24 @@ struct StageModelTests {
         model.press(.confirm)
         #expect(recording?.target == .area(PixelRect(x: 50, y: 40, width: 200, height: 100)))
         #expect(recording?.isPrivate == false)
+    }
+
+    /// They would disappear at the moment when somebody wants to talk about them.
+    @Test(arguments: [StageModel.Mode.area, .window]) func whatWasMeasuredGoesIntoTheRecording(mode: StageModel.Mode) async {
+        let model = await stage(.measure)
+        model.pointerMoved(to: CGPoint(x: 150, y: 80), on: 1)
+        model.pointerDown(at: CGPoint(x: 150, y: 80), on: 1, modifiers: [])
+        model.pointerUp(modifiers: [])
+        model.select(.video)
+        model.select(mode)
+        if mode == .area { drag(model, from: (20, 40), to: (220, 190)) } else { drag(model, from: (120, 80), to: (120, 80)) }
+        model.confirm()
+        guard case let .record(_, _, layers, _, _) = result.outcomes.last else {
+            Issue.record("Expected a recording")
+            return
+        }
+        // From the corner of what is recorded, which is at the same place in both.
+        #expect(layers.map(\.content) == [.distance(from: CGPoint(x: 120, y: 40), to: CGPoint(x: 140, y: 40))])
     }
 
     @Test func theAreaOfAVideoCanBeResizedAndMoved() async {

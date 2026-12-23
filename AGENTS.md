@@ -66,9 +66,12 @@ maintainer included. The command line only talks to the app it is embedded in.
   apps chosen with its + button. `ScreenAccessRoute` picks what people are told, so look at both when changing it.
 - **Keys are only watched while recording.** `KeyMonitor` listens and never changes an event, skips password fields, and
   ends with the recording. `PointerRecorder` follows the pointer under the same condition, and only when the recording shows it.
-- **A recorded window has no floating panels in it.** An area is recorded with the keys and the camera on the screen. For a
-  window, `MovieFile.addOverlays` writes both into the movie afterwards, so whatever happens to them on the screen also has
-  to reach `KeyTrack` and `CameraTrack`.
+- **A recorded window has no floating panels in it.** An area is recorded with the keys, the camera and the drawings on the screen. For a
+  window, `MovieFile.addOverlays` writes them into the movie afterwards, so whatever happens to them on the screen also has
+  to reach `KeyTrack`, `CameraTrack` and `DrawingTrack`.
+- **Drawing on a recording takes two panels.** The sheet has what is drawn, is part of the video and never leaves the screen. The
+  glass over it takes the pointer and the keyboard, and has to go away to give them back to the app. Whatever only helps who
+  draws belongs on the glass.
 - **Heavy work leaves the main actor.** Everything is `@MainActor` by default; reading pixels and joining frames
   are not.
 

@@ -3,8 +3,11 @@ import PixelKit
 import SwiftUI
 
 /// A panel over the live screen for work that goes on after the stage closes. It never takes the keyboard, which
-/// stays with the app the user is working in.
+/// stays with the app the user is working in, unless somebody has to write on it.
 final class FloatingPanel: NSPanel {
+    var takesKeyboard = false
+    override var canBecomeKey: Bool { takesKeyboard }
+
     init(frame: CGRect, content: some View) {
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         level = .statusBar
@@ -17,6 +20,9 @@ final class FloatingPanel: NSPanel {
         // Controls look disabled in a window without the keyboard.
         contentView = NSHostingView(rootView: content.environment(\.appearsActive, true))
     }
+
+    /// The default keeps windows below the menu bar, which would shift what belongs exactly there.
+    override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect { frameRect }
 
     /// A thin line around an area, outside of it.
     static func outline(_ area: CGRect) -> FloatingPanel {
@@ -53,6 +59,15 @@ final class FloatingPanel: NSPanel {
             max(area.minY, screen.minY) + 28
         }
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
+    }
+
+    /// Under or over another panel, on the side that is away from the area when both have room.
+    static func frame(of size: CGSize, nextTo panel: CGRect, avoiding area: CGRect, in screen: CGRect) -> CGRect {
+        let gap = Space.s
+        let x = min(max(panel.midX - size.width / 2, screen.minX + gap), screen.maxX - size.width - gap)
+        let places = [panel.minY - gap - size.height, panel.maxY + gap].map { CGRect(origin: CGPoint(x: x, y: $0), size: size) }
+            .filter { $0.minY >= screen.minY && $0.maxY <= screen.maxY }
+        return places.first { !$0.intersects(area) } ?? places.first ?? CGRect(origin: CGPoint(x: x, y: panel.maxY + gap), size: size)
     }
 }
 

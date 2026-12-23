@@ -26,17 +26,10 @@ final class PointerRecorder {
     static func area(of window: CGWindowID) -> () -> CGRect? {
         var (frame, age) = (CGRect?.none, 0)
         return {
-            if age % 8 == 0 { frame = Self.frame(of: window) ?? frame }
+            if age % 8 == 0 { frame = LiveWindow.frame(of: window) ?? frame }
             age += 1
             return frame
         }
-    }
-
-    private static func frame(of window: CGWindowID) -> CGRect? {
-        let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], window) as? [[CFString: Any]]
-        guard let bounds = list?.first?[kCGWindowBounds] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds),
-              let main = NSScreen.screens.first else { return nil }
-        return CGRect(x: frame.minX, y: main.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
     }
 
     /// `clock` is the time in the video, or nil while it is paused.

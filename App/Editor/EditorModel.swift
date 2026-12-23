@@ -71,7 +71,7 @@ final class EditorModel {
     @ObservationIgnored private var beforeGesture: ShotDocument?
     @ObservationIgnored private var pressPoint = CGPoint.zero
     @ObservationIgnored private var ground: (pictures: [Layer], pixels: PixelBuffer?)?
-    private var detector: EdgeDetector? { pixels.map { EdgeDetector(buffer: $0) } }
+    var detector: EdgeDetector? { pixels.map { EdgeDetector(buffer: $0) } }
 
     /// Whether the text being typed chooses its own width, until it reaches the edge of the picture.
     @ObservationIgnored private var fitsWords = false
@@ -100,6 +100,9 @@ final class EditorModel {
         ground = (pictures, pixels)
         return pixels
     }
+
+    /// Measures something else from now on, for drawing over a screen that changes. Nil while there is nothing to look at.
+    func look(at pixels: PixelBuffer?) { ground = (document.pictures, pixels) }
 
     var canvas: CGRect { CGRect(x: 0, y: 0, width: image.width, height: image.height) }
     var selectedLayers: [Layer] { document.layers.filter { selection.contains($0.id) } }
@@ -424,6 +427,17 @@ final class EditorModel {
         selection = []
     }
 
+    func removeLast() {
+        guard !document.layers.isEmpty else { return }
+        clearSelection()
+        perform { $0.layers.removeLast() }
+    }
+
+    func removeAll() {
+        clearSelection()
+        perform { $0.layers = [] }
+    }
+
     func duplicateSelected() {
         let originals = selectedLayers
         guard !originals.isEmpty else { return }
@@ -588,7 +602,7 @@ final class EditorModel {
     }
 
     private func insert(_ content: Layer.Content) {
-        var layer = Layer(content: content, style: style)
+        var layer = Layer(content: content, style: style, accent: tool == .measure ? .current : nil)
         if layer.isRedaction { layer.style = redactionStyle }
         document.layers.append(layer)
         selection = [layer.id]

@@ -228,7 +228,7 @@ private struct EditorSidebar: View {
     }
 }
 
-private extension EditorModel.Tool {
+extension EditorModel.Tool {
     var symbol: String {
         switch self {
         case .select: "cursorarrow"
@@ -268,7 +268,7 @@ private extension EditorModel.Tool {
     }
 }
 
-private extension LayerColor {
+extension LayerColor {
     var title: LocalizedStringResource {
         switch self {
         case .red: "Red"

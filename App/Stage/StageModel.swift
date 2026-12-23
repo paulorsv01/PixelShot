@@ -45,7 +45,7 @@ final class StageModel {
         case window(FrozenDisplay, FrozenWindow, layers: [Layer], ruler: Ruler, isPrivate: Bool)
         case scroll(FrozenDisplay, PixelRect)
         case text(FrozenDisplay, PixelRect)
-        case record(FrozenDisplay, RecordingTarget, isPrivate: Bool)
+        case record(FrozenDisplay, RecordingTarget, layers: [Layer], ruler: Ruler, isPrivate: Bool)
     }
 
     enum Key: Equatable {
@@ -554,7 +554,7 @@ final class StageModel {
         if let selection {
             capture(selection, isPrivate: isPrivate)
         } else if let chosenWindow {
-            record(.window(chosenWindow), isPrivate: isPrivate)
+            record(.window(chosenWindow), over: chosenWindow.frame, isPrivate: isPrivate)
         } else if let measured = measuredBounds {
             onOutcome?(.area(active, measured, layers: [], ruler: ruler, isPrivate: isPrivate))
         } else if let window = proposal?.window {
@@ -590,9 +590,9 @@ final class StageModel {
         adjustment = nil
     }
 
-    private func record(_ target: RecordingTarget, isPrivate: Bool) {
+    private func record(_ target: RecordingTarget, over rect: PixelRect, isPrivate: Bool) {
         guard let active else { return }
-        onOutcome?(.record(active, target, isPrivate: isPrivate))
+        onOutcome?(.record(active, target, layers: heldLayers(in: rect), ruler: ruler, isPrivate: isPrivate))
     }
 
     private func adjusted(_ adjustment: Adjustment, dx: Int, dy: Int) -> PixelRect {
@@ -642,13 +642,13 @@ final class StageModel {
         guard let active else { return }
         if medium == .video {
             if rect != active.bounds { Self.lastRecordedAreas[active.id] = rect }
-            return record(.area(rect), isPrivate: isPrivate)
+            return record(.area(rect), over: rect, isPrivate: isPrivate)
         }
         Self.lastAreas[active.id] = rect
         onOutcome?(.area(active, rect, layers: heldLayers(in: rect), ruler: ruler, isPrivate: isPrivate))
     }
 
-    /// Measurements that touch the captured rectangle go along with it as editable layers.
+    /// Measurements that touch the captured rectangle go along with it as editable layers, and stay on the screen in a recording.
     private func heldLayers(in rect: PixelRect) -> [Layer] {
         guard let active else { return [] }
         let renderer = ShotRenderer(scale: active.scale)

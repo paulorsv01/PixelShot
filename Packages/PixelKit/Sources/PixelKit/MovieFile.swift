@@ -119,7 +119,7 @@ public enum MovieFile {
     ///
     /// A recording only has a frame when something changed. `framesPerSecond` gives what is drawn frames of its own.
     public static func addOverlays(
-        keys: KeyTrack = KeyTrack(), camera: Camera? = nil, to url: URL, scale: CGFloat, framesPerSecond: Int, output: URL
+        keys: KeyTrack = KeyTrack(), camera: Camera? = nil, drawings: DrawingTrack = DrawingTrack(), to url: URL, scale: CGFloat, framesPerSecond: Int, output: URL
     ) async throws {
         let asset = AVURLAsset(url: url)
         let size = try await details(url)
@@ -129,7 +129,8 @@ public enum MovieFile {
         guard let screen = movie.tracks(withMediaType: .video).first else { throw MovieFileError.unreadable }
         let face: CMPersistentTrackID? = if let camera { try await insert(camera, into: movie, upTo: duration) } else { nil }
         let overlays = MovieOverlays(
-            keys: keys, keyPictures: pictures(of: keys, over: size, scale: scale), camera: camera?.track ?? CameraTrack()
+            keys: keys, keyPictures: pictures(of: keys, over: size, scale: scale), camera: camera?.track ?? CameraTrack(),
+            drawings: DrawingPictures(drawings, scale: scale)
         )
         let composition = AVVideoComposition(configuration: .init(
             customVideoCompositorClass: MovieCompositor.self,

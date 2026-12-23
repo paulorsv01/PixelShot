@@ -591,6 +591,16 @@
         }
       }
     },
+    "Back to the app. What was drawn stays (Esc)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voltar ao app. O que foi desenhado fica (Esc)"
+          }
+        }
+      }
+    },
     "Backdrop" : {
       "localizations" : {
         "pt-BR" : {
@@ -727,6 +737,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Câmera"
+          }
+        }
+      }
+    },
+    "Camera on" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Câmera ligada"
           }
         }
       }
@@ -951,6 +971,26 @@
         }
       }
     },
+    "Clear" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar"
+          }
+        }
+      }
+    },
+    "Clear everything (⌘⌫)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar tudo (⌘⌫)"
+          }
+        }
+      }
+    },
     "Clear the search or pick another filter." : {
       "localizations" : {
         "pt-BR" : {
@@ -997,6 +1037,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clique em um texto ou arraste em volta dele para copiar"
+          }
+        }
+      }
+    },
+    "Click the window to record" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clique na janela que quer gravar"
           }
         }
       }
@@ -1651,12 +1701,42 @@
         }
       }
     },
+    "Drag to move it, double-click to fill the recording" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste para mover, clique duas vezes para preencher a gravação"
+          }
+        }
+      }
+    },
     "Drag to move it, double-click to fill the recording, right-click for more" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arraste para mover, clique duas vezes para preencher a gravação e clique com o botão direito para ver mais"
+          }
+        }
+      }
+    },
+    "Draw and Measure" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desenhar e medir"
+          }
+        }
+      }
+    },
+    "Drawing over the recording" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desenho sobre a gravação"
           }
         }
       }
@@ -1757,6 +1837,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toda captura já sai copiada e fica no histórico."
+          }
+        }
+      }
+    },
+    "Everything" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tudo"
           }
         }
       }
@@ -2297,6 +2387,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustes do Teclado…"
+          }
+        }
+      }
+    },
+    "Keys" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teclas"
           }
         }
       }
@@ -2847,6 +2947,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nada foi gravado."
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não"
           }
         }
       }
@@ -3954,6 +4064,16 @@
         }
       }
     },
+    "Scroll slowly, up or down" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Role devagar, para cima ou para baixo"
+          }
+        }
+      }
+    },
     "Scrolling" : {
       "localizations" : {
         "pt-BR" : {
@@ -4746,6 +4866,16 @@
         }
       }
     },
+    "The unit of what is measured (U)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A unidade do que é medido (U)"
+          }
+        }
+      }
+    },
     "The whole display (Return)" : {
       "localizations" : {
         "pt-BR" : {
@@ -5002,6 +5132,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desfazer"
+          }
+        }
+      }
+    },
+    "Undo (⌘Z)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desfazer (⌘Z)"
           }
         }
       }
@@ -5292,76 +5432,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aproximar nos cliques"
-          }
-        }
-      }
-    },
-    "Scroll slowly, up or down" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Role devagar, para cima ou para baixo"
-          }
-        }
-      }
-    },
-    "Off" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não"
-          }
-        }
-      }
-    },
-    "Everything" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tudo"
-          }
-        }
-      }
-    },
-    "Keys" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Teclas"
-          }
-        }
-      }
-    },
-    "Camera on" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Câmera ligada"
-          }
-        }
-      }
-    },
-    "Click the window to record" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clique na janela que quer gravar"
-          }
-        }
-      }
-    },
-    "Drag to move it, double-click to fill the recording" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arraste para mover, clique duas vezes para preencher a gravação"
           }
         }
       }

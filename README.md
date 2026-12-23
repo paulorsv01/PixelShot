@@ -23,7 +23,8 @@ while your desktop stays as it is.
 
 **Record** an area, a window or a whole display, with the sound of the Mac, a microphone and the pointer if you
 want them. Clicks can be highlighted and keys shown, only the shortcuts or everything you type. Your camera can float over
-it, and you see yourself before the recording starts: drag it to another corner, or double-click to fill the recording with it. Afterwards, trim the ends, cut out what went
+it, and you see yourself before the recording starts: drag it to another corner, or double-click to fill the recording with it. Draw and measure on the screen while it records, and what you
+measured before stays where it is. Afterwards, trim the ends, cut out what went
 wrong in the middle, and let the slow parts play faster. Zoom in on every click with one button, and let the picture
 follow the pointer. Crop it, to 9:16 for a phone if you like, and put it on your wallpaper. It goes out as MP4, as
 large as it is or smaller, or as a GIF.
@@ -151,7 +152,7 @@ which leave the ones of macOS alone.
 
 | Anywhere | |
 |---|---|
-| ⌘⇧2 | Freeze the screen and measure |
+| ⌘⇧2 | Freeze the screen and measure. While recording, draw and measure on what is being recorded, and again to go back to the app |
 | ⌘⇧3 | Capture the display under the pointer |
 | ⌘⇧4 | Freeze the screen and capture |
 | ⌘⇧5 | Choose what to record. Again, or ⌘⌃Esc, stops the recording |
@@ -176,6 +177,14 @@ Screenshots**. Each one can be changed in the PixelShot settings.
 | C | While measuring: copy the colour under the pointer |
 | `[` `]`, U | Edge sensitivity, unit (pixels, points or dp) |
 | ⌘V | Lay a copied picture over the screen, to compare it with a design |
+
+| While drawing on a recording | |
+|---|---|
+| M, D, A, R, N, T | Measure, pencil, arrow, rectangle, counter, text |
+| ⇧ | Keep a shape square and an arrow straight, or the longer side of a gap |
+| U | Unit of what is measured |
+| ⌘Z, Delete, ⌘Delete | Undo, remove the last one, clear everything |
+| Esc | Back to the app. What was drawn stays |
 
 | On a capture in the corner | |
 |---|---|

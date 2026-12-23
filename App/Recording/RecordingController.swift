@@ -83,6 +83,9 @@ final class RecordingController {
     private(set) var session: RecordingSession?
     private var statusItem: NSStatusItem?
     private var clock: Task<Void, Never>?
+    private var drawing: ScreenDrawing?
+    /// What to draw with, while somebody does.
+    private var tools: FloatingPanel?
     private let present: (any Error) -> Void
 
     init(present: @escaping (any Error) -> Void) {
@@ -93,7 +96,7 @@ final class RecordingController {
 
     func run(
         _ recording: any ScreenRecording, target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, keys: KeyOverlay? = nil,
-        camera: CameraBubble? = nil, pointer: PointerRecorder? = nil
+        camera: CameraBubble? = nil, pointer: PointerRecorder? = nil, drawing: ScreenDrawing? = nil, drawingKeys: String? = nil
     ) async throws -> URL? {
         let session = RecordingSession(recording, camera: camera)
         self.session = session
@@ -108,7 +111,7 @@ final class RecordingController {
         }
         let control = FloatingPanel(
             frame: FloatingPanel.frame(of: RecordingControl.size(hasCamera: camera != nil), under: area, in: display.visibleFrame),
-            content: RecordingControl(session: session, togglePause: togglePause)
+            content: RecordingControl(session: session, drawing: drawing, drawingKeys: drawingKeys, togglePause: togglePause)
         )
         control.isMovableByWindowBackground = true
         outline?.orderFrontRegardless()
@@ -116,9 +119,17 @@ final class RecordingController {
         showStatusItem(session)
         camera?.start { session.elapsed / .seconds(1) }
         let clock = { session.state == .recording ? session.elapsed / .seconds(1) : nil }
-        keys?.start(clock: clock)
+        // The keys of the tools are for who draws, and not for who watches.
+        keys?.start { [weak drawing] in drawing?.isActive == true ? nil : clock() }
+        self.drawing = drawing
+        drawing?.onToggle = { [weak self, weak control] isActive in
+            if let control { self?.showTools(isActive, next: control, avoiding: area, in: display.visibleFrame) }
+        }
+        if case .window = target { drawing?.start { session.elapsed / .seconds(1) } }
         pointer?.start(clock: clock)
         defer {
+            drawing?.close()
+            self.drawing = nil
             pointer?.stop()
             keys?.close()
             camera?.close()
@@ -131,25 +142,49 @@ final class RecordingController {
             close(control, after: session.interruption)
         }
         let movie = try await session.result()
+        drawing?.close()
         guard let movie, case .window = target else { return movie }
         keys?.stop()
         let track = keys?.track ?? KeyTrack()
         let face = await camera?.finishedMovie()
-        guard face != nil || !track.isEmpty else { return movie }
+        let drawings = drawing?.track ?? DrawingTrack()
+        guard face != nil || !track.isEmpty || !drawings.isEmpty else { return movie }
         do {
             let output = movie.deletingLastPathComponent().appending(path: "finished.mp4")
             try await MovieFile.addOverlays(
-                keys: track, camera: face, to: movie, scale: display.scale, framesPerSecond: options.framesPerSecond, output: output
+                keys: track, camera: face, drawings: drawings, to: movie, scale: display.scale, framesPerSecond: options.framesPerSecond,
+                output: output
             )
             return output
         } catch {
-            // A recording without its keys and its camera is still worth keeping.
+            // A recording without its keys, its camera and its drawings is still worth keeping.
             present(error)
             return movie
         }
     }
 
     func stop() { session?.stop() }
+
+    /// Draws over what is being recorded, or gives the pointer and the keyboard back to the app.
+    func toggleDrawing() {
+        guard let session, session.state != .finishing, session.interruption == nil else { return }
+        drawing?.toggle()
+    }
+
+    private func showTools(_ isShown: Bool, next control: NSWindow, avoiding area: CGRect, in screen: CGRect) {
+        if let tools {
+            control.removeChildWindow(tools)
+            tools.orderOut(nil)
+        }
+        tools = nil
+        guard isShown, let drawing else { return }
+        let panel = FloatingPanel(
+            frame: FloatingPanel.frame(of: DrawingBar.size, nextTo: control.frame, avoiding: area, in: screen), content: DrawingBar(drawing: drawing)
+        )
+        // Goes along when the control is dragged somewhere else.
+        control.addChildWindow(panel, ordered: .above)
+        tools = panel
+    }
 
     private func togglePause() {
         Task {
@@ -190,8 +225,10 @@ final class RecordingController {
 }
 
 struct RecordingControl: View {
-    static func size(hasCamera: Bool) -> CGSize { CGSize(width: hasCamera ? 420 : 380, height: GlassBar.floatingHeight) }
+    static func size(hasCamera: Bool) -> CGSize { CGSize(width: hasCamera ? 460 : 420, height: GlassBar.floatingHeight) }
     let session: RecordingSession
+    var drawing: ScreenDrawing?
+    var drawingKeys: String?
     let togglePause: () -> Void
 
     var body: some View {
@@ -210,6 +247,12 @@ struct RecordingControl: View {
                 }
                 Spacer(minLength: 0)
                 Group {
+                    if let drawing {
+                        Button("Draw and Measure", systemImage: "pencil.and.ruler", action: drawing.toggle)
+                            .background(.primary.opacity(drawing.isActive ? 0.18 : 0), in: .capsule)
+                            .help(Text(verbatim: [String(localized: "Draw and Measure"), drawingKeys.map { "(\($0))" }].compactMap(\.self).joined(separator: " ")))
+                            .accessibilityAddTraits(drawing.isActive ? .isSelected : [])
+                    }
                     if let camera = session.camera, camera.isConnected {
                         Button(
                             camera.isShown ? "Hide Camera" : "Show Camera", systemImage: camera.isShown ? "video.fill" : "video.slash.fill",

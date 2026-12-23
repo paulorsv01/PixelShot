@@ -172,6 +172,7 @@ final class AppModel {
     func perform(_ action: GlobalAction) {
         if scroll.isRunning || countdown.isRunning || recorder.isRunning {
             if action == .openStage || action == .record { finishLive() }
+            if action == .measure { recorder.toggleDrawing() }
             return
         }
         if let model = stage.model {
@@ -315,8 +316,10 @@ final class AppModel {
             guard let image = display.image.cropping(to: area.cgRect) else { return nil }
             try await copyText(on: NSScreen.screens.first { $0.displayID == display.id }) { try await TextReader().read(image) }
             return nil
-        case let .record(display, target, isPrivate):
-            return try await record(target, on: display, isPrivate: isPrivate)
+        case let .record(display, target, layers, ruler, isPrivate):
+            let drawing = drawing(over: target, on: display, document: ShotDocument(layers: layers, ruler: ruler))
+            defer { drawing?.close() }
+            return try await record(target, on: display, drawing: drawing, isPrivate: isPrivate)
         }
     }
 
@@ -355,7 +358,21 @@ final class AppModel {
 
     // MARK: - Recording
 
-    private func record(_ target: RecordingTarget, on display: FrozenDisplay, isPrivate: Bool) async throws -> UUID? {
+    /// Starts with what was measured before, which stays where it is from the frozen screen on.
+    private func drawing(over target: RecordingTarget, on display: FrozenDisplay, document: ShotDocument) -> ScreenDrawing? {
+        let rect = target.frame
+        var source = ScreenDrawing.Source(area: display.screenRect(rect)) { [capturer] in capturer.pictures(of: target, on: display) }
+        if case let .window(window) = target { source.window = { LiveWindow.find(window.id) } }
+        source.onFailure = { [weak self] in self?.present($0) }
+        guard let image = display.picture(of: rect) else { return nil }
+        let drawing = ScreenDrawing(over: image, scale: display.scale, document: document, style: preferences.annotationStyle, source: source)
+        drawing.onStyle = { [preferences] in preferences.annotationStyle = $0 }
+        return drawing
+    }
+
+    private func record(
+        _ target: RecordingTarget, on display: FrozenDisplay, drawing: ScreenDrawing?, isPrivate: Bool
+    ) async throws -> UUID? {
         let area: CGRect
         let window: FrozenWindow?
         switch target {
@@ -394,7 +411,7 @@ final class AppModel {
         do {
             if case .window = target { try await camera?.record(in: cameraFolder()) }
             recording = try await capturer.record(
-                target, on: display, options: options, including: [cover?.windowID, camera?.windowID, keys?.windowID].compactMap(\.self),
+                target, on: display, options: options, including: [cover?.windowID, drawing?.windowID, camera?.windowID, keys?.windowID].compactMap(\.self),
                 hidesNotifications: preferences.hiddenClutter.contains(.notifications)
             )
         } catch {
@@ -408,7 +425,8 @@ final class AppModel {
         let recorded: () -> CGRect? = if case let .window(window) = target { PointerRecorder.area(of: window.id) } else { { area } }
         let pointer = options.showsPointer ? PointerRecorder(over: recorded) : nil
         guard let movie = try await recorder.run(
-            recording, target: target, on: display, options: options, keys: keys, camera: camera, pointer: pointer
+            recording, target: target, on: display, options: options, keys: keys, camera: camera, pointer: pointer,
+            drawing: drawing, drawingKeys: preferences.shortcuts[.measure]?.symbols
         ) else { return nil }
         return try await keep(movie, pointer: pointer?.track, from: display, window: window, isPrivate: isPrivate)
     }

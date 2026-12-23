@@ -6,9 +6,10 @@ struct MovieOverlays: MoviePainter {
     let keys: KeyTrack
     let keyPictures: [KeyTrack.Label: CIImage]
     let camera: CameraTrack
+    let drawings: DrawingPictures
 
     func paint(_ screen: CIImage, camera picture: CIImage?, at time: TimeInterval) -> CIImage {
-        var result = screen
+        var result = drawings.picture(at: time, over: screen)?.composited(over: screen) ?? screen
         if let picture, let placement = camera.placement(at: time), placement.opacity > 0 {
             result = Self.draw(picture, placement, over: result, in: screen.extent)
         }

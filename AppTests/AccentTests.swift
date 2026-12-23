@@ -37,4 +37,15 @@ struct AccentTests {
         }
         #expect(model.layers[1]?.map(\.accent) == [.pink, .green])
     }
+
+    @Test func `Measuring in the editor uses the accent too`() {
+        defer { Accent.current = .yellow }
+        Accent.current = .teal
+        let display = Screens.display()
+        let model = EditorModel(image: display.image, document: ShotDocument(), renderer: ShotRenderer(scale: 1))
+        model.tool = .measure
+        model.begin(at: CGPoint(x: 150, y: 80))
+        model.end()
+        #expect(model.document.layers.map(\.accent) == [.teal])
+    }
 }

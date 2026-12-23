@@ -27,6 +27,14 @@ enum ShownKeys: String, Codable, CaseIterable {
 enum RecordingTarget: Equatable {
     case area(PixelRect)
     case window(FrozenWindow)
+
+    /// In pixels of the display.
+    var frame: PixelRect {
+        switch self {
+        case let .area(rect): rect
+        case let .window(window): window.frame
+        }
+    }
 }
 
 /// Why a recording ended before the user stopped it.

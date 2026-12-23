@@ -6,6 +6,8 @@ import PixelKit
 final class LayerWriter: NSView, NSTextViewDelegate {
     var onChange: ((String) -> Void)?
     var onFinish: (() -> Void)?
+    /// False when something else already draws what is typed. Then only the insertion point is seen.
+    var showsWords = true
     private let textView: TextView
     /// Owns the layout manager and the container. The text view doesn't promise to keep it.
     private let storage: NSTextStorage
@@ -51,14 +53,15 @@ final class LayerWriter: NSView, NSTextViewDelegate {
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = area.lineHeight
         paragraph.maximumLineHeight = area.lineHeight
-        let color = NSColor(cgColor: area.color.cgColor) ?? .labelColor
+        let ink = NSColor(cgColor: area.color.cgColor) ?? .labelColor
+        let color = showsWords ? ink : .clear
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph]
         // Only when something changed, because it would end an accent that is waiting for its letter.
         if textView.font != font || textView.textColor != color {
             textView.textStorage?.setAttributes(attributes, range: NSRange(location: 0, length: textView.string.utf16.count))
         }
         textView.typingAttributes = attributes
-        textView.insertionPointColor = color
+        textView.insertionPointColor = ink
         textView.textContainer?.size = CGSize(width: area.width ?? 1_000_000, height: 1_000_000)
 
         // Room for the insertion point after the last letter.
