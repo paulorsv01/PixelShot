@@ -38,13 +38,18 @@ struct HistoryView: View {
     @FocusState private var isStripFocused: Bool
 
     private var visible: [ShotRecord] { library.records.filter { filter.includes($0) && library.matches($0, query) } }
-    private var selected: ShotRecord? { visible.first { $0.id == selectedID } ?? visible.first }
+    private var selected: ShotRecord? { selected(in: visible) }
+
+    private func selected(in visible: [ShotRecord]) -> ShotRecord? { visible.first { $0.id == selectedID } ?? visible.first }
 
     var body: some View {
+        // Once for everything below, because it looks through the text of every capture.
+        let visible = visible
+        let selected = selected(in: visible)
         VStack(spacing: Space.m) {
             header
-            if visible.isEmpty { empty } else { strip }
-            footer
+            if visible.isEmpty { empty } else { strip(visible, selected: selected) }
+            footer(selected)
         }
         .padding(.vertical, Space.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,7 +84,7 @@ struct HistoryView: View {
         .padding(.horizontal, Space.l)
     }
 
-    private var strip: some View {
+    private func strip(_ visible: [ShotRecord], selected: ShotRecord?) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Space.l) {
@@ -125,7 +130,7 @@ struct HistoryView: View {
     }
 
     /// The size of what is selected and what can be done with it, by mouse or by key.
-    private var footer: some View {
+    private func footer(_ selected: ShotRecord?) -> some View {
         HStack(spacing: Space.xs) {
             if let selected {
                 Text(verbatim: "\(selected.pixelWidth) × \(selected.pixelHeight)").font(.readout)
@@ -196,11 +201,13 @@ struct HistoryView: View {
     }
 
     private func move(by step: Int) {
-        guard let selected, let index = visible.firstIndex(of: selected) else { return }
+        let visible = visible
+        guard let selected = selected(in: visible), let index = visible.firstIndex(of: selected) else { return }
         selectedID = visible[min(max(index + step, 0), visible.count - 1)].id
     }
 
     private func delete(_ record: ShotRecord) {
+        let visible = visible
         let index = visible.firstIndex(of: record) ?? 0
         let neighbors = visible.filter { $0.id != record.id }
         selectedID = neighbors.isEmpty ? nil : neighbors[min(index, neighbors.count - 1)].id

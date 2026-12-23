@@ -30,6 +30,15 @@ struct PictureTextTests {
         #expect(text.matches("ontem").isEmpty)
     }
 
+    /// Some characters take many bytes, so a place in the text is easily off by a few after them.
+    @Test func findsTheRightWordAfterAccentsAndEmoji() {
+        let text = PictureText(assembling: [
+            Self.word("👩‍👩‍👧", 20, 10), Self.word("cafe\u{301}", 32, 10), Self.word("total", 72, 10), Self.word("R$", 120, 10),
+        ])
+        #expect(text.matches("total") == [.init(text: "total", rect: PixelRect(x: 72, y: 10, width: 40, height: 12))])
+        #expect(text.matches("r$").map(\.rect.x) == [120])
+    }
+
     @Test func wordsWithoutSpacesStayTogether() {
         let text = PictureText(assembling: [Self.word("設定", 20, 10), Self.word("を", 36, 10), Self.word("開く", 44, 10)])
         #expect(text.string == "設定を開く")

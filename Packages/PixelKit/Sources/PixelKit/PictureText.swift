@@ -24,16 +24,17 @@ public struct PictureText: Codable, Hashable, Sendable {
         /// The text, and where each word is in it.
         var spelled: (text: String, ranges: [Range<String.Index>]) {
             var text = ""
-            var lengths: [Range<Int>] = []
+            // Counted in bytes, which a string knows, and not in characters, which it has to look for from the start.
+            var bytes: [Range<Int>] = []
             for word in words {
                 if let before = text.last, let after = word.text.first, !(before.joinsWithoutSpace && after.joinsWithoutSpace) {
                     text += " "
                 }
-                let start = text.count
+                let start = text.utf8.count
                 text += word.text
-                lengths.append(start ..< start + word.text.count)
+                bytes.append(start ..< text.utf8.count)
             }
-            return (text, lengths.map { text.index(text.startIndex, offsetBy: $0.lowerBound) ..< text.index(text.startIndex, offsetBy: $0.upperBound) })
+            return (text, bytes.map { text.utf8.index(text.startIndex, offsetBy: $0.lowerBound) ..< text.utf8.index(text.startIndex, offsetBy: $0.upperBound) })
         }
 
         /// Around every word that has a part in this range of `text`.
