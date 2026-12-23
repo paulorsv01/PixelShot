@@ -58,6 +58,21 @@ struct MovieFileTests {
         #expect(try await MovieFile.storedFrameCount(trimmed) <= 15)
     }
 
+    /// macOS shrinks what is too large for H.264 without an error, and the areas of an edit would be somewhere else after it.
+    @Test func aLargeRecordingKeepsItsSizeUnlessItIsAskedToBeSmaller() async throws {
+        let folder = try TemporaryFolder.created()
+        let movie = folder.url.appending(path: "movie.mp4"), output = folder.url.appending(path: "output.mp4")
+        try await SyntheticMovie.write([SyntheticMovie.red], audioTracks: 2, to: movie, width: 4800, height: 240)
+        let edited = FinishedMovie(movie, edit: MovieEdit(keeping: 0 ... 0.5))
+        for (maxPixels, width, height) in [(nil, 4800, 240), (1280, 1280, 64), (9000, 4800, 240)] as [(Int?, Int, Int)] {
+            try await MovieFile.write(edited, maxPixels: maxPixels, to: output)
+            let details = try await MovieFile.details(output)
+            #expect(details.width == width && details.height == height)
+        }
+        try await MovieFile.join([movie], to: output)
+        #expect(try await MovieFile.details(output).width == 4800)
+    }
+
     @Test func aMovieGoesOutWithoutItsMiddleAndAsFastAsItWasTold() async throws {
         let folder = try TemporaryFolder.created()
         let movie = folder.url.appending(path: "movie.mp4")

@@ -25,7 +25,7 @@ public struct FinishedMovie: Hashable, Sendable {
     /// Only what stays, ready to be written or to give single pictures.
     ///
     /// Frames that go through a composition are always drawn again, so nothing of what was cut goes along with them.
-    func assembled() async throws -> (asset: AVAsset, composition: AVVideoComposition) {
+    func assembled(maxPixels: Int? = nil) async throws -> (asset: AVAsset, composition: AVVideoComposition) {
         let asset = AVURLAsset(url: recording)
         let movie = AVMutableComposition()
         for clip in edit.clips {
@@ -40,8 +40,9 @@ public struct FinishedMovie: Hashable, Sendable {
 
         var configuration = try await AVVideoComposition.Configuration(for: movie)
         if edit.clips.contains(where: { $0.speed > 1 }) || edit.look.needsEveryFrame { configuration.setFrameRate(Self.framesPerSecond) }
-        if !edit.look.changesNothing {
-            try await configuration.draw(frame { [edit] in edit.moment(playing: $0) }, over: CMTimeRange(start: .zero, duration: movie.duration), screen: screen.trackID)
+        let isSmaller = maxPixels.map { CGFloat($0) < max(screen.naturalSize.width, screen.naturalSize.height) } ?? false
+        if !edit.look.changesNothing || isSmaller {
+            try await configuration.draw(frame(maxPixels: maxPixels) { [edit] in edit.moment(playing: $0) }, over: CMTimeRange(start: .zero, duration: movie.duration), screen: screen.trackID)
         }
         return (movie, AVVideoComposition(configuration: configuration))
     }

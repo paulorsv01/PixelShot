@@ -4755,6 +4755,26 @@
           }
         }
       }
+    },
+    "Full Size" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamanho original"
+          }
+        }
+      }
+    },
+    "Smaller movies make smaller files" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vídeos menores geram arquivos menores"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

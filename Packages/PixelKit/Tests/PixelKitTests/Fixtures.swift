@@ -75,8 +75,7 @@ enum SyntheticMovie {
     static let red = CGColor(srgbRed: 0.9, green: 0.1, blue: 0.1, alpha: 1)
     static let green = CGColor(srgbRed: 0.1, green: 0.8, blue: 0.1, alpha: 1)
 
-    static func write(_ colors: [CGColor], audioTracks: Int = 0, to url: URL, framesPerSecond: Int = 10) async throws {
-        let (width, height) = (160, 120)
+    static func write(_ colors: [CGColor], audioTracks: Int = 0, to url: URL, width: Int = 160, height: Int = 120, framesPerSecond: Int = 10) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,

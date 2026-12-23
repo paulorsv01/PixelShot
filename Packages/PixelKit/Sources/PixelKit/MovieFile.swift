@@ -19,6 +19,7 @@ public enum MovieFile {
         public let width: Int
         public let height: Int
         public let duration: TimeInterval
+        var size: CGSize { CGSize(width: width, height: height) }
     }
 
     public static func details(_ url: URL) async throws -> Details {
@@ -66,7 +67,7 @@ public enum MovieFile {
         // Without a mix, the export keeps the tracks apart.
         let mix = AVMutableAudioMix()
         mix.inputParameters = audio.map { AVMutableAudioMixInputParameters(track: $0) }
-        try await export(composition, preset: AVAssetExportPresetHighestQuality, mix: mix, to: output)
+        try await export(composition, mix: mix, to: output)
     }
 
     public static func audioTrackCount(_ url: URL) async throws -> Int {
@@ -77,7 +78,7 @@ public enum MovieFile {
     public static func bring(in url: URL, to output: URL) async throws {
         let asset = AVURLAsset(url: url)
         guard try await !asset.loadTracks(withMediaType: .video).isEmpty else { throw MovieFileError.unreadable }
-        let presets = [AVAssetExportPresetPassthrough, AVAssetExportPresetHighestQuality]
+        let presets = try await [AVAssetExportPresetPassthrough, preset(for: details(url).size)]
         for preset in presets where await AVAssetExportSession.compatibility(ofExportPreset: preset, with: asset, outputFileType: .mp4) {
             do { return try await export(asset, preset: preset, to: output) } catch where preset != presets.last {}
         }
@@ -87,12 +88,12 @@ public enum MovieFile {
     /// Encodes what stays again. Copying the compressed frames would be faster, but it leaves the seconds before
     /// a cut inside the file, where whoever receives it can recover them.
     ///
-    /// Reports from 0 to 1 how much is done. Cancelling the task stops it.
+    /// `maxPixels` is for the longest side. Reports from 0 to 1 how much is done. Cancelling the task stops it.
     public static func write(
-        _ movie: FinishedMovie, to output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
+        _ movie: FinishedMovie, maxPixels: Int? = nil, to output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
-        let (asset, composition) = try await movie.assembled()
-        try await export(asset, preset: AVAssetExportPresetHighestQuality, composition: composition, to: output, progress: progress)
+        let (asset, composition) = try await movie.assembled(maxPixels: maxPixels)
+        try await export(asset, composition: composition, to: output, progress: progress)
     }
 
     /// The first picture of a finished movie.
@@ -138,7 +139,7 @@ public enum MovieFile {
             )],
             renderSize: CGSize(width: size.width, height: size.height), sourceTrackIDForFrameTiming: kCMPersistentTrackID_Invalid
         ))
-        try await export(movie, preset: AVAssetExportPresetHighestQuality, composition: composition, to: output)
+        try await export(movie, composition: composition, to: output)
     }
 
     /// Returns the new track, or nil when the camera stopped before the recording started.
@@ -166,11 +167,20 @@ public enum MovieFile {
         }
     }
 
+    /// An export in H.264 comes out smaller, without a word, when there are more pixels than this.
+    private static func preset(for size: CGSize) -> String {
+        max(size.width, size.height) <= 3840 && size.width * size.height <= 4096 * 2304
+            ? AVAssetExportPresetHighestQuality : AVAssetExportPresetHEVCHighestQuality
+    }
+
+    /// Without a preset, everything is encoded again.
     private static func export(
-        _ asset: AVAsset, preset: String, composition: AVVideoComposition? = nil,
+        _ asset: AVAsset, preset: String? = nil, composition: AVVideoComposition? = nil,
         mix: AVAudioMix? = nil, to output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
-        guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw MovieFileError.exportFailed }
+        var size = composition?.renderSize ?? .zero
+        if composition == nil, let track = try await asset.loadTracks(withMediaType: .video).first { size = try await track.load(.naturalSize) }
+        guard let session = AVAssetExportSession(asset: asset, presetName: preset ?? Self.preset(for: size)) else { throw MovieFileError.exportFailed }
         session.videoComposition = composition
         // Voices keep their pitch when a clip plays faster.
         session.audioTimePitchAlgorithm = .spectral

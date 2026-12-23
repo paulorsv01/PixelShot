@@ -72,6 +72,18 @@ final class MovieSession {
         }
     }
 
+    /// Nil is as large as it is.
+    var movieSize: Int? {
+        get { preferences.movieMaxPixels.flatMap { movieSizes.contains($0) ? $0 : nil } }
+        set {
+            preferences.movieMaxPixels = newValue
+            outcome = nil
+        }
+    }
+
+    /// The ones that make this one smaller.
+    var movieSizes: [Int] { [3840, 2560, 1920, 1280].filter { CGFloat($0) < max(finishedSize.width, finishedSize.height) } }
+
     static let gifSizes = [480, 640, 800, 1200, 1600]
     static let gifRates = [10, 15, 24, 30]
     /// From 0 to 1 while a file is being written. Nil otherwise.
@@ -97,8 +109,12 @@ final class MovieSession {
     @ObservationIgnored private var written: (request: Request, url: URL)?
 
     private struct Request: Equatable {
+        enum Output: Equatable {
+            case movie(maxPixels: Int?), gif(GIFFile.Options)
+        }
+
         let movie: FinishedMovie
-        let gif: GIFFile.Options?
+        var output = Output.movie(maxPixels: nil)
     }
 
     init(record: ShotRecord, movie: URL, wallpaper: CGImage? = nil, pointer: PointerTrack? = nil, preferences: Preferences, actions: Actions) {
@@ -462,7 +478,7 @@ final class MovieSession {
     func save() { send { try self.actions.save($0); return .saved(bytes: Self.size($0)) } }
     func cancelExport() { export?.cancel() }
     /// What another app gets, written when it asks.
-    func file() async throws -> URL { try await write(Request(movie: finished(edit), gif: format == .gif ? gif : nil)) }
+    func file() async throws -> URL { try await write(Request(movie: finished(edit), output: format == .gif ? .gif(gif) : .movie(maxPixels: movieSize))) }
     func finish() { actions.finish() }
 
     var redacts: Bool { !edit.look.covers.isEmpty }
@@ -478,7 +494,7 @@ final class MovieSession {
             whole.look = edit.look.onlyCovers
             let url = folder.appending(path: "redacted.mp4")
             try? FileManager.default.removeItem(at: url)
-            try await FileManager.default.moveItem(at: write(Request(movie: finished(whole), gif: nil)), to: url)
+            try await FileManager.default.moveItem(at: write(Request(movie: finished(whole))), to: url)
             written = nil
             redacted = url
             // The original has them from now on, and may already be all there is to it.
@@ -486,7 +502,7 @@ final class MovieSession {
             if kept?.changesNothing(of: duration) == true { kept = nil }
         }
         // Made from the recording and not from the redacted one, to be encoded only once.
-        let file = kept == nil ? nil : try await write(Request(movie: movie, gif: nil))
+        let file = kept == nil ? nil : try await write(Request(movie: movie))
         try await actions.keep(Kept(edit: kept, movie: file, redacted: redacted, firstFrame: MovieFile.frame(movie), wallpaper: movie.wallpaper))
         written = nil
     }
@@ -506,7 +522,7 @@ final class MovieSession {
     }
 
     private func write(_ request: Request) async throws -> URL {
-        if request.gif == nil, request.movie.edit.changesNothing(of: duration) { return movie }
+        if request.output == .movie(maxPixels: nil), request.movie.edit.changesNothing(of: duration) { return movie }
         if let written, written.request == request { return written.url }
         // Two exports would write over the same file.
         export?.cancel()
@@ -515,13 +531,13 @@ final class MovieSession {
         progress = 0
         defer { progress = nil }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let output = folder.appending(path: request.gif == nil ? "recording.mp4" : "recording.gif")
+        let name = if case .gif = request.output { "recording.gif" } else { "recording.mp4" }
+        let output = folder.appending(path: name)
         let report: @Sendable (Double) -> Void = { [weak self] done in Task { @MainActor in self?.advance(to: done) } }
         let export = Task {
-            if let gif = request.gif {
-                try await GIFFile.write(request.movie, options: gif, to: output, progress: report)
-            } else {
-                try await MovieFile.write(request.movie, to: output, progress: report)
+            switch request.output {
+            case let .gif(options): try await GIFFile.write(request.movie, options: options, to: output, progress: report)
+            case let .movie(maxPixels): try await MovieFile.write(request.movie, maxPixels: maxPixels, to: output, progress: report)
             }
             try Task.checkCancellation()
             return output

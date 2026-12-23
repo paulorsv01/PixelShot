@@ -270,7 +270,7 @@ private struct ExportControls: View {
         } else {
             HStack(spacing: Space.m) {
                 feedback
-                if session.format == .gif { gifOptions }
+                if session.format == .gif { gifOptions } else if !session.movieSizes.isEmpty { movieOptions }
                 Segments(values: MovieSession.Format.allCases, selection: $session.format, height: 36) {
                     Text(verbatim: $0 == .gif ? "GIF" : "MP4")
                 }
@@ -299,6 +299,23 @@ private struct ExportControls: View {
                 .foregroundStyle(.secondary)
                 .transition(.opacity)
         }
+    }
+
+    private var movieOptions: some View {
+        Menu {
+            Picker("Longest Side", selection: $session.movieSize) {
+                Text("Full Size").tag(Int?.none)
+                ForEach(session.movieSizes, id: \.self) { Text(verbatim: "\($0) px").tag(Int?.some($0)) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            if let size = session.movieSize { Text(verbatim: "\(size) px").monospacedDigit() } else { Text("Full Size") }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .fixedSize()
+        .help("Smaller movies make smaller files")
     }
 
     private var gifOptions: some View {

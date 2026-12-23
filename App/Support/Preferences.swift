@@ -36,6 +36,8 @@ final class Preferences {
     var recording: RecordingOptions { didSet { defaults.set(try? JSONEncoder().encode(recording), forKey: Key.recording) } }
     /// How the camera was left the last time.
     var cameraLook: CameraLook { didSet { defaults.set(try? JSONEncoder().encode(cameraLook), forKey: Key.cameraLook) } }
+    /// The longest side of a movie that leaves the app. Nil is as large as it was recorded.
+    var movieMaxPixels: Int? { didSet { defaults.set(movieMaxPixels, forKey: Key.movieMaxPixels) } }
     var gif: GIFFile.Options { didSet { defaults.set(try? JSONEncoder().encode(gif), forKey: Key.gif) } }
     /// What the editor draws with, as it was left the last time.
     var annotationStyle: Layer.Style { didSet { defaults.set(try? JSONEncoder().encode(annotationStyle), forKey: Key.annotationStyle) } }
@@ -99,6 +101,7 @@ final class Preferences {
             .flatMap { try? JSONDecoder().decode(RecordingOptions.self, from: $0) } ?? RecordingOptions()
         cameraLook = defaults.data(forKey: Key.cameraLook)
             .flatMap { try? JSONDecoder().decode(CameraLook.self, from: $0) } ?? CameraLook()
+        movieMaxPixels = defaults.object(forKey: Key.movieMaxPixels) as? Int
         gif = defaults.data(forKey: Key.gif)
             .flatMap { try? JSONDecoder().decode(GIFFile.Options.self, from: $0) } ?? GIFFile.Options()
         annotationStyle = defaults.data(forKey: Key.annotationStyle)
@@ -159,6 +162,7 @@ final class Preferences {
         static let hiddenClutter = "hiddenClutter"
         static let recording = "recording"
         static let cameraLook = "cameraLook"
+        static let movieMaxPixels = "movieMaxPixels"
         static let gif = "gif"
         static let annotationStyle = "annotationStyle"
         static let savesAutomatically = "savesAutomatically"
