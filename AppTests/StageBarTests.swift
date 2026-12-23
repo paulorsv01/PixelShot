@@ -49,7 +49,7 @@ struct StageBarTests {
 
         let closed = try await bar()
         #expect(!isStage(Self.photo.x, Self.photo.y))
-        #expect(isStage(600, 300))
+        #expect(isStage(600, 150))
         #expect(isStage(600, 600))
         #expect(isStage(1100, 700))
 
@@ -57,7 +57,7 @@ struct StageBarTests {
         #expect(try await bar() == closed)
         #expect(!isStage(Self.photo.x, Self.photo.y))
         #expect(!isStage(600, 600))
-        #expect(isStage(600, 300))
+        #expect(isStage(600, 150))
         #expect(isStage(1100, 700))
     }
 

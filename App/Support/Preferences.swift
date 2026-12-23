@@ -28,6 +28,7 @@ final class Preferences {
     /// Seconds between choosing what to capture and capturing it. Zero uses the frozen picture.
     var delay: Int { didSet { defaults.set(delay, forKey: Key.delay) } }
     static let delays = [0, 5, 10]
+    var areaShape: AreaShape { didSet { defaults.set(try? JSONEncoder().encode(areaShape), forKey: Key.areaShape) } }
     /// Only where nobody has to point at something on the frozen picture: the whole screen and after a delay.
     var showsPointer: Bool { didSet { defaults.set(showsPointer, forKey: Key.showsPointer) } }
     /// Left out of pictures and recordings.
@@ -81,6 +82,8 @@ final class Preferences {
         thumbnailTime = ThumbnailTime(rawValue: defaults.integer(forKey: Key.thumbnailTime)) ?? .medium
         thumbnailCorner = defaults.string(forKey: Key.thumbnailCorner).flatMap(Corner.init) ?? .left
         delay = defaults.integer(forKey: Key.delay)
+        areaShape = defaults.data(forKey: Key.areaShape)
+            .flatMap { try? JSONDecoder().decode(AreaShape.self, from: $0) } ?? AreaShape()
         showsPointer = defaults.bool(forKey: Key.showsPointer)
         hiddenClutter = ScreenClutter(rawValue: defaults.integer(forKey: Key.hiddenClutter))
         recording = defaults.data(forKey: Key.recording)
@@ -132,6 +135,7 @@ final class Preferences {
         static let thumbnailTime = "thumbnailTime"
         static let thumbnailCorner = "thumbnailCorner"
         static let delay = "delay"
+        static let areaShape = "areaShape"
         static let showsPointer = "showsPointer"
         static let hiddenClutter = "hiddenClutter"
         static let recording = "recording"

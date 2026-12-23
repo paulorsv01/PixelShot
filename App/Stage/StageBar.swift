@@ -74,7 +74,7 @@ struct StageBar: View {
         if let request = model.request {
             notice(request)
         } else if model.isShowingOptions {
-            StageOptions(preferences: preferences, medium: model.medium)
+            StageOptions(preferences: preferences, model: model)
                 .glassEffectTransition(.materialize)
                 .alignmentGuide(.options) { $0[.trailing] }
                 .transition(.scale(scale: 0.92, anchor: .bottomTrailing).combined(with: .opacity))
@@ -239,6 +239,13 @@ struct StageBar: View {
                 }
                 if model.medium == .video, preferences.recording.recordsSystemAudio {
                     Image(systemName: "speaker.wave.2.fill").accessibilityLabel("System audio on")
+                }
+                if model.shape.kind != .free {
+                    if let size = model.shape.size {
+                        Text(verbatim: Ruler.pixels.label(width: size.width, height: size.height)).monospacedDigit()
+                    } else {
+                        model.shape.kind.title
+                    }
                 }
                 if preferences.delay > 0 {
                     Label { Text(verbatim: "\(preferences.delay)").monospacedDigit() } icon: { Image(systemName: "timer") }

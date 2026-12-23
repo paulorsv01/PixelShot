@@ -42,6 +42,23 @@ public struct PixelRect: Hashable, Codable, Sendable {
         )
     }
 
+    /// The same, but as wide for its height as `ratio` says. It reaches as far as the pointer went in one direction, and
+    /// stops where `bounds` would take a part of it.
+    public init(from start: PixelPoint, to end: PixelPoint, ratio: Double, within bounds: PixelRect) {
+        let isLeft = end.x < start.x, isAbove = end.y < start.y
+        let room = (
+            width: Double(isLeft ? start.x - bounds.x : bounds.maxX - start.x),
+            height: Double(isAbove ? start.y - bounds.y : bounds.maxY - start.y)
+        )
+        let wanted = max(Double(abs(end.x - start.x)), Double(abs(end.y - start.y)) * ratio)
+        let width = max(0, min(wanted, room.width, room.height * ratio))
+        let size = (width: Int(width.rounded()), height: Int((width / ratio).rounded()))
+        self.init(
+            x: isLeft ? start.x - size.width : start.x, y: isAbove ? start.y - size.height : start.y,
+            width: size.width, height: size.height
+        )
+    }
+
     public var maxX: Int { x + width }
     public var maxY: Int { y + height }
     public var isEmpty: Bool { width <= 0 || height <= 0 }

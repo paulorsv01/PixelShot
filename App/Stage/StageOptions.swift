@@ -3,7 +3,7 @@ import SwiftUI
 /// What can be set before a capture, over the bar. It isn't a menu because the stage covers those.
 struct StageOptions: View {
     @Bindable var preferences: Preferences
-    let medium: StageModel.Medium
+    let model: StageModel
     @State private var microphones = InputDevice.connected(.microphone)
     @State private var cameras = InputDevice.connected(.camera)
 
@@ -12,7 +12,8 @@ struct StageOptions: View {
             row("Timer", "timer") {
                 Segments(values: Preferences.delays, selection: $preferences.delay) { $0 == 0 ? Text("None") : Text("\($0) s") }
             }
-            if medium == .video {
+            if model.mode == .area { shape }
+            if model.medium == .video {
                 row("Frames per second", "film") {
                     Segments(values: RecordingOptions.frameRates, selection: $preferences.recording.framesPerSecond) {
                         Text(verbatim: "\($0)")
@@ -40,6 +41,8 @@ struct StageOptions: View {
         // While the panel grows, the rows are already where they end up, over the bar.
         .clipShape(.rect(cornerRadius: GlassBar.height / 2))
         .glassEffect(.regular, in: .rect(cornerRadius: GlassBar.height / 2))
+        .animation(.snappy(duration: 0.25), value: preferences.areaShape.kind)
+        .onChange(of: preferences.areaShape) { model.reshapeSelection() }
         .animation(.snappy(duration: 0.25), value: preferences.recording.microphoneID == nil)
         .animation(.snappy(duration: 0.25), value: preferences.recording.cameraID == nil)
         .animation(.snappy(duration: 0.25), value: preferences.recording.shownKeys == nil)
@@ -57,6 +60,41 @@ struct StageOptions: View {
 
     private func toggle(_ title: LocalizedStringKey, _ symbol: String, _ isOn: Binding<Bool>) -> some View {
         row(title, symbol) { Toggle(title, isOn: isOn).labelsHidden().tint(Color.accent).pointerOnly() }
+    }
+
+    // MARK: - Shape
+
+    /// Over two lines, since a row has no room for all of them.
+    @ViewBuilder private var shape: some View {
+        row("Shape", "aspectratio") {
+            if preferences.areaShape.kind == .size {
+                HStack(spacing: Space.xs) {
+                    length("Width", $preferences.areaShape.width)
+                    Text(verbatim: "×").foregroundStyle(.primary.opacity(0.7))
+                    length("Height", $preferences.areaShape.height)
+                    Text(verbatim: "px").foregroundStyle(.primary.opacity(0.7))
+                }
+                .font(.body)
+                .fixedSize()
+                .transition(.opacity)
+            }
+        }
+        HStack {
+            Spacer()
+            Segments(values: AreaShape.Kind.allCases, selection: $preferences.areaShape.kind) { $0.title }
+        }
+        .padding(.top, -Space.s)
+    }
+
+    private func length(_ title: LocalizedStringKey, _ value: Binding<Int>) -> some View {
+        TextField(title, value: value, format: .number.grouping(.never))
+            .textFieldStyle(.roundedBorder)
+            .labelsHidden()
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .frame(width: 58)
+            .onSubmit { model.isShowingOptions = false }
+            .onExitCommand { model.press(.escape) }
     }
 
     // MARK: - Keys
@@ -109,6 +147,18 @@ struct StageOptions: View {
         .buttonStyle(.plain)
         .pointerOnly()
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+extension AreaShape.Kind {
+    var title: Text {
+        switch self {
+        case .free: Text("Free")
+        case .wide: Text(verbatim: "16:9")
+        case .square: Text(verbatim: "1:1")
+        case .tall: Text(verbatim: "9:16")
+        case .size: Text("Size")
+        }
     }
 }
 

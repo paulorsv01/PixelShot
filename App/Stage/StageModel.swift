@@ -58,17 +58,15 @@ final class StageModel {
         var start: PixelPoint
         var end: PixelPoint
         var snaps: Bool
-        var isSquare = false
+        /// How wide it is for its height, when that is held, and the display that it can't leave then.
+        var ratio: Double?
+        let bounds: PixelRect
         /// Set while Space is held, when the whole selection follows the pointer.
         var grip: PixelPoint?
 
         var rect: PixelRect {
-            guard isSquare else { return PixelRect(from: start, to: end) }
-            let side = max(abs(end.x - start.x), abs(end.y - start.y))
-            let corner = PixelPoint(
-                x: start.x + (end.x < start.x ? -side : side), y: start.y + (end.y < start.y ? -side : side)
-            )
-            return PixelRect(from: start, to: corner)
+            guard let ratio else { return PixelRect(from: start, to: end) }
+            return PixelRect(from: start, to: end, ratio: ratio, within: bounds)
         }
     }
 
@@ -113,6 +111,8 @@ final class StageModel {
     /// The area chosen on each display for a video. It can be adjusted until the recording starts.
     private var selections: [CGDirectDisplayID: PixelRect] = [:]
     var isShowingOptions = false
+    /// What the options say. Read each time, because they can change while the stage is open.
+    @ObservationIgnored var chosenShape: () -> AreaShape = { AreaShape() }
     /// What is written on each display, for pointing at it. A drag doesn't need to wait for this.
     private(set) var texts: [CGDirectDisplayID: PictureText] = [:]
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -197,6 +197,21 @@ final class StageModel {
         return active.windows.first { $0.frame.contains(pointer) }
     }
 
+    /// What the area is held to. A command that asks for one gets exactly what it is shown.
+    var shape: AreaShape { request == nil && mode == .area ? chosenShape() : AreaShape() }
+
+    /// Where a click puts an area of a fixed size.
+    private var placedArea: PixelRect? {
+        guard drag == nil, adjustment == nil, let pointer, let active, let size = sizeThatFits else { return nil }
+        return PixelRect(x: pointer.x - size.width / 2, y: pointer.y - size.height / 2, width: size.width, height: size.height)
+            .clamped(to: active.bounds)
+    }
+
+    private var sizeThatFits: (width: Int, height: Int)? {
+        guard let size = shape.size, let bounds = active?.bounds else { return nil }
+        return (min(size.width, bounds.width), min(size.height, bounds.height))
+    }
+
     /// The words under the pointer, with the lines they are read with.
     var hoveredText: PixelRect? {
         guard mode == .text, drag == nil, let pointer, let activeID else { return nil }
@@ -209,6 +224,7 @@ final class StageModel {
         if let drag { return drag.rect }
         if let selection { return selection }
         if let proposal { return proposal.rect.intersection(active.bounds) }
+        if let placedArea { return placedArea }
         if let hoveredText { return hoveredText.padded(by: Int(4 * active.scale)).intersection(active.bounds) }
         return hoveredWindow?.frame.intersection(active.bounds)
     }
@@ -234,6 +250,8 @@ final class StageModel {
         func isNear(_ position: Int, _ side: Int) -> Bool { abs(position - side) <= reach }
         guard (selection.x - reach ... selection.maxX + reach).contains(pointer.x),
               (selection.y - reach ... selection.maxY + reach).contains(pointer.y) else { return nil }
+        // Of an area with a fixed size, only the place can change.
+        guard shape.size == nil else { return [] }
         var edges: Edges = []
         if isNear(pointer.x, selection.maxX) { edges.insert(.right) } else if isNear(pointer.x, selection.x) { edges.insert(.left) }
         if isNear(pointer.y, selection.maxY) { edges.insert(.bottom) } else if isNear(pointer.y, selection.y) { edges.insert(.top) }
@@ -323,10 +341,11 @@ final class StageModel {
         }
         if drag == nil {
             let distance = hypot(CGFloat(end.x - press.point.x), CGFloat(end.y - press.point.y))
-            guard distance >= Self.dragThreshold * active.scale else { return }
-            drag = Drag(start: press.point, end: end, snaps: press.snaps)
+            // An area of a fixed size follows the pointer until it is let go.
+            guard distance >= Self.dragThreshold * active.scale, shape.size == nil else { return }
+            drag = Drag(start: press.point, end: end, snaps: press.snaps, bounds: active.bounds)
         }
-        drag?.isSquare = modifiers.contains(.shift)
+        drag?.ratio = modifiers.contains(.shift) ? 1 : shape.ratio
         if let grip = drag?.grip, let current = drag {
             let dx = min(max(end.x - grip.x, -current.rect.x), active.bounds.maxX - current.rect.maxX)
             let dy = min(max(end.y - grip.y, -current.rect.y), active.bounds.maxY - current.rect.maxY)
@@ -358,6 +377,8 @@ final class StageModel {
                 } else {
                     capture(rect, isPrivate: isPrivate)
                 }
+            } else if let placedArea {
+                if medium == .video { selections[active.id] = placedArea } else { capture(placedArea, isPrivate: isPrivate) }
             } else if drag == nil, let window = hoveredWindow {
                 if medium == .video { return record(.window(window), isPrivate: isPrivate) }
                 onOutcome?(.window(active, window, layers: heldLayers(in: window.frame), ruler: ruler, isPrivate: isPrivate))
@@ -480,6 +501,24 @@ final class StageModel {
         if !mode.allowsVideo, medium == .video || mode != .scroll { select(.area) }
     }
 
+    /// Brings what is selected into a shape that was chosen after it.
+    func reshapeSelection() {
+        guard let selection, let active, !recordsDisplay else { return }
+        let size: (width: Int, height: Int)
+        if let fixed = sizeThatFits {
+            size = fixed
+        } else if let ratio = shape.ratio {
+            let width = min(Double(selection.width), Double(active.bounds.height) * ratio)
+            size = (Int(width.rounded()), Int((width / ratio).rounded()))
+        } else {
+            return
+        }
+        selections[active.id] = PixelRect(
+            x: selection.x + (selection.width - size.width) / 2, y: selection.y + (selection.height - size.height) / 2,
+            width: size.width, height: size.height
+        ).clamped(to: active.bounds)
+    }
+
     /// Takes the picture at once. A video still waits, because its options may need a change.
     func selectDisplay() {
         guard medium == .video, let active else { return captureDisplay() }
@@ -551,14 +590,33 @@ final class StageModel {
             adjustment.edges.contains(edge) ? min(max(side + step, 0), end) : side
         }
         // Going past the opposite side turns the area around instead of losing it.
-        return PixelRect(
-            from: PixelPoint(
-                x: moved(original.x, by: dx, .left, upTo: bounds.width), y: moved(original.y, by: dy, .top, upTo: bounds.height)
-            ),
-            to: PixelPoint(
-                x: moved(original.maxX, by: dx, .right, upTo: bounds.width), y: moved(original.maxY, by: dy, .bottom, upTo: bounds.height)
-            )
+        let start = PixelPoint(
+            x: moved(original.x, by: dx, .left, upTo: bounds.width), y: moved(original.y, by: dy, .top, upTo: bounds.height)
         )
+        let end = PixelPoint(
+            x: moved(original.maxX, by: dx, .right, upTo: bounds.width), y: moved(original.maxY, by: dy, .bottom, upTo: bounds.height)
+        )
+        guard let ratio = shape.ratio else { return PixelRect(from: start, to: end) }
+        return held(PixelRect(from: start, to: end), pulledBy: adjustment.edges, start: start, end: end, ratio: ratio, in: bounds)
+    }
+
+    /// A corner pulls the area from the opposite one. A side pulls it from the middle of the opposite one, so that it grows to
+    /// both sides of it.
+    private func held(
+        _ rect: PixelRect, pulledBy edges: Edges, start: PixelPoint, end: PixelPoint, ratio: Double, in bounds: PixelRect
+    ) -> PixelRect {
+        let isWide = !edges.isDisjoint(with: [.left, .right]), isHigh = !edges.isDisjoint(with: [.top, .bottom])
+        if isWide, isHigh {
+            let anchor = PixelPoint(x: edges.contains(.left) ? end.x : start.x, y: edges.contains(.top) ? end.y : start.y)
+            let corner = PixelPoint(x: edges.contains(.left) ? start.x : end.x, y: edges.contains(.top) ? start.y : end.y)
+            return PixelRect(from: anchor, to: corner, ratio: ratio, within: bounds)
+        }
+        let room = min(Double(bounds.width), Double(bounds.height) * ratio)
+        let width = min(isWide ? Double(rect.width) : Double(rect.height) * ratio, room)
+        let size = (width: Int(width.rounded()), height: Int((width / ratio).rounded()))
+        let x = isHigh ? rect.x + (rect.width - size.width) / 2 : edges.contains(.left) == (start.x < end.x) ? rect.maxX - size.width : rect.x
+        let y = isWide ? rect.y + (rect.height - size.height) / 2 : edges.contains(.top) == (start.y < end.y) ? rect.maxY - size.height : rect.y
+        return PixelRect(x: x, y: y, width: size.width, height: size.height).clamped(to: bounds)
     }
 
     private func capture(_ rect: PixelRect, isPrivate: Bool) {

@@ -54,6 +54,62 @@ struct StageModelTests {
         #expect(area?.isPrivate == false)
     }
 
+    private func shaped(_ shape: AreaShape, medium: StageModel.Medium = .photo) async -> StageModel {
+        StageModel.lastRecordedAreas = [:]
+        let model = await stage(medium: medium)
+        model.chosenShape = { shape }
+        return model
+    }
+
+    /// A picture for a slide is useless when it is one pixel off, also where the display ends.
+    @Test func anAreaKeepsItsProportionsUpToTheEdge() async {
+        let model = await shaped(AreaShape(kind: .wide))
+        drag(model, from: (10, 10), to: (170, 20))
+        #expect(area?.rect == PixelRect(x: 10, y: 10, width: 160, height: 90))
+        drag(model, from: (240, 200), to: (900, 900))
+        #expect(area?.rect == PixelRect(x: 240, y: 200, width: 160, height: 90))
+    }
+
+    @Test func anAreaOfAFixedSizeIsPlacedWithAClick() async {
+        let model = await shaped(AreaShape(kind: .size, width: 100, height: 60))
+        model.pointerMoved(to: CGPoint(x: 200, y: 100), on: 1)
+        #expect(model.highlight == PixelRect(x: 150, y: 70, width: 100, height: 60))
+        drag(model, from: (200, 100), to: (390, 290))
+        #expect(area?.rect == PixelRect(x: 300, y: 240, width: 100, height: 60))
+    }
+
+    @Test func aFixedSizeLargerThanTheDisplayIsAllOfIt() async {
+        let model = await shaped(AreaShape(kind: .size, width: 9000, height: 60))
+        drag(model, from: (200, 100), to: (200, 100))
+        #expect(area?.rect == PixelRect(x: 0, y: 70, width: 400, height: 60))
+    }
+
+    /// The area of a video is pulled into place, and each side and corner has to respect what was chosen.
+    @Test(arguments: [(260, 145, 300, 145), (260, 190, 280, 230), (180, 100, 180, 50), (100, 100, 60, 90)])
+    func pullingAnAreaKeepsItsProportions(from x: CGFloat, _ y: CGFloat, to endX: CGFloat, _ endY: CGFloat) async throws {
+        let model = await shaped(AreaShape(kind: .wide), medium: .video)
+        drag(model, from: (100, 100), to: (260, 190))
+        let before = try #require(model.selection)
+        #expect(before == PixelRect(x: 100, y: 100, width: 160, height: 90))
+        model.pointerMoved(to: CGPoint(x: x, y: y), on: 1)
+        drag(model, from: (x, y), to: (endX, endY))
+        let after = try #require(model.selection)
+        #expect(after.width > before.width)
+        #expect(abs(Double(after.width) / Double(after.height) - 16 / 9) < 0.03)
+        // What isn't pulled stays where it was.
+        if x > 200 { #expect(after.x == before.x) }
+        if y < 110 { #expect(after.maxY == before.maxY) }
+    }
+
+    @Test func choosingAShapeChangesWhatIsSelectedAroundItsMiddle() async {
+        let model = await stage(medium: .video)
+        StageModel.lastRecordedAreas = [:]
+        drag(model, from: (100, 100), to: (200, 200))
+        model.chosenShape = { AreaShape(kind: .size, width: 60, height: 40) }
+        model.reshapeSelection()
+        #expect(model.selection == PixelRect(x: 120, y: 130, width: 60, height: 40))
+    }
+
     @Test func aDragPastTheEdgeReachesTheLastPixel() async {
         let model = await stage()
         drag(model, from: (300, 200), to: (900, 900))

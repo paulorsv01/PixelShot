@@ -42,6 +42,7 @@ final class StageController {
     ) async -> StageModel.Outcome {
         let model = StageModel(displays: displays, mode: mode, medium: medium, request: request)
         model.onCopy = copy
+        model.chosenShape = { [preferences] in preferences.areaShape }
         self.model = model
         panels = displays.map { display in
             let panel = StagePanel(frame: display.frame)

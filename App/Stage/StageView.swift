@@ -67,8 +67,9 @@ final class StageView: NSView {
             overlay.needsDisplay = true
             overlay.trackChanges()
             updateCursor()
-            // The keyboard comes back from the text field that asks for the scale.
-            if !model.isSettingScale, window?.firstResponder !== self { window?.makeFirstResponder(self) }
+            // The keyboard comes back from the text fields that ask for a scale or a size.
+            let isTyping = model.isSettingScale || model.isShowingOptions && model.shape.size != nil
+            if !isTyping, window?.firstResponder !== self { window?.makeFirstResponder(self) }
         } onChange: { [weak self] in
             // Fires before the new value is stored, so the redraw has to wait for the next turn.
             Task { @MainActor in self?.refresh() }
