@@ -49,6 +49,9 @@ by their shape, and with Apple Intelligence also amounts, messages and names. Bo
 **Save** as PNG, JPEG, HEIC or AVIF, at full size or at the size it had on the screen, and with names made of the app, the
 window, the date or the time.
 
+**Pin** a capture or a recording above other windows. Fade it, nudge it with the arrows and let clicks through, and a mock-up
+lies exactly over the page that should look like it.
+
 **Compare** two captures under a slider or next to each other, with everything that changed marked.
 
 **Open** any picture or movie, from the menu, the clipboard or Open With in the Finder, and use everything above on it.

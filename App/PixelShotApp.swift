@@ -64,6 +64,12 @@ private struct MenuContent: View {
         item("Measure", "ruler", .measure)
         Divider()
         item("History", "clock", .history)
+        if !model.pins.isEmpty {
+            Menu("Pins", systemImage: "pin") {
+                Button("Take Clicks Again") { model.pins.takeClicks() }.disabled(!model.pins.letClicksThrough)
+                Button("Close All") { model.pins.closeAll() }
+            }
+        }
         Button("Open…", systemImage: "folder") { model.chooseFiles() }
         Button("Open from Clipboard", systemImage: "clipboard") { model.openClipboard() }
         Divider()

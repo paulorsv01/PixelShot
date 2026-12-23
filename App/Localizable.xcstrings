@@ -4385,6 +4385,56 @@
           }
         }
       }
+    },
+    "Let Clicks Through" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deixar os Cliques Passarem"
+          }
+        }
+      }
+    },
+    "Actual Size" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamanho Real"
+          }
+        }
+      }
+    },
+    "Close All" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fechar Tudo"
+          }
+        }
+      }
+    },
+    "Pins" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixados"
+          }
+        }
+      }
+    },
+    "Take Clicks Again" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receber Cliques de Novo"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

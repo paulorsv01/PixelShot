@@ -19,7 +19,7 @@ final class AppModel {
     private let scroll: ScrollController
     private let countdown = CountdownController()
     private(set) var recorder: RecordingController!
-    private let pins = PinController()
+    let pins = PinController()
     private let notices = NoticeController()
     private var thumbnails: ThumbnailController!
     private let windows = CaptureWindows()
