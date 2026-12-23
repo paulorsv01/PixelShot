@@ -4,7 +4,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Turns part of a movie into a GIF that repeats forever.
+/// Turns a recording into a GIF that repeats forever.
 public enum GIFFile {
     public struct Options: Codable, Hashable, Sendable {
         /// The longest side, in pixels. Movies are never enlarged.
@@ -19,18 +19,18 @@ public enum GIFFile {
 
     /// Reports from 0 to 1 how much is done. Cancelling the task stops it and leaves no file behind.
     public static func write(
-        _ movie: URL, range: ClosedRange<TimeInterval>, options: Options, to output: URL,
+        _ movie: URL, edit: MovieEdit, options: Options, to output: URL,
         progress: @Sendable (Double) -> Void = { _ in }
     ) async throws {
-        let duration = range.upperBound - range.lowerBound
+        let duration = edit.length
         let count = max(1, Int((duration * Double(options.framesPerSecond)).rounded()))
-        let generator = MovieFile.generator(movie)
+        let generator = try await MovieFile.generator(FinishedMovie(movie, edit: edit))
         generator.maximumSize = CGSize(width: options.maxPixels, height: options.maxPixels)
         // Half a frame of tolerance avoids decoding a picture again only to land between two.
         let tolerance = MovieFile.time(0.5 / Double(options.framesPerSecond))
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
-        let times = (0 ..< count).map { MovieFile.time(range.lowerBound + duration * Double($0) / Double(count)) }
+        let times = (0 ..< count).map { MovieFile.time(duration * Double($0) / Double(count)) }
 
         var writer: GIFWriter?
         var screen: Screen?

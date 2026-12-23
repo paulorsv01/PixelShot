@@ -11,7 +11,7 @@ To use the command line on images or on other apps, follow [skills/pixelshot/SKI
   of scrolled frames, movies and GIFs, reading text and finding private data. Logic belongs here when a synthetic image
   can test it.
 - `App`: the macOS app. `AppModel` connects the parts. Each folder is one surface: introduction, stage, thumbnail,
-  editor, comparison, history, scroll, recording, settings.
+  editor, comparison, history, scroll, recording, movie, settings.
 - `CLI`: `pixelshot`, embedded in the app at `Contents/Helpers`. It reads the history itself and asks the running
   app for anything that needs the screen or the editor.
 - `site`: the page at pixelshot.macintosh.cafe. Vite and Tailwind, served by a Cloudflare Worker that only has files.
@@ -55,7 +55,7 @@ maintainer included. The command line only talks to the app it is embedded in.
 - **Words are drawn and typed with the same measures.** `TextBlock` draws them and `WritingArea` tells the editor where
   they go. Change both, or the text jumps when the typing ends.
 - **A capture is never wrong in silence.** The stitcher refuses a frame it can't place and the user sees why.
-- **A cut is really gone.** Trimming encodes the movie again, because copied frames keep the seconds before the
+- **A cut is really gone.** `FinishedMovie` encodes every movie with an edit again, because copied frames keep the seconds before the
   cut inside the file.
 - **The way to the permission depends on macOS.** Since 27.3 a request shows nothing and the list takes no drops, only
   apps chosen with its + button. `ScreenAccessRoute` picks what people are told, so look at both when changing it.

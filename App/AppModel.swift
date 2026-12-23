@@ -704,7 +704,7 @@ final class AppModel {
     private func edit(_ id: UUID) {
         thumbnails.stack.remove(id)
         guard let record = library.record(id), !windows.focus(id) else { return }
-        guard !record.isRecording else { return trim(record) }
+        guard !record.isRecording else { return openMovie(record) }
         attempt { try self.open(self.makeEditor(record)) }
     }
 
@@ -806,13 +806,13 @@ final class AppModel {
         }
     }
 
-    private func trim(_ record: ShotRecord) {
-        let session = TrimSession(
+    private func openMovie(_ record: ShotRecord) {
+        let session = MovieSession(
             record: record, movie: library.store.originalMovieURL(record.id), preferences: preferences,
-            actions: TrimSession.Actions(
+            actions: MovieSession.Actions(
                 copy: { try self.exporter.copy($0, of: record) },
                 save: { try self.exporter.save($0, of: record) },
-                keep: { try await self.keepTrim($0, of: record, movie: $1, firstFrame: $2) },
+                keep: { try await self.keepMovieEdit($0, of: record, movie: $1, firstFrame: $2) },
                 finish: { self.windows.finish(record.id) }
             )
         )
@@ -820,9 +820,9 @@ final class AppModel {
             id: record.id, title: record.title,
             size: CaptureWindows.size(
                 for: CGSize(width: record.pixelWidth, height: record.pixelHeight), scale: record.scale,
-                controls: CGSize(width: 0, height: 200), minimum: TrimView.minSize
+                controls: CGSize(width: 0, height: 200), minimum: MovieEditorView.minSize
             ),
-            view: AnyView(TrimView(session: session)), hasChanges: { session.hasChanges },
+            view: AnyView(MovieEditorView(session: session)), hasChanges: { session.hasChanges },
             warning: String(localized: "The original recording stays as it is."),
             commit: {
                 do {
@@ -839,12 +839,12 @@ final class AppModel {
         ))
     }
 
-    private func keepTrim(
-        _ trim: ClosedRange<TimeInterval>?, of recording: ShotRecord, movie: URL?, firstFrame: CGImage
+    private func keepMovieEdit(
+        _ edit: MovieEdit?, of recording: ShotRecord, movie: URL?, firstFrame: CGImage
     ) async throws {
         var record = library.record(recording.id) ?? recording
-        record.trim = trim
-        try await library.saveTrim(record, movie: movie, firstFrame: firstFrame)
+        record.edit = edit
+        try await library.saveMovieEdit(record, movie: movie, firstFrame: firstFrame)
         exporter.removeDragFiles(of: record.id)
         if preferences.copiesAutomatically { try exporter.copy(library.store.movieURL(record), of: record) }
     }

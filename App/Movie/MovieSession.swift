@@ -2,9 +2,9 @@ import AVFoundation
 import Observation
 import PixelKit
 
-/// A recording being trimmed and exported. The original never changes.
+/// A recording being edited and exported. The original never changes.
 @Observable
-final class TrimSession {
+final class MovieSession {
     enum Format: CaseIterable {
         case movie, gif
     }
@@ -16,18 +16,18 @@ final class TrimSession {
     struct Actions {
         var copy: (URL) throws -> Void
         var save: (URL) throws -> Void
-        /// Stores the trim, its movie and its first frame. There is no trim and no movie when the recording is whole.
-        var keep: (ClosedRange<TimeInterval>?, URL?, CGImage) async throws -> Void
+        /// Stores the edit, its movie and its first frame. There is no edit and no movie when nothing was changed.
+        var keep: (MovieEdit?, URL?, CGImage) async throws -> Void
         var finish: () -> Void
     }
-
-    /// Shorter than this there is nothing to see, and the two ends would sit on top of each other.
-    static let shortest: TimeInterval = 0.2
 
     let record: ShotRecord
     let duration: TimeInterval
     let player: AVPlayer
-    private(set) var range: ClosedRange<TimeInterval>
+    private(set) var edit: MovieEdit { didSet { if edit != oldValue { outcome = nil } } }
+    private var past: [MovieEdit] = []
+    private var future: [MovieEdit] = []
+    /// The moment of the recording on the screen. It never is one that was cut.
     private(set) var position: TimeInterval
     private(set) var isPlaying = false
     private(set) var filmstrip: [CGImage] = []
@@ -53,12 +53,14 @@ final class TrimSession {
     @ObservationIgnored private let folder = URL.untilNextLaunch.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var isSeeking = false
+    /// What there was before the drag that is going on, which is undone as a whole.
+    @ObservationIgnored private var beforeDrag: MovieEdit?
     @ObservationIgnored private var export: Task<URL, any Error>?
     /// The last file written and what it was written for, so that saving after copying is instant.
     @ObservationIgnored private var written: (request: Request, url: URL)?
 
     private struct Request: Equatable {
-        let range: ClosedRange<TimeInterval>
+        let edit: MovieEdit
         let gif: GIFFile.Options?
     }
 
@@ -69,10 +71,13 @@ final class TrimSession {
         self.actions = actions
         let duration = record.duration ?? 0
         self.duration = duration
-        range = record.trim ?? 0 ... duration
-        position = record.trim?.lowerBound ?? 0
+        let edit = record.edit ?? MovieEdit(duration: duration)
+        self.edit = edit
+        position = edit.start
         player = AVPlayer(url: movie)
         player.actionAtItemEnd = .pause
+        player.currentItem?.audioTimePitchAlgorithm = .spectral
+        player.isMuted = edit.isMuted
         seek(to: position)
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.played(to: time.seconds) }
@@ -93,22 +98,25 @@ final class TrimSession {
 
     // MARK: - Playing
 
+    /// The clip on the screen, which is the one that the tools change.
+    var currentClip: Int { edit.clip(at: position) ?? 0 }
+    /// How far into the finished movie it is.
+    var playedTime: TimeInterval { edit.playedTime(at: position) }
+
     func togglePlay() {
-        if isPlaying {
-            player.pause()
-        } else {
-            if position >= range.upperBound - 0.05 || position < range.lowerBound { seek(to: range.lowerBound) }
-            player.play()
-        }
-        isPlaying.toggle()
+        guard !isPlaying else { return pause() }
+        if position >= edit.end - 0.05 { seek(to: edit.start) }
+        isPlaying = true
+        player.rate = Float(edit.clips[currentClip].speed)
     }
 
-    /// Shows the frame at a moment without leaving the kept part.
-    func scrub(to seconds: TimeInterval) { seek(to: min(max(seconds, range.lowerBound), range.upperBound)) }
+    /// Shows the frame at a moment, or the closest one that stays.
+    func scrub(to seconds: TimeInterval) { seek(to: edit.nearestMoment(to: seconds)) }
 
+    /// Goes over what was cut, like playing does.
     func step(by frames: Int) {
         pause()
-        scrub(to: position + Double(frames) / 30)
+        seek(to: edit.moment(playing: playedTime + Double(frames) / 30))
     }
 
     private func pause() {
@@ -117,11 +125,18 @@ final class TrimSession {
     }
 
     private func played(to seconds: TimeInterval) {
-        guard isPlaying else { return }
-        position = min(seconds, range.upperBound)
-        if seconds >= range.upperBound || seconds >= duration - 0.01 {
+        guard isPlaying, !isSeeking else { return }
+        let index = edit.clip(at: position) ?? 0
+        let clip = edit.clips[index]
+        if seconds < clip.end, seconds < duration - 0.01 {
+            position = max(seconds, clip.start)
+        } else if index < edit.clips.count - 1 {
+            let next = edit.clips[index + 1]
+            if next.start > clip.end { seek(to: next.start) } else { position = max(seconds, next.start) }
+            if next.speed != clip.speed { player.rate = Float(next.speed) }
+        } else {
             pause()
-            seek(to: range.lowerBound)
+            seek(to: edit.start)
         }
     }
 
@@ -135,35 +150,102 @@ final class TrimSession {
             Task { @MainActor in
                 guard let self else { return }
                 self.isSeeking = false
-                if self.position != seconds, !self.isPlaying { self.seek(to: self.position) }
+                if self.position != seconds { self.seek(to: self.position) }
             }
         }
     }
 
-    // MARK: - Trimming
+    // MARK: - Editing
 
-    var isWhole: Bool { range.lowerBound < 0.01 && range.upperBound > duration - 0.01 }
-    var hasChanges: Bool { (isWhole ? nil : range) != record.trim }
+    /// Nil when the finished movie is the recording itself.
+    private var kept: MovieEdit? { edit.changesNothing(of: duration) ? nil : edit }
+    var isWhole: Bool { kept == nil && edit.clips.count == 1 }
+    var hasChanges: Bool { kept != record.edit }
 
-    /// Moving an end shows the frame it lands on.
-    func setStart(_ seconds: TimeInterval) {
+    var canSplit: Bool { edit.canSplit(at: position) }
+    func split() { change { $0.split(at: position) } }
+
+    var canRemoveClip: Bool { edit.clips.count > 1 }
+    func removeClip() {
         pause()
-        outcome = nil
-        range = min(max(seconds, 0), max(range.upperBound - Self.shortest, 0)) ... range.upperBound
-        seek(to: range.lowerBound)
+        change { $0.remove(currentClip) }
     }
 
-    func setEnd(_ seconds: TimeInterval) {
+    var speed: Double {
+        get { edit.clips[currentClip].speed }
+        set {
+            change { $0.setSpeed(newValue, of: currentClip) }
+            if isPlaying { player.rate = Float(newValue) }
+        }
+    }
+
+    func toggleSound() { change { $0.isMuted.toggle() } }
+
+    /// Moving an end shows the frame it lands on.
+    func moveStart(of clip: Int, to seconds: TimeInterval) {
+        drag { $0.moveStart(of: clip, to: seconds) }
+        seek(to: edit.clips[clip].start)
+    }
+
+    func moveEnd(of clip: Int, to seconds: TimeInterval) {
+        drag { $0.moveEnd(of: clip, to: seconds, duration: duration) }
+        seek(to: edit.clips[clip].end)
+    }
+
+    /// Moves the end of the clip on the screen to where it is.
+    func startHere() { change { $0.moveStart(of: currentClip, to: position) } }
+    func endHere() { change { $0.moveEnd(of: currentClip, to: position, duration: duration) } }
+
+    private func drag(_ change: (inout MovieEdit) -> Void) {
         pause()
-        outcome = nil
-        range = range.lowerBound ... max(min(seconds, duration), min(range.lowerBound + Self.shortest, duration))
-        seek(to: range.upperBound)
+        beforeDrag = beforeDrag ?? edit
+        change(&edit)
+    }
+
+    func endDrag() {
+        guard let before = beforeDrag else { return }
+        beforeDrag = nil
+        if before != edit { remember(before) }
     }
 
     func reset() {
         pause()
-        outcome = nil
-        range = 0 ... duration
+        change { $0 = MovieEdit(duration: duration) }
+    }
+
+    private func change(_ change: (inout MovieEdit) -> Void) {
+        let before = edit
+        change(&edit)
+        guard edit != before else { return }
+        remember(before)
+        edited()
+    }
+
+    private func remember(_ edit: MovieEdit) {
+        past.append(edit)
+        future = []
+    }
+
+    var canUndo: Bool { !past.isEmpty }
+    var canRedo: Bool { !future.isEmpty }
+
+    func undo() {
+        guard let last = past.popLast() else { return }
+        future.append(edit)
+        edit = last
+        edited()
+    }
+
+    func redo() {
+        guard let next = future.popLast() else { return }
+        past.append(edit)
+        edit = next
+        edited()
+    }
+
+    private func edited() {
+        player.isMuted = edit.isMuted
+        if edit.clip(at: position) == nil { scrub(to: position) }
     }
 
     // MARK: - Exporting
@@ -172,14 +254,15 @@ final class TrimSession {
     func save() { send { try self.actions.save($0); return .saved(bytes: Self.size($0)) } }
     func cancelExport() { export?.cancel() }
     /// What another app gets, written when it asks.
-    func file() async throws -> URL { try await write(Request(range: range, gif: format == .gif ? gif : nil)) }
+    func file() async throws -> URL { try await write(Request(edit: edit, gif: format == .gif ? gif : nil)) }
     func finish() { actions.finish() }
 
-    /// Keeps the trim in the history. The original stays next to it.
+    /// Keeps the edit in the history. The original stays next to it.
     func commit() async throws {
         guard hasChanges else { return }
-        let file = isWhole ? nil : try await write(Request(range: range, gif: nil))
-        try await actions.keep(isWhole ? nil : range, file, MovieFile.frame(movie, at: range.lowerBound))
+        let kept = kept
+        let file = if let kept { try await write(Request(edit: kept, gif: nil)) } else { URL?.none }
+        try await actions.keep(kept, file, MovieFile.frame(movie, edit: kept ?? edit))
         written = nil
     }
 
@@ -198,7 +281,7 @@ final class TrimSession {
     }
 
     private func write(_ request: Request) async throws -> URL {
-        if request.gif == nil, isWhole { return movie }
+        if request.gif == nil, request.edit.changesNothing(of: duration) { return movie }
         if let written, written.request == request { return written.url }
         // Two exports would write over the same file.
         export?.cancel()
@@ -212,9 +295,9 @@ final class TrimSession {
         let movie = movie
         let export = Task {
             if let gif = request.gif {
-                try await GIFFile.write(movie, range: request.range, options: gif, to: output, progress: report)
+                try await GIFFile.write(movie, edit: request.edit, options: gif, to: output, progress: report)
             } else {
-                try await MovieFile.trim(movie, to: request.range, output: output, progress: report)
+                try await MovieFile.write(movie, edit: request.edit, to: output, progress: report)
             }
             try Task.checkCancellation()
             return output

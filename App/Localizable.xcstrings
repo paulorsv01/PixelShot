@@ -218,6 +218,16 @@
         }
       }
     },
+    "Actual Size" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamanho Real"
+          }
+        }
+      }
+    },
     "Add" : {
       "localizations" : {
         "pt-BR" : {
@@ -921,6 +931,16 @@
         }
       }
     },
+    "Close All" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fechar Tudo"
+          }
+        }
+      }
+    },
     "Code" : {
       "localizations" : {
         "pt-BR" : {
@@ -1217,6 +1237,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apagar"
+          }
+        }
+      }
+    },
+    "Delete Clip" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar trecho"
           }
         }
       }
@@ -1571,6 +1601,16 @@
         }
       }
     },
+    "For scripts and coding agents on this Mac. A capture still waits for you to allow it." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para scripts e agentes de código neste Mac. Cada captura ainda espera você permitir."
+          }
+        }
+      }
+    },
     "Format" : {
       "localizations" : {
         "pt-BR" : {
@@ -1601,12 +1641,32 @@
         }
       }
     },
+    "Free" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Livre"
+          }
+        }
+      }
+    },
     "Freeze it. Then take what you need." : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Congele a tela. Leve o que quiser."
+          }
+        }
+      }
+    },
+    "From pictures and recordings. You go on seeing them." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das capturas e gravações. Você continua vendo todas."
           }
         }
       }
@@ -1637,6 +1697,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Antes, volte e deixe o app ver a tela"
+          }
+        }
+      }
+    },
+    "Go back to the recording as it was" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voltar à gravação como ela era"
           }
         }
       }
@@ -1711,6 +1781,26 @@
         }
       }
     },
+    "Hide desktop icons and widgets" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar ícones e widgets da mesa"
+          }
+        }
+      }
+    },
+    "Hide notifications" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar notificações"
+          }
+        }
+      }
+    },
     "Highlight" : {
       "localizations" : {
         "pt-BR" : {
@@ -1737,6 +1827,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Histórico"
+          }
+        }
+      }
+    },
+    "How fast this clip plays" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocidade deste trecho"
           }
         }
       }
@@ -1811,16 +1911,6 @@
         }
       }
     },
-    "Keep the trim and close" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manter o corte e fechar"
-          }
-        }
-      }
-    },
     "Keep your changes?" : {
       "localizations" : {
         "pt-BR" : {
@@ -1891,12 +1981,42 @@
         }
       }
     },
+    "Leave the sound out (M)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirar o som (M)"
+          }
+        }
+      }
+    },
     "Length" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Medida"
+          }
+        }
+      }
+    },
+    "Let Clicks Through" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deixar os Cliques Passarem"
+          }
+        }
+      }
+    },
+    "Let commands use PixelShot" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir que comandos usem o PixelShot"
           }
         }
       }
@@ -2561,6 +2681,16 @@
         }
       }
     },
+    "Pins" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixados"
+          }
+        }
+      }
+    },
     "Pixelated" : {
       "localizations" : {
         "pt-BR" : {
@@ -2600,6 +2730,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O PixelShot já vê a tela"
+          }
+        }
+      }
+    },
+    "PixelShot can't save in “%@”. Choose the folder again in Settings, Saving." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O PixelShot não consegue salvar em “%@”. Escolha a pasta de novo em Ajustes, Arquivos."
           }
         }
       }
@@ -3584,6 +3724,36 @@
         }
       }
     },
+    "Speed" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocidade"
+          }
+        }
+      }
+    },
+    "Split" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dividir"
+          }
+        }
+      }
+    },
+    "Split here (S)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dividir aqui (S)"
+          }
+        }
+      }
+    },
     "Spotlight" : {
       "localizations" : {
         "pt-BR" : {
@@ -3746,6 +3916,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tirar uma foto (V)"
+          }
+        }
+      }
+    },
+    "Take Clicks Again" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receber Cliques de Novo"
+          }
+        }
+      }
+    },
+    "Take this clip out (⌫)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirar este trecho (⌫)"
           }
         }
       }
@@ -4116,6 +4306,36 @@
         }
       }
     },
+    "Turn Sound Off" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desativar som"
+          }
+        }
+      }
+    },
+    "Turn Sound On" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ativar som"
+          }
+        }
+      }
+    },
+    "Turn the sound on (M)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ativar o som (M)"
+          }
+        }
+      }
+    },
     "Turn them off in Screenshots" : {
       "localizations" : {
         "pt-BR" : {
@@ -4212,16 +4432,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use a barra de menus"
-          }
-        }
-      }
-    },
-    "Use the whole recording again" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar a gravação inteira de novo"
           }
         }
       }
@@ -4382,126 +4592,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sua vez"
-          }
-        }
-      }
-    },
-    "Let Clicks Through" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deixar os Cliques Passarem"
-          }
-        }
-      }
-    },
-    "Actual Size" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tamanho Real"
-          }
-        }
-      }
-    },
-    "Close All" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fechar Tudo"
-          }
-        }
-      }
-    },
-    "Pins" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fixados"
-          }
-        }
-      }
-    },
-    "Take Clicks Again" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Receber Cliques de Novo"
-          }
-        }
-      }
-    },
-    "Hide desktop icons and widgets" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ocultar ícones e widgets da mesa"
-          }
-        }
-      }
-    },
-    "Hide notifications" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ocultar notificações"
-          }
-        }
-      }
-    },
-    "From pictures and recordings. You go on seeing them." : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das capturas e gravações. Você continua vendo todas."
-          }
-        }
-      }
-    },
-    "Free" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Livre"
-          }
-        }
-      }
-    },
-    "PixelShot can't save in “%@”. Choose the folder again in Settings, Saving." : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O PixelShot não consegue salvar em “%@”. Escolha a pasta de novo em Ajustes, Arquivos."
-          }
-        }
-      }
-    },
-    "Let commands use PixelShot" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir que comandos usem o PixelShot"
-          }
-        }
-      }
-    },
-    "For scripts and coding agents on this Mac. A capture still waits for you to allow it." : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para scripts e agentes de código neste Mac. Cada captura ainda espera você permitir."
           }
         }
       }

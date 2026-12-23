@@ -212,22 +212,34 @@ import Testing
         #expect(store.records().map(\.id) == [recordings[0].id, recordings[1].id, screenshot.id])
     }
 
-    @Test func trimmingKeepsTheOriginalAndCanBeUndone() throws {
+    @Test func editingAMovieKeepsTheOriginalAndCanBeUndone() throws {
         let folder = TemporaryFolder()
         let store = ShotStore(root: folder.url.appending(path: "History"))
         var shot = recording()
         try store.add(shot, movie: movie(in: folder.url), firstFrame: secretImage())
 
-        shot.trim = 2 ... 5
-        try store.saveTrim(shot, movie: movie(in: folder.url, bytes: 500), firstFrame: secretImage())
+        shot.edit = MovieEdit(keeping: 2 ... 5)
+        try store.saveMovieEdit(shot, movie: movie(in: folder.url, bytes: 500), firstFrame: secretImage())
         let saved = try store.record(shot.id)
         #expect(saved.playedDuration == 3)
         #expect(try Data(contentsOf: store.movieURL(saved)).count == 500)
         #expect(try Data(contentsOf: store.originalMovieURL(shot.id)).count == 200_000)
 
-        shot.trim = nil
-        try store.saveTrim(shot, movie: nil, firstFrame: secretImage())
+        shot.edit = nil
+        try store.saveMovieEdit(shot, movie: nil, firstFrame: secretImage())
         #expect(try Data(contentsOf: store.movieURL(store.record(shot.id))).count == 200_000)
         #expect(store.totalBytes(of: [shot]) < 250_000)
+    }
+
+    @Test func aRecordingTrimmedBefore04StaysTrimmed() throws {
+        let folder = TemporaryFolder()
+        let store = ShotStore(root: folder.url.appending(path: "History"))
+        let shot = recording()
+        try store.add(shot, movie: movie(in: folder.url), firstFrame: secretImage())
+        let file = folder.url.appending(path: "History/\(shot.id.uuidString)/shot.json")
+        var stored = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        stored["trim"] = [2, 5]
+        try JSONSerialization.data(withJSONObject: stored).write(to: file)
+        #expect(try store.record(shot.id).edit == MovieEdit(keeping: 2 ... 5))
     }
 }

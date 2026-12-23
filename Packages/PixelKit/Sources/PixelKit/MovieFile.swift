@@ -84,20 +84,22 @@ public enum MovieFile {
         throw MovieFileError.unreadable
     }
 
-    /// Encodes the kept part again. Copying the compressed frames would be faster, but it leaves the seconds before
-    /// the cut inside the file, where whoever receives it can recover them.
+    /// Encodes what stays again. Copying the compressed frames would be faster, but it leaves the seconds before
+    /// a cut inside the file, where whoever receives it can recover them.
     ///
     /// Reports from 0 to 1 how much is done. Cancelling the task stops it.
-    public static func trim(
-        _ url: URL, to range: ClosedRange<TimeInterval>, output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
+    public static func write(
+        _ url: URL, edit: MovieEdit, to output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
-        let asset = AVURLAsset(url: url)
+        let movie = try await FinishedMovie(url, edit: edit)
         try await export(
-            asset, preset: AVAssetExportPresetHighestQuality,
-            range: CMTimeRange(start: time(range.lowerBound), end: time(range.upperBound)),
-            // The preset alone still copies frames that are already compressed. A composition makes it draw them.
-            composition: AVVideoComposition.videoComposition(withPropertiesOf: asset), to: output, progress: progress
+            movie.asset, preset: AVAssetExportPresetHighestQuality, composition: movie.composition, to: output, progress: progress
         )
+    }
+
+    /// The first picture of the finished movie.
+    public static func frame(_ url: URL, edit: MovieEdit) async throws -> CGImage {
+        try await generator(FinishedMovie(url, edit: edit)).image(at: .zero).image
     }
 
     /// A movie of the camera that was made together with a recording.
@@ -167,12 +169,15 @@ public enum MovieFile {
     }
 
     private static func export(
-        _ asset: AVAsset, preset: String, range: CMTimeRange? = nil, composition: AVVideoComposition? = nil,
+        _ asset: AVAsset, preset: String, composition: AVVideoComposition? = nil,
         mix: AVAudioMix? = nil, to output: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
         guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw MovieFileError.exportFailed }
-        if let range { session.timeRange = range }
         session.videoComposition = composition
+        // Voices keep their pitch when a clip plays faster.
+        session.audioTimePitchAlgorithm = .spectral
+        // Without an end, changing the speed leaves up to an eighth of a second of silence after the last picture.
+        session.timeRange = try await CMTimeRange(start: .zero, duration: asset.load(.duration))
         session.audioMix = mix
         session.shouldOptimizeForNetworkUse = true
         try? FileManager.default.removeItem(at: output)
@@ -184,8 +189,16 @@ public enum MovieFile {
         try await session.export(to: output, as: .mp4)
     }
 
-    static func generator(_ url: URL) -> AVAssetImageGenerator {
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+    static func generator(_ url: URL) -> AVAssetImageGenerator { generator(AVURLAsset(url: url)) }
+
+    static func generator(_ movie: FinishedMovie) -> AVAssetImageGenerator {
+        let generator = generator(movie.asset)
+        generator.videoComposition = movie.composition
+        return generator
+    }
+
+    private static func generator(_ asset: AVAsset) -> AVAssetImageGenerator {
+        let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero

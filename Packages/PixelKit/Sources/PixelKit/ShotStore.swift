@@ -8,6 +8,12 @@ public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
         case imported
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, createdAt, kind, appName, bundleIdentifier, windowTitle, name, isFavorite, pixelWidth, pixelHeight, scale, duration, document
+        /// The name from when trimming was all there was.
+        case edit = "trim"
+    }
+
     public let id: UUID
     public let createdAt: Date
     public let kind: Kind
@@ -22,15 +28,15 @@ public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
     public let scale: CGFloat
     /// The length in seconds of a recording.
     public let duration: TimeInterval?
-    /// The part of a recording to use, in seconds. Nil uses all of it.
-    public var trim: ClosedRange<TimeInterval>?
+    /// What was made of a recording. Nil leaves it as it was recorded.
+    public var edit: MovieEdit?
     public var document: ShotDocument
 
     public init(
         id: UUID = UUID(), createdAt: Date, kind: Kind, appName: String? = nil,
         bundleIdentifier: String? = nil, windowTitle: String? = nil, name: String? = nil,
         isFavorite: Bool = false, pixelWidth: Int, pixelHeight: Int, scale: CGFloat,
-        duration: TimeInterval? = nil, trim: ClosedRange<TimeInterval>? = nil, document: ShotDocument = ShotDocument()
+        duration: TimeInterval? = nil, edit: MovieEdit? = nil, document: ShotDocument = ShotDocument()
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -44,14 +50,14 @@ public struct ShotRecord: Codable, Hashable, Identifiable, Sendable {
         self.pixelHeight = pixelHeight
         self.scale = scale
         self.duration = duration
-        self.trim = trim
+        self.edit = edit
         self.document = document
     }
 
     public var isRecording: Bool { kind == .recording }
 
-    /// How long a recording plays after trimming.
-    public var playedDuration: TimeInterval? { trim.map { $0.upperBound - $0.lowerBound } ?? duration }
+    /// How long the finished recording plays.
+    public var playedDuration: TimeInterval? { edit?.length ?? duration }
 
     public var title: String {
         [name, windowTitle, appName].compactMap(\.self).first { !$0.isEmpty } ?? (isRecording ? "Recording" : "Screenshot")
@@ -93,7 +99,7 @@ public struct ShotStore: Sendable {
     private enum File {
         static let original = "original.png"
         static let movie = "original.mp4"
-        static let trimmedMovie = "trimmed.mp4"
+        static let editedMovie = "trimmed.mp4"
         static let record = "shot.json"
         static let thumbnail = "thumbnail.png"
         static let wallpaper = "wallpaper.png"
@@ -146,20 +152,20 @@ public struct ShotStore: Sendable {
         return try ImageFile.png(render(record), scale: record.scale)
     }
 
-    /// Everything that was recorded, whatever was trimmed later.
+    /// Everything that was recorded, whatever was made of it later.
     public func originalMovieURL(_ id: UUID) -> URL { folder(id).appending(path: File.movie) }
 
     /// The finished movie, exactly as it is copied, saved or dragged out.
     public func movieURL(_ record: ShotRecord) -> URL {
-        record.trim == nil ? originalMovieURL(record.id) : trimmedMovieURL(record.id)
+        record.edit == nil ? originalMovieURL(record.id) : editedMovieURL(record.id)
     }
 
-    /// Keeps the trimmed movie next to the original, which stays as it was recorded.
-    /// Without a trim in the record, the original becomes the finished movie again.
-    public func saveTrim(_ record: ShotRecord, movie: URL?, firstFrame: CGImage) throws {
-        let trimmed = trimmedMovieURL(record.id)
-        try? FileManager.default.removeItem(at: trimmed)
-        if let movie { try FileManager.default.moveItem(at: movie, to: trimmed) }
+    /// Keeps the edited movie next to the original, which stays as it was recorded.
+    /// Without an edit in the record, the original becomes the finished movie again.
+    public func saveMovieEdit(_ record: ShotRecord, movie: URL?, firstFrame: CGImage) throws {
+        let edited = editedMovieURL(record.id)
+        try? FileManager.default.removeItem(at: edited)
+        if let movie { try FileManager.default.moveItem(at: movie, to: edited) }
         try ImageFile.thumbnail(firstFrame).write(to: thumbnailURL(record.id), options: .atomic)
         try writeRecord(record)
     }
@@ -270,7 +276,7 @@ public struct ShotStore: Sendable {
 
     private func wallpaperURL(_ id: UUID) -> URL { folder(id).appending(path: File.wallpaper) }
 
-    private func trimmedMovieURL(_ id: UUID) -> URL { folder(id).appending(path: File.trimmedMovie) }
+    private func editedMovieURL(_ id: UUID) -> URL { folder(id).appending(path: File.editedMovie) }
 
     private func create(_ record: ShotRecord, writeFiles: () throws -> Void) throws {
         let folder = folder(record.id)

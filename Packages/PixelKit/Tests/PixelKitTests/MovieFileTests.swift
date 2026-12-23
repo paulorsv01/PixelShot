@@ -51,11 +51,34 @@ struct MovieFileTests {
         let movie = folder.url.appending(path: "movie.mp4")
         try await SyntheticMovie.write([SyntheticMovie.red, SyntheticMovie.green, .blue], to: movie)
         let trimmed = folder.url.appending(path: "trimmed.mp4")
-        try await MovieFile.trim(movie, to: 1.2 ... 2.6, output: trimmed)
+        try await MovieFile.write(movie, edit: MovieEdit(keeping: 1.2 ... 2.6), to: trimmed)
         #expect(try await abs(MovieFile.details(trimmed).duration - 1.4) < 0.11)
         #expect(try await Hue(MovieFile.frame(trimmed)) == .green)
         #expect(try await Hue(MovieFile.frame(trimmed, at: 1.2)) == .blue)
         #expect(try await MovieFile.storedFrameCount(trimmed) <= 15)
+    }
+
+    @Test func aMovieGoesOutWithoutItsMiddleAndAsFastAsItWasTold() async throws {
+        let folder = try TemporaryFolder.created()
+        let movie = folder.url.appending(path: "movie.mp4")
+        try await SyntheticMovie.write([SyntheticMovie.red, SyntheticMovie.green, .blue, SyntheticMovie.red], audioTracks: 1, to: movie)
+        var edit = MovieEdit(duration: 4)
+        edit.split(at: 1)
+        edit.split(at: 2)
+        edit.remove(1)
+        edit.setSpeed(2, of: 1)
+        let output = folder.url.appending(path: "output.mp4")
+        try await MovieFile.write(movie, edit: edit, to: output)
+        #expect(try await abs(MovieFile.details(output).duration - 2) < 0.1)
+        #expect(try await MovieFile.audioTrackCount(output) == 1)
+        for (second, expected) in [(0.5, Hue.red), (1.2, .blue), (1.8, .red)] {
+            #expect(try await Hue(MovieFile.frame(output, at: second)) == expected, "at \(second) s")
+        }
+        #expect(try await MovieFile.storedFrameCount(output) <= 122)
+
+        edit.isMuted = true
+        try await MovieFile.write(movie, edit: edit, to: output)
+        #expect(try await MovieFile.audioTrackCount(output) == 0)
     }
 }
 

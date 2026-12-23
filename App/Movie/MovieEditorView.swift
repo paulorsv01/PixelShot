@@ -2,11 +2,11 @@ import AVFoundation
 import PixelKit
 import SwiftUI
 
-/// Cuts the ends of a recording and turns it into a movie or a GIF.
-struct TrimView: View {
-    @Bindable var session: TrimSession
+/// Cuts a recording, changes how fast it goes and turns it into a movie or a GIF.
+struct MovieEditorView: View {
+    @Bindable var session: MovieSession
 
-    static let minSize = CGSize(width: 760, height: 520)
+    static let minSize = CGSize(width: 860, height: 520)
 
     var body: some View {
         MovieSurface(session: session)
@@ -23,16 +23,21 @@ struct TrimView: View {
             .navigationTitle(session.record.title)
             .navigationSubtitle(Text(verbatim: "\(session.record.pixelWidth) × \(session.record.pixelHeight) px"))
             .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Undo", systemImage: "arrow.uturn.backward") { session.undo() }.disabled(!session.canUndo)
+                    Button("Redo", systemImage: "arrow.uturn.forward") { session.redo() }.disabled(!session.canRedo)
+                }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Use Everything", systemImage: "arrow.uturn.backward") { session.reset() }
-                        .help("Use the whole recording again")
+                    Button("Use Everything", systemImage: "arrow.counterclockwise") { session.reset() }
+                        .help("Go back to the recording as it was")
                         .disabled(session.isWhole)
                 }
                 ToolbarSpacer(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { session.finish() }
                         .buttonStyle(MainActionStyle())
-                        .help("Keep the trim and close")
+                        .help("Keep the changes and close")
                         .disabled(session.progress != nil)
                 }
             }
@@ -51,10 +56,11 @@ struct TrimView: View {
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .controlSize(.extraLarge)
-                Timeline(session: session)
+                MovieTimeline(session: session)
             }
             HStack(spacing: Space.m) {
-                TrimReadout(session: session)
+                PlayedTime(session: session)
+                ClipTools(session: session)
                 Spacer(minLength: Space.l)
                 ExportControls(session: session)
             }
@@ -65,30 +71,69 @@ struct TrimView: View {
     }
 }
 
-/// The length that stays, and where it starts and ends in the recording.
-private struct TrimReadout: View {
-    let session: TrimSession
+/// How far into the finished movie it is, and how long that is.
+private struct PlayedTime: View {
+    let session: MovieSession
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text(verbatim: tenths(session.range.upperBound - session.range.lowerBound)).font(.readout)
-            Text(verbatim: "\(tenths(session.range.lowerBound)) – \(tenths(session.range.upperBound))")
-                .font(.itemDetail.monospacedDigit())
-                .foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+            Text(verbatim: session.playedTime.tenths).font(.readout)
+            Text(verbatim: "/ \(session.edit.length.tenths)").font(.itemDetail.monospacedDigit()).foregroundStyle(.secondary)
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Length")
-        .accessibilityValue(Text(verbatim: tenths(session.range.upperBound - session.range.lowerBound)))
+        .accessibilityValue(Text(verbatim: session.edit.length.tenths))
     }
 }
 
-private func tenths(_ seconds: TimeInterval) -> String {
-    Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: 1)))
+/// What can be done to the clip under the playhead, and the sound of all of them.
+private struct ClipTools: View {
+    @Bindable var session: MovieSession
+
+    var body: some View {
+        GlassEffectContainer {
+            HStack(spacing: Space.s) {
+                Group {
+                    Button("Split", systemImage: "scissors") { session.split() }
+                        .help("Split here (S)")
+                        .disabled(!session.canSplit)
+                    Button("Delete Clip", systemImage: "trash") { session.removeClip() }
+                        .help("Take this clip out (⌫)")
+                        .disabled(!session.canRemoveClip)
+                }
+                .labelStyle(.iconOnly)
+                .buttonBorderShape(.circle)
+                Menu {
+                    Picker("Speed", selection: $session.speed) {
+                        ForEach(MovieEdit.speeds, id: \.self) { Text(verbatim: $0.times).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Text(verbatim: session.speed.times).monospacedDigit()
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("How fast this clip plays")
+                .accessibilityLabel("Speed")
+                Button(
+                    session.edit.isMuted ? "Turn Sound On" : "Turn Sound Off",
+                    systemImage: session.edit.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", action: session.toggleSound
+                )
+                .contentTransition(.symbolEffect(.replace))
+                .labelStyle(.iconOnly)
+                .buttonBorderShape(.circle)
+                .help(session.edit.isMuted ? "Turn the sound on (M)" : "Leave the sound out (M)")
+            }
+            .buttonStyle(.glass)
+            .controlSize(.extraLarge)
+        }
+    }
 }
 
 private struct ExportControls: View {
-    @Bindable var session: TrimSession
+    @Bindable var session: MovieSession
 
     var body: some View {
         if let progress = session.progress {
@@ -101,7 +146,7 @@ private struct ExportControls: View {
             HStack(spacing: Space.m) {
                 feedback
                 if session.format == .gif { gifOptions }
-                Segments(values: TrimSession.Format.allCases, selection: $session.format, height: 36) {
+                Segments(values: MovieSession.Format.allCases, selection: $session.format, height: 36) {
                     Text(verbatim: $0 == .gif ? "GIF" : "MP4")
                 }
                 GlassEffectContainer {
@@ -134,11 +179,11 @@ private struct ExportControls: View {
     private var gifOptions: some View {
         Menu {
             Picker("Longest Side", selection: $session.gif.maxPixels) {
-                ForEach(TrimSession.gifSizes, id: \.self) { Text(verbatim: "\($0) px").tag($0) }
+                ForEach(MovieSession.gifSizes, id: \.self) { Text(verbatim: "\($0) px").tag($0) }
             }
             .pickerStyle(.inline)
             Picker("Frames per Second", selection: $session.gif.framesPerSecond) {
-                ForEach(TrimSession.gifRates, id: \.self) { Text(verbatim: "\($0) fps").tag($0) }
+                ForEach(MovieSession.gifRates, id: \.self) { Text(verbatim: "\($0) fps").tag($0) }
             }
             .pickerStyle(.inline)
         } label: {
@@ -152,7 +197,7 @@ private struct ExportControls: View {
     }
 }
 
-private extension TrimSession.Outcome {
+private extension MovieSession.Outcome {
     var title: LocalizedStringKey {
         switch self {
         case let .copied(bytes): "Copied · \(bytes.formatted(.byteCount(style: .file)))"
@@ -163,7 +208,7 @@ private extension TrimSession.Outcome {
 
 /// Writes the file only when an app actually receives it.
 private struct ShareableRecording: Transferable {
-    let session: TrimSession
+    let session: MovieSession
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .gif) { try await SentTransferredFile($0.session.file()) }
@@ -173,138 +218,10 @@ private struct ShareableRecording: Transferable {
     }
 }
 
-// MARK: - Timeline
-
-/// Frames of the recording with a handle on each end of what stays.
-private struct Timeline: View {
-    let session: TrimSession
-
-    private enum Grip { case start, end, playhead }
-    @State private var grip: Grip?
-    @State private var width: CGFloat = 0
-
-    private static let height: CGFloat = 48
-    private static let handle: CGFloat = 14
-    private var scale: TimelineScale { TimelineScale(width: width, inset: Self.handle, duration: session.duration) }
-
-    var body: some View {
-        let start = scale.x(session.range.lowerBound), end = scale.x(session.range.upperBound)
-        ZStack(alignment: .leading) {
-            filmstrip
-            shade(from: Self.handle, to: start)
-            shade(from: end, to: width - Self.handle)
-            Playhead(session: session, scale: scale)
-            frame.frame(width: max(0, end - start) + Self.handle * 2).offset(x: start - Self.handle)
-            handle(.leading, at: start - Self.handle, value: session.range.lowerBound, set: session.setStart)
-            handle(.trailing, at: end, value: session.range.upperBound, set: session.setEnd)
-        }
-        .frame(height: Self.height)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
-        .gesture(DragGesture(minimumDistance: 0).onChanged(drag).onEnded { _ in grip = nil })
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .task(id: Int(width / 100)) {
-            guard width > 0 else { return }
-            let aspect = CGFloat(session.record.pixelWidth) / CGFloat(session.record.pixelHeight)
-            // Very narrow recordings would ask for hundreds of pictures.
-            await session.loadFilmstrip(count: min(40, max(4, Int((width / (Self.height * aspect)).rounded(.up)))), height: Int(Self.height) * 2)
-        }
-    }
-
-    private var filmstrip: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(session.filmstrip.enumerated()), id: \.offset) { _, image in
-                Color.clear.overlay { Image(decorative: image, scale: 1).resizable().scaledToFill() }.clipped()
-            }
-        }
-        .frame(height: Self.height)
-        .background(.quaternary)
-        .clipShape(.rect(cornerRadius: Space.xs))
-        .padding(.horizontal, Self.handle)
-        .accessibilityHidden(true)
-    }
-
-    private func shade(from: CGFloat, to: CGFloat) -> some View {
-        Rectangle().fill(.black.opacity(0.6)).frame(width: max(0, to - from)).offset(x: from).allowsHitTesting(false)
-    }
-
-    /// Neutral until something is cut, so that the accent means there is a trim.
-    private var tint: AnyShapeStyle { session.isWhole ? AnyShapeStyle(.gray) : AnyShapeStyle(.tint) }
-
-    private var frame: some View {
-        RoundedRectangle(cornerRadius: Space.s).strokeBorder(tint, lineWidth: 2).allowsHitTesting(false)
-    }
-
-    private func handle(
-        _ side: HorizontalEdge, at x: CGFloat, value: TimeInterval, set: @escaping (TimeInterval) -> Void
-    ) -> some View {
-        UnevenRoundedRectangle(cornerRadii: side == .leading
-            ? .init(topLeading: Space.s, bottomLeading: Space.s) : .init(bottomTrailing: Space.s, topTrailing: Space.s))
-            .fill(tint)
-            .overlay {
-                Capsule().fill(session.isWhole ? AnyShapeStyle(.white) : AnyShapeStyle(Color.ink)).frame(width: 2, height: 16)
-            }
-            .frame(width: Self.handle)
-            .offset(x: x)
-            .pointerStyle(.frameResize(position: side == .leading ? .leading : .trailing))
-            .accessibilityElement()
-            .accessibilityLabel(side == .leading ? "Start" : "End")
-            .accessibilityValue(Text(verbatim: tenths(value)))
-            .accessibilityAdjustableAction { set(value + ($0 == .increment ? 0.1 : -0.1)) }
-    }
-
-    private func drag(_ drag: DragGesture.Value) {
-        if grip == nil {
-            let x = drag.startLocation.x, start = scale.x(session.range.lowerBound), end = scale.x(session.range.upperBound)
-            // A little more than the handle itself, since missing it would move the playhead instead.
-            grip = (start - Self.handle * 1.5 ... start + 2).contains(x) ? .start
-                : (end - 2 ... end + Self.handle * 1.5).contains(x) ? .end : .playhead
-        }
-        switch grip {
-        // Handles are held by their middle, which sits outside the moment they mark.
-        case .start: session.setStart(scale.seconds(drag.location.x + Self.handle / 2))
-        case .end: session.setEnd(scale.seconds(drag.location.x - Self.handle / 2))
-        case .playhead, nil: session.scrub(to: scale.seconds(drag.location.x))
-        }
-    }
-}
-
-struct TimelineScale {
-    let width: CGFloat
-    /// Room on each side, where the handles go when nothing is cut.
-    let inset: CGFloat
-    let duration: TimeInterval
-
-    func x(_ seconds: TimeInterval) -> CGFloat {
-        inset + (duration > 0 ? seconds / duration : 0) * max(0, width - inset * 2)
-    }
-
-    func seconds(_ x: CGFloat) -> TimeInterval {
-        let length = width - inset * 2
-        return length > 0 ? min(max((x - inset) / length, 0), 1) * duration : 0
-    }
-}
-
-/// Apart from the timeline, because it moves with every frame.
-private struct Playhead: View {
-    let session: TrimSession
-    let scale: TimelineScale
-
-    var body: some View {
-        Rectangle()
-            .fill(.white)
-            .frame(width: 2)
-            .shadow(color: .black.opacity(0.6), radius: 1)
-            .offset(x: scale.x(session.position) - 1)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Picture
 
 private struct MovieSurface: NSViewRepresentable {
-    let session: TrimSession
+    let session: MovieSession
 
     func makeNSView(context _: Context) -> MovieView { MovieView(session) }
     func updateNSView(_: MovieView, context _: Context) {}
@@ -312,9 +229,9 @@ private struct MovieSurface: NSViewRepresentable {
 
 /// Shows the movie and takes the keys of the window.
 private final class MovieView: NSView {
-    private let session: TrimSession
+    private let session: MovieSession
 
-    init(_ session: TrimSession) {
+    init(_ session: MovieSession) {
         self.session = session
         super.init(frame: .zero)
         let layer = AVPlayerLayer(player: session.player)
@@ -346,12 +263,15 @@ private final class MovieView: NSView {
         switch event.specialKey {
         case .leftArrow: return session.step(by: isFast ? -10 : -1)
         case .rightArrow: return session.step(by: isFast ? 10 : 1)
+        case .delete, .deleteForward: return session.removeClip()
         default: break
         }
         switch event.charactersIgnoringModifiers?.lowercased() {
         case " ": session.togglePlay()
-        case "i": session.setStart(session.position)
-        case "o": session.setEnd(session.position)
+        case "i": session.startHere()
+        case "o": session.endHere()
+        case "s": session.split()
+        case "m": session.toggleSound()
         default: super.keyDown(with: event)
         }
     }
@@ -361,6 +281,7 @@ private final class MovieView: NSView {
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "c": session.copy()
         case "s": session.save()
+        case "z": event.modifierFlags.contains(.shift) ? session.redo() : session.undo()
         default: return super.performKeyEquivalent(with: event)
         }
         return true
