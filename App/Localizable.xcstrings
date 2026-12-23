@@ -4485,6 +4485,26 @@
           }
         }
       }
+    },
+    "Let commands use PixelShot" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir que comandos usem o PixelShot"
+          }
+        }
+      }
+    },
+    "For scripts and coding agents on this Mac. A capture still waits for you to allow it." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para scripts e agentes de código neste Mac. Cada captura ainda espera você permitir."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -40,7 +40,8 @@ maintainer included. The command line only talks to the app it is embedded in.
 - **Coordinates are image pixels from the top-left.** `PixelPoint` and `PixelRect` say so. Screen points, which
   start at the bottom, are converted only where windows are placed and events arrive.
 - **The screen belongs to the user.** A command never gets a picture without Return on the frozen screen, except
-  for the apps allowed in the settings. Keep that decision in `AppModel.respond(to:)`.
+  for the apps allowed in the settings, and there is no socket to ask on until they turn it on. Keep that decision in
+  `AppModel.respond(to:)`.
 - **The app lives in a sandbox without a network.** Whatever needs more doesn't belong in it. A folder opens only when people
   choose it, and a bookmark is what remembers that. Files for other apps go to `URL.untilNextLaunch`, because macOS keeps
   everybody out of the container, where only the socket of the command line is. `AppFolder.home` is the home of the user.

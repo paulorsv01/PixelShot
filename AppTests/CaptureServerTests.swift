@@ -36,6 +36,19 @@ struct CaptureServerTests {
         #expect(HostRequest.socketURL(bundleIdentifier: bundle).path(percentEncoded: false).hasPrefix(NSHomeDirectory()))
     }
 
+    /// A door for other programs that opens by itself is one that nobody knows about.
+    @Test func commandsAreOffUntilSomebodyWantsThem() throws {
+        let name = "CaptureServerTests-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(!Preferences(defaults: defaults).answersCommands)
+        // Whoever used them with an earlier version doesn't have to find out why they stopped.
+        defaults.set(["com.example.app"], forKey: "unattendedApps")
+        #expect(Preferences(defaults: defaults).answersCommands)
+        Preferences(defaults: defaults).answersCommands = false
+        #expect(!Preferences(defaults: defaults).answersCommands)
+    }
+
     @Test func answersEachRequestAndRefusesNonsense() async throws {
         let id = UUID()
         let wanted = HostRequest.capture(.window(bundleIdentifier: "com.example.app", number: nil))

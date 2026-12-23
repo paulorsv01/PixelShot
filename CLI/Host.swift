@@ -73,6 +73,7 @@ enum Host {
     private static func connect() async throws -> Int32 {
         let path = HostRequest.socketURL(bundleIdentifier: bundleIdentifier).path(percentEncoded: false)
         if let socket = try open(path) { return socket }
+        guard !isRunning else { throw turnedOff }
         guard let app = bundle?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
             throw Failure("PixelShot is not installed. Get it at https://github.com/paulorsv01/PixelShot")
         }
@@ -89,8 +90,15 @@ enum Host {
             try await Task.sleep(for: .milliseconds(100))
             if let socket = try open(path) { return socket }
         }
-        throw Failure("PixelShot did not answer. Open it and try again.")
+        throw isRunning ? turnedOff : Failure("PixelShot did not answer. Open it and try again.")
     }
+
+    private static var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty }
+
+    private static let turnedOff = Failure(
+        "PixelShot doesn't answer commands."
+            + "\n  Turn on “Let commands use PixelShot” in its settings, under Command Line, and run this again."
+    )
 
     /// Nil when nobody listens there, which is how it looks when the app isn't running.
     private static func open(_ path: String) throws -> Int32? {

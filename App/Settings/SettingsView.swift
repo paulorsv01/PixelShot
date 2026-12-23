@@ -13,7 +13,7 @@ struct SettingsView: View {
             Tab("Thumbnail", systemImage: "rectangle.inset.bottomleft.filled") { ThumbnailSettings(preferences: model.preferences) }
             Tab("History", systemImage: "clock") { HistorySettings(model: model) }
             Tab("Shortcuts", systemImage: "command") { ShortcutSettings(model: model) }
-            Tab("Command Line", systemImage: "terminal") { CommandLineSettings(preferences: model.preferences) }
+            Tab("Command Line", systemImage: "terminal") { CommandLineSettings(model: model) }
         }
         .frame(width: 560)
         .toggleStyle(AccentToggleStyle())
@@ -358,12 +358,17 @@ private struct ShortcutSettings: View {
 }
 
 private struct CommandLineSettings: View {
-    @Bindable var preferences: Preferences
+    let model: AppModel
     @State private var isChoosingApp = false
 
     var body: some View {
+        @Bindable var preferences = model.preferences
         Form {
             Section {
+                Toggle(isOn: $preferences.answersCommands) {
+                    Text("Let commands use PixelShot")
+                    Text("For scripts and coding agents on this Mac. A capture still waits for you to allow it.")
+                }
                 LabeledContent("Use it in the Terminal") {
                     Button("Copy Install Command") {
                         NSPasteboard.general.clearContents()
@@ -390,9 +395,11 @@ private struct CommandLineSettings: View {
                 Text("Commands always wait for you to allow a capture, except for windows of these apps.")
                     .foregroundStyle(.secondary)
             }
+            .disabled(!preferences.answersCommands)
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: preferences.answersCommands) { model.answerCommands() }
         .fileImporter(isPresented: $isChoosingApp, allowedContentTypes: [.application]) { result in
             guard case let .success(url) = result, let identifier = Bundle(url: url)?.bundleIdentifier,
                   !preferences.unattendedApps.contains(identifier) else { return }

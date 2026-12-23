@@ -10,7 +10,8 @@ struct CaptureCommand: ParsableCommand {
         discussion: """
         The screen freezes and PixelShot shows what will be captured.
         Return allows it and Esc refuses. Windows of the apps allowed in
-        Settings, Command Line are captured without asking.
+        Settings, Command Line are captured without asking. That is also
+        where "Let commands use PixelShot" has to be on.
         """,
         subcommands: [Area.self, Window.self, Display.self, Interactive.self]
     )

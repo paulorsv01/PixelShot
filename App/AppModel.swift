@@ -89,6 +89,14 @@ final class AppModel {
         }
         // The introduction asks for everything in its own time, whether to look for updates included.
         if preferences.introductionStep == nil { updater?.start() } else { showIntroduction() }
+        answerCommands()
+    }
+
+    /// Opens or closes the socket of the command line, as the settings say.
+    func answerCommands() {
+        server?.stop()
+        server = nil
+        guard preferences.answersCommands else { return }
         let server = CaptureServer(url: HostRequest.socketURL(bundleIdentifier: Self.bundleIdentifier)) { [unowned self] in
             await respond(to: $0)
         }

@@ -68,6 +68,8 @@ final class Preferences {
     var privacyMode: PrivacyMode { didSet { defaults.set(privacyMode.rawValue, forKey: Key.privacyMode) } }
     /// Covers with a black bar instead of a mosaic.
     var redactsSolid: Bool { didSet { defaults.set(redactsSolid, forKey: Key.redactsSolid) } }
+    /// Whether the command line can ask for anything. Off until somebody wants it, because it opens a door to other programs.
+    var answersCommands: Bool { didSet { defaults.set(answersCommands, forKey: Key.answersCommands) } }
     /// Bundle identifiers of apps whose windows commands may capture without asking.
     var unattendedApps: [String] { didSet { defaults.set(unattendedApps, forKey: Key.unattendedApps) } }
     /// Empty until the user chooses some, because they could take over the ones of macOS or of another app.
@@ -115,6 +117,8 @@ final class Preferences {
         privacyMode = defaults.string(forKey: Key.privacyMode).flatMap(PrivacyMode.init) ?? .smart
         redactsSolid = defaults.bool(forKey: Key.redactsSolid)
         unattendedApps = defaults.stringArray(forKey: Key.unattendedApps) ?? []
+        // Whoever chose apps for commands had them on before this could be turned off.
+        answersCommands = defaults.object(forKey: Key.answersCommands) as? Bool ?? (defaults.stringArray(forKey: Key.unattendedApps)?.isEmpty == false)
         let saved = defaults.data(forKey: Key.shortcuts).flatMap { try? JSONDecoder().decode([String: Shortcut?].self, from: $0) }
         shortcuts = (saved ?? [:]).reduce(into: [:]) { result, entry in
             if let action = GlobalAction(rawValue: entry.key), let shortcut = entry.value { result[action] = shortcut }
@@ -169,6 +173,7 @@ final class Preferences {
         static let readsText = "readsText"
         static let privacyMode = "privacyMode"
         static let redactsSolid = "redactsSolid"
+        static let answersCommands = "answersCommands"
         static let unattendedApps = "unattendedApps"
         static let shortcuts = "shortcuts"
         static let introductionStep = "introductionStep"
