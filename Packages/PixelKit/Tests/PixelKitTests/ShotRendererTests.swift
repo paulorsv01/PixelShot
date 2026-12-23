@@ -71,6 +71,33 @@ import Testing
         #expect(output.width == width && output.height == height)
     }
 
+    /// Something that enlarges the original would be a way around every redaction.
+    @Test(arguments: Layer.RedactionLook.allCases) func aLoupeShowsNothingOfWhatIsRedacted(look: Layer.RedactionLook) throws {
+        func bytes(isLower: Bool) throws -> [UInt8] {
+            let canvas = Canvas(width: 200, height: 100)
+            // The mosaic takes two colours from what it covers, so they stay the same and change places.
+            for x in 0 ..< 5 { canvas.fill(PixelRect(x: 20 + x * 4, y: isLower ? 30 : 20, width: 2, height: 6), .black) }
+            let area = CGRect(x: 16, y: 16, width: 28, height: 24)
+            let document = ShotDocument(layers: [
+                Layer(content: .loupe(Loupe(area.insetBy(dx: -4, dy: -4), center: CGPoint(x: 140, y: 50), zoom: 2))),
+                Layer(content: .redaction(area), style: .init(redaction: look)),
+            ])
+            let picture = try #require(ShotRenderer().render(canvas.image, document: document))
+            return try #require(PixelBuffer(picture)).bytes
+        }
+        #expect(try bytes(isLower: false) == bytes(isLower: true))
+    }
+
+    @Test func aLoupeShowsItsPartLarger() throws {
+        let canvas = Canvas(width: 200, height: 100)
+        canvas.fill(PixelRect(x: 20, y: 20, width: 4, height: 4), .blue)
+        let loupe = Layer(content: .loupe(Loupe(CGRect(x: 12, y: 12, width: 20, height: 20), center: CGPoint(x: 140, y: 50), zoom: 4)))
+        let picture = try #require(ShotRenderer().render(canvas.image, document: ShotDocument(layers: [loupe])))
+        let output = try #require(PixelBuffer(picture))
+        #expect(output.color(140, 50) == output.color(22, 22))
+        #expect(output.color(134, 44) == output.color(22, 22) && output.color(128, 38) == output.color(100, 5))
+    }
+
     @Test func aBackdropFromBeforeGradientsLooksLikeItDid() throws {
         let stored = Data(#"{"fill":"windowColor","padding":0.1,"ratio":"square"}"#.utf8)
         #expect(try JSONDecoder().decode(Backdrop.self, from: stored) == Backdrop(fill: .windowColor, padding: 0.1, ratio: .square))

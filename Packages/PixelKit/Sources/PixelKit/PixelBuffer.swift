@@ -8,6 +8,8 @@ public struct PixelBuffer: Sendable {
     @usableFromInline let bytes: [UInt8]
     /// What the bytes mean. Without one, they are sRGB.
     let colorSpace: CGColorSpace?
+    /// What the bytes were read from, for drawing it instead of looking at it.
+    private(set) var image: CGImage?
 
     public init(width: Int, height: Int, bytes: [UInt8], colorSpace: CGColorSpace? = nil) {
         precondition(bytes.count == width * height * 4, "Expected four bytes per pixel")
@@ -39,6 +41,7 @@ public struct PixelBuffer: Sendable {
         }
         guard drawn else { return nil }
         self.init(width: width, height: height, bytes: bytes, colorSpace: space)
+        self.image = image
     }
 
     public func makeImage(colorSpace: CGColorSpace?) -> CGImage? {

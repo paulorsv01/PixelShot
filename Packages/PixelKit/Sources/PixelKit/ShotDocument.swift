@@ -24,7 +24,15 @@ public struct ShotDocument: Codable, Hashable, Sendable {
     public var hasMeasurements: Bool { layers.contains(where: \.isMeasurement) }
 
     /// Whether drawing the layers takes the pixels under them.
-    public var needsPixels: Bool { layers.contains { $0.isMeasurement || ($0.isRedaction && !$0.style.isFilled) } }
+    public var needsPixels: Bool {
+        layers.contains { layer in
+            switch layer.content {
+            case .distance, .bounds, .guide, .loupe: true
+            case .redaction: layer.style.redaction != .solid
+            default: false
+            }
+        }
+    }
 
     public var redactions: [CGRect] {
         layers.compactMap { if case let .redaction(rect) = $0.content { rect } else { nil } }
@@ -140,6 +148,7 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
         case freehand([CGPoint])
         case redaction(CGRect)
         case spotlight(CGRect)
+        case loupe(Loupe)
         case distance(from: CGPoint, to: CGPoint)
         case bounds(PixelRect)
         case guide(EdgeDetector.Axis, position: Int)

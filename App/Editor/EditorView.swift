@@ -203,9 +203,9 @@ private struct EditorSidebar: View {
 
     private var canDrawByHand: Bool {
         switch model.styled?.content {
-        case .highlight, .freehand: model.styled?.label != nil
+        case .highlight, .freehand, .loupe: model.styled?.label != nil
         case .some: true
-        case nil: model.tool != .highlight && model.tool != .freehand
+        case nil: ![.highlight, .freehand, .loupe].contains(model.tool)
         }
     }
 
@@ -243,6 +243,7 @@ private extension EditorModel.Tool {
         case .freehand: "pencil"
         case .redaction: "rectangle.fill"
         case .spotlight: "rays"
+        case .loupe: "plus.magnifyingglass"
         case .measure: "ruler"
         }
     }
@@ -261,6 +262,7 @@ private extension EditorModel.Tool {
         case .freehand: "Pencil"
         case .redaction: "Redact"
         case .spotlight: "Spotlight"
+        case .loupe: "Loupe"
         case .measure: "Measure"
         }
     }

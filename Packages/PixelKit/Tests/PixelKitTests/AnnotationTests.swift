@@ -58,6 +58,7 @@ struct AnnotationTests {
           {"type": "freehand", "points": [[1, 2], [3, 4], [5, 6]]},
           {"type": "distance", "from": [10, 10], "to": [60, 10], "label": "should be 48"},
           {"type": "bounds", "rect": [5, 6, 7, 8]},
+          {"type": "loupe", "rect": [100, 40, 20, 10], "at": [60, 150], "zoom": 3, "label": "One pixel off"},
           {"type": "redaction", "rect": [90, 6, 7, 8], "erased": true}
         ]
         """)

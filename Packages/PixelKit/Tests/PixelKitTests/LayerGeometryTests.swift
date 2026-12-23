@@ -95,6 +95,20 @@ struct LayerGeometryTests {
         #expect(tip.y < 60 && tip.x > 100)
     }
 
+    @Test func aLoupeIsHeldApartFromWhatItShows() throws {
+        let layer = Layer(content: .loupe(Loupe(CGRect(x: 10, y: 10, width: 20, height: 10), center: CGPoint(x: 120, y: 50), zoom: 2)))
+        func loupe(_ layer: Layer) throws -> Loupe {
+            let found: Loupe? = if case let .loupe(loupe) = layer.content { loupe } else { nil }
+            return try #require(found)
+        }
+        let delta = CGVector(dx: 5, dy: 3)
+        let pulled = try loupe(layer.pulled(by: delta, from: CGPoint(x: 120, y: 50)))
+        #expect(pulled.center == CGPoint(x: 125, y: 53) && pulled.source.minX == 10)
+        let aimed = try loupe(layer.pulled(by: delta, from: CGPoint(x: 12, y: 12)))
+        #expect(aimed.center == CGPoint(x: 120, y: 50) && aimed.source.origin == CGPoint(x: 15, y: 13))
+        #expect(try loupe(layer.movingHandle(2, to: CGPoint(x: 150, y: 60), renderer: renderer)).zoom == 3)
+    }
+
     @Test func aPlaceInsideALayerGrowsWithIt() {
         let target = Layer(content: .rectangle(CGRect(x: 100, y: 20, width: 40, height: 40)))
         var arrow = Layer(content: .arrow(from: CGPoint(x: 20, y: 40), to: .zero))

@@ -4895,6 +4895,16 @@
           }
         }
       }
+    },
+    "Loupe" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lupa"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -40,7 +40,8 @@ measure says whether its text has enough contrast. The lines are yellow until yo
 settings.
 
 **Annotate** with arrows, shapes, text, counters, highlights and spotlights, in clean lines or as if drawn by hand.
-Shapes and arrows carry notes, and an arrow follows what it points at. Pull it by its middle to take it around something. Coding agents can annotate too: ask one what is
+Shapes and arrows carry notes, and an arrow follows what it points at. Pull it by its middle to take it around something.
+A loupe shows a detail larger, there or somewhere else on the picture. Coding agents can annotate too: ask one what is
 wrong with a screen, and it shows you on the screen itself.
 
 **Frame** the result with your own wallpaper, a blurred version of it, a matching colour or one of eight gradients. Set how much

@@ -23,6 +23,8 @@ public extension Layer {
             CGRect(from: from, to: to)
         case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
             rect.standardized
+        case let .loupe(loupe):
+            loupe.frame
         case let .text(string, origin):
             renderer.textFrame(string, origin: origin, style: style, width: width)
         case let .counter(center, _):
@@ -64,6 +66,8 @@ public extension Layer {
             return isNear(path) || (style.isFilled && path.contains(point))
         case let .spotlight(rect):
             return isNear(CGPath(rect: rect.standardized, transform: nil))
+        case let .loupe(loupe):
+            return loupe.frame.contains(point) || isNear(CGPath(rect: loupe.source, transform: nil))
         case .rectangle, .highlight, .redaction, .text, .counter, .bounds, .guide:
             return frame(renderer: renderer, canvas: canvas).insetBy(dx: -slop, dy: -slop).contains(point)
         }
@@ -84,6 +88,7 @@ public extension Layer {
         case let .highlight(rect): .highlight(move(rect))
         case let .redaction(rect): .redaction(move(rect))
         case let .spotlight(rect): .spotlight(move(rect))
+        case let .loupe(loupe): .loupe(Loupe(move(loupe.source), center: move(loupe.center), zoom: loupe.zoom))
         case let .text(string, origin): .text(string, origin: move(origin))
         case let .counter(center, number): .counter(center: move(center), number: number)
         case let .freehand(points): .freehand(points.map(move))
@@ -101,6 +106,7 @@ public extension Layer {
         case let .distance(from, to): [from, to]
         case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
             rect.corners
+        case let .loupe(loupe): loupe.frame.corners
         case let .bounds(rect): rect.cgRect.corners
         case let .text(string, origin):
             [renderer.textFrame(string, origin: origin, style: style, width: width)].map { CGPoint(x: $0.maxX, y: $0.midY) }
@@ -127,6 +133,7 @@ public extension Layer {
         case let .highlight(rect): layer.content = .highlight(resized(rect))
         case let .redaction(rect): layer.content = .redaction(resized(rect))
         case let .spotlight(rect): layer.content = .spotlight(resized(rect))
+        case let .loupe(loupe): layer.content = .loupe(loupe.pulled(to: point))
         case let .bounds(rect):
             layer.content = .bounds(PixelRect(resized(rect.cgRect).integral))
         case let .text(_, origin):

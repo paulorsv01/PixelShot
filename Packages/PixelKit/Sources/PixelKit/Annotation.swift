@@ -47,7 +47,7 @@ public struct Annotation: Codable, Hashable, Sendable {
     let action: Action
 
     private enum Key: String, CodingKey, CaseIterable {
-        case id, type, from, to, bend, rect, at, text, label, width, number, points, axis, position
+        case id, type, from, to, bend, rect, zoom, at, text, label, width, number, points, axis, position
         case color, lineWidth, filled, handDrawn, erased
     }
 
@@ -59,7 +59,7 @@ public struct Annotation: Codable, Hashable, Sendable {
     }
 
     private enum Kind: String, Codable, CaseIterable {
-        case arrow, line, rectangle, ellipse, text, counter, highlight, freehand, redaction, spotlight, distance, bounds, guide
+        case arrow, line, rectangle, ellipse, text, counter, highlight, freehand, redaction, spotlight, loupe, distance, bounds, guide
         case delete
 
         init(_ content: Layer.Content) {
@@ -74,6 +74,7 @@ public struct Annotation: Codable, Hashable, Sendable {
             case .freehand: .freehand
             case .redaction: .redaction
             case .spotlight: .spotlight
+            case .loupe: .loupe
             case .distance: .distance
             case .bounds: .bounds
             case .guide: .guide
@@ -162,6 +163,10 @@ public struct Annotation: Codable, Hashable, Sendable {
         case .highlight: content = try .highlight(rect())
         case .redaction: content = try .redaction(rect())
         case .spotlight: content = try .spotlight(rect())
+        case .loupe:
+            let zoom = try values.decodeIfPresent(CGFloat.self, forKey: .zoom) ?? 2
+            guard Loupe.zooms.contains(zoom) else { throw refuse(.zoom, "Expected from 1.25 to 8") }
+            content = try .loupe(Loupe(rect(), center: values.contains(.at) ? point(.at) : nil, zoom: zoom))
         case .bounds: content = try .bounds(PixelRect(rect().integral))
         case .text: content = try .text(values.decode(String.self, forKey: .text), origin: point(.at))
         case .counter: content = try .counter(center: point(.at), number: number ?? 0)
@@ -219,6 +224,10 @@ public struct Annotation: Codable, Hashable, Sendable {
         case let .rectangle(rect), let .ellipse(rect), let .highlight(rect), let .redaction(rect), let .spotlight(rect):
             let rect = rect.standardized
             try values.encode([rect.minX, rect.minY, rect.width, rect.height].map(Self.tenth), forKey: .rect)
+        case let .loupe(loupe):
+            try values.encode([loupe.source.minX, loupe.source.minY, loupe.source.width, loupe.source.height].map(Self.tenth), forKey: .rect)
+            try values.encode(Pair(loupe.center), forKey: .at)
+            try values.encode((loupe.zoom * 100).rounded() / 100, forKey: .zoom)
         case let .bounds(rect):
             try values.encode([rect.x, rect.y, rect.width, rect.height], forKey: .rect)
         case let .text(string, origin):
@@ -297,6 +306,7 @@ public extension ShotDocument {
                 let isCut = layer.frame(renderer: renderer, canvas: canvas).width > room
                 if isCut, room > renderer.textSize(for: layer.style) * 3 { layer.width = room }
             }
+            if case let .loupe(loupe) = layer.content { layer.content = .loupe(loupe.placed(at: loupe.center, in: canvas)) }
             if let existing { document.layers[existing] = layer } else { document.layers.append(layer) }
             tied.removeAll { $0.layer == layer.id }
             if let to { tied.append((layer.id, from, to)) }

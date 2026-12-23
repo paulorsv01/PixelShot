@@ -6,7 +6,7 @@ import PixelKit
 @Observable
 final class EditorModel {
     enum Tool: String, CaseIterable, Identifiable {
-        case select, crop, arrow, line, rectangle, ellipse, text, counter, highlight, freehand, redaction, spotlight, measure
+        case select, crop, arrow, line, rectangle, ellipse, text, counter, highlight, freehand, redaction, spotlight, loupe, measure
 
         var id: Self { self }
 
@@ -24,6 +24,7 @@ final class EditorModel {
             case .freehand: "d"
             case .redaction: "x"
             case .spotlight: "s"
+            case .loupe: "z"
             case .measure: "m"
             }
         }
@@ -140,7 +141,7 @@ final class EditorModel {
         case .measure:
             insert(.bounds(PixelRect(x: Int(point.x), y: Int(point.y), width: 0, height: 0)))
             gesture = selected.map { .create($0.id) }
-        case .arrow, .line, .rectangle, .ellipse, .highlight, .freehand, .redaction, .spotlight:
+        case .arrow, .line, .rectangle, .ellipse, .highlight, .freehand, .redaction, .spotlight, .loupe:
             insert(content(from: point, to: point))
             gesture = selected.map { .create($0.id) }
             if var layer = selected, layer.ends != nil {
@@ -168,8 +169,9 @@ final class EditorModel {
             replace([layer])
         case let .move(layers, from):
             let moved = Set(layers.map(\.id))
+            let delta = CGVector(dx: point.x - from.x, dy: point.y - from.y)
             replace(layers.map { layer in
-                var layer = layer.translated(by: CGVector(dx: point.x - from.x, dy: point.y - from.y))
+                var layer = layers.count == 1 ? layer.pulled(by: delta, from: from) : layer.translated(by: delta)
                 // Dragging an arrow away from what holds it lets go.
                 if let start = layer.start, !moved.contains(start.layer) { layer.start = nil }
                 if let end = layer.end, !moved.contains(end.layer) { layer.end = nil }
@@ -492,6 +494,10 @@ final class EditorModel {
             // A click with a drawing tool leaves nothing behind, except where there is something to cover.
             document.layers.removeAll { $0.id == layer.id }
             if layer.isRedaction, let suggestion = suggestion(at: pressPoint) { cover([suggestion]) }
+        } else if case let .loupe(loupe) = layer.content {
+            var layer = layer
+            layer.content = .loupe(loupe.opened(in: visibleArea))
+            replace([layer])
         }
         selection.formIntersection(document.layers.map(\.id))
     }
@@ -521,6 +527,7 @@ final class EditorModel {
         case .highlight: .highlight(rect)
         case .redaction: .redaction(rect.integral)
         case .spotlight: .spotlight(rect)
+        case .loupe: .loupe(Loupe(rect))
         case .freehand: .freehand([from])
         case .measure: .bounds(pixels(rect) ?? PixelRect(x: Int(from.x), y: Int(from.y), width: 0, height: 0))
         case .select, .crop, .text, .counter: preconditionFailure("\(tool) does not draw shapes")

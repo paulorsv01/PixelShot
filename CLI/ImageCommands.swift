@@ -168,6 +168,8 @@ struct ImageCommand: AsyncParsableCommand {
               arrow, line                     "from": [x, y], "to": [x, y]
               rectangle, ellipse, highlight,
               redaction, spotlight, bounds    "rect": [x, y, width, height]
+              loupe                           "rect": [x, y, width, height], "at": [x, y],
+                                              "zoom": 2
               text                            "text": "…", "at": [x, y], "width": 200
               counter                         "at": [x, y], "number": 1
               distance                        "from": [x, y], "to": [x, y]
@@ -176,6 +178,9 @@ struct ImageCommand: AsyncParsableCommand {
 
             An arrow or a line with a "bend" goes around something: 0.3 to the left of
             its way and -0.3 to the right, for the distance between its ends.
+
+            A loupe shows what is in its "rect" larger, with its middle at "at", which
+            is over the same place unless it says otherwise.
 
             A redaction is a mosaic of made-up blocks, with nothing left of what it
             covers. With "filled": true it is a black bar, and with "erased": true it

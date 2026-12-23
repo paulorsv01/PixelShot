@@ -80,6 +80,26 @@ public struct ShotRenderer: Sendable {
     public func drawLayers(
         _ layers: [Layer], ruler: Ruler, canvas: CGRect, over background: PixelBuffer?, writing: Layer.ID? = nil, in context: CGContext
     ) {
+        drawRedactions(layers, over: background, in: context)
+        drawSpotlights(layers, canvas: canvas, in: context)
+        for layer in layers {
+            draw(layer, among: layers, canvas: canvas, over: background, isWriting: layer.id == writing, in: context)
+        }
+        // Words go on top of every line, each in its own place, so nothing that is written is ever covered.
+        let notes = noteFrames(of: layers, ruler: ruler, canvas: canvas)
+        for layer in layers {
+            guard let frame = notes[layer.id], let label = layer.label else { continue }
+            drawNote(
+                layer.id == writing ? nil : noteBlock(label, style: layer.style, canvas: canvas),
+                in: frame, textSize: noteTextSize(for: layer.style), of: layer, in: context
+            )
+        }
+        for readout in readouts(of: layers, ruler: ruler, canvas: canvas) {
+            drawLabel(readout.text, in: readout.frame, context: context)
+        }
+    }
+
+    private func drawRedactions(_ layers: [Layer], over background: PixelBuffer?, in context: CGContext) {
         let redactions = layers.compactMap { layer in
             if case let .redaction(rect) = layer.content { (area: rect.standardized.integral, look: layer.style.redaction) } else { nil }
         }
@@ -95,22 +115,6 @@ public struct ShotRenderer: Sendable {
                 mosaic.draw(over: background, in: context)
                 Eraser(area: PixelRect(redaction.area), hidden: redactions.map { PixelRect($0.area) }).draw(over: background, in: context)
             }
-        }
-        drawSpotlights(layers, canvas: canvas, in: context)
-        for layer in layers {
-            draw(layer, canvas: canvas, over: background, isWriting: layer.id == writing, in: context)
-        }
-        // Words go on top of every line, each in its own place, so nothing that is written is ever covered.
-        let notes = noteFrames(of: layers, ruler: ruler, canvas: canvas)
-        for layer in layers {
-            guard let frame = notes[layer.id], let label = layer.label else { continue }
-            drawNote(
-                layer.id == writing ? nil : noteBlock(label, style: layer.style, canvas: canvas),
-                in: frame, textSize: noteTextSize(for: layer.style), of: layer, in: context
-            )
-        }
-        for readout in readouts(of: layers, ruler: ruler, canvas: canvas) {
-            drawLabel(readout.text, in: readout.frame, context: context)
         }
     }
 
@@ -144,7 +148,7 @@ public struct ShotRenderer: Sendable {
     }
 
     private func draw(
-        _ layer: Layer, canvas: CGRect, over background: PixelBuffer?, isWriting: Bool, in context: CGContext
+        _ layer: Layer, among layers: [Layer], canvas: CGRect, over background: PixelBuffer?, isWriting: Bool, in context: CGContext
     ) {
         let width = layer.style.lineWidth * scale
         context.saveGState()
@@ -194,6 +198,8 @@ public struct ShotRenderer: Sendable {
             } else {
                 block?.draw(at: origin, in: context)
             }
+        case let .loupe(loupe):
+            drawLoupe(loupe, width: width, redacting: layers, canvas: canvas, over: background, in: context)
         case let .counter(center, number):
             drawCounter(number, center: center, style: layer.style, in: context)
         case .distance, .bounds, .guide:
@@ -238,6 +244,37 @@ public struct ShotRenderer: Sendable {
                 from: CGPoint(x: to.x + cos(corner) * head, y: to.y + sin(corner) * head), to: to, index: index + 1
             ))
         }
+        context.strokePath()
+    }
+
+    /// It shows the picture after the redactions, or it would be the way around them.
+    private func drawLoupe(
+        _ loupe: Loupe, width: CGFloat, redacting layers: [Layer], canvas: CGRect, over background: PixelBuffer?, in context: CGContext
+    ) {
+        let outline = roundedPath(loupe.frame, radius: 8 * scale)
+        // What it shows is only marked when it can be seen, and tied to the loupe when that is somewhere else.
+        if !loupe.frame.contains(loupe.source) {
+            context.setLineWidth(max(1, width / 2))
+            context.addPath(roundedPath(loupe.source, radius: 4 * scale))
+            if !loupe.frame.intersects(loupe.source) {
+                let middle = CGPoint(x: loupe.source.midX, y: loupe.source.midY)
+                context.addLines(between: [loupe.source.edge(towards: loupe.center), loupe.frame.edge(towards: middle)])
+            }
+            context.strokePath()
+            context.setLineWidth(width)
+        }
+        if let image = background?.image {
+            context.saveGState()
+            context.addPath(outline)
+            context.clip()
+            context.translateBy(x: loupe.center.x, y: loupe.center.y)
+            context.scaleBy(x: loupe.zoom, y: loupe.zoom)
+            context.translateBy(x: -loupe.source.midX, y: -loupe.source.midY)
+            drawImage(image, in: canvas, context: context)
+            drawRedactions(layers, over: background, in: context)
+            context.restoreGState()
+        }
+        context.addPath(outline)
         context.strokePath()
     }
 

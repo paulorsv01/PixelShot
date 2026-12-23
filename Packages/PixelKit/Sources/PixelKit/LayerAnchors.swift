@@ -12,7 +12,7 @@ public extension Layer {
     /// Whether an arrow can hold on to this layer.
     var holdsArrows: Bool {
         switch content {
-        case .rectangle, .ellipse, .text, .counter, .highlight, .redaction, .spotlight, .bounds: true
+        case .rectangle, .ellipse, .text, .counter, .highlight, .redaction, .spotlight, .loupe, .bounds: true
         case .arrow, .line, .freehand, .distance, .guide: false
         }
     }
