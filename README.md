@@ -5,6 +5,9 @@
 ![macOS 26 or later](https://img.shields.io/badge/macOS-26%2B-black?logo=apple)
 [![MIT license](https://img.shields.io/github/license/paulorsv01/PixelShot?color=black)](LICENSE)
 
+**[pixelshot.macintosh.cafe](https://pixelshot.macintosh.cafe)** has a frozen screen that you can measure before installing
+anything.
+
 Screenshots, screen recordings and pixel measurements for macOS, in one app that never leaves your Mac.
 
 One shortcut freezes every display, with open menus and tooltips still in place. From there you drag over an
