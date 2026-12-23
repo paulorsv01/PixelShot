@@ -1,9 +1,10 @@
+import { EdgeDetector } from './edges.js'
+
 // The ruler of the app over a picture of a frozen screen. It reads the pixels like the app does: rays leave the pointer
-// until the color changes, and a loose drag shrinks to what stands out from its corner.
+// until something else begins, and a loose drag shrinks to what is in it.
 const WIDTH = 2560
 const HEIGHT = 1600
 const SCALE = 2
-const TOLERANCE = 8
 // Where the window is in the picture. It has a copy without compression losses, so its edges are exact.
 const WINDOW = { x: 500, y: 240 }
 const BAR = { x: 540, y: 1270, right: 2080, bottom: 1530 }
@@ -17,55 +18,6 @@ const HELD = [
 
 const points = (pixels) => String(pixels / SCALE)
 const percent = (value, total) => `${(value / total) * 100}%`
-
-export class EdgeDetector {
-  constructor({ data, width, height }) {
-    Object.assign(this, { data, width, height })
-  }
-
-  differs(a, b) {
-    const { data } = this
-    return Math.max(Math.abs(data[a] - data[b]), Math.abs(data[a + 1] - data[b + 1]), Math.abs(data[a + 2] - data[b + 2])) > TOLERANCE
-  }
-
-  offset(x, y) {
-    return (y * this.width + x) * 4
-  }
-
-  span(x, y) {
-    const reference = this.offset(x, y)
-    const reach = (dx, dy) => {
-      let distance = 0
-      for (let i = x + dx, j = y + dy; i >= 0 && j >= 0 && i < this.width && j < this.height; i += dx, j += dy) {
-        if (this.differs(reference, this.offset(i, j))) break
-        distance += 1
-      }
-      return distance
-    }
-    return { left: x - reach(-1, 0), right: x + reach(1, 0) + 1, top: y - reach(0, -1), bottom: y + reach(0, 1) + 1 }
-  }
-
-  object({ left, top, right, bottom }) {
-    const background = this.offset(left, top)
-    const rowIsEmpty = (y) => { for (let x = left; x < right; x++) if (this.differs(background, this.offset(x, y))) return false; return true }
-    const columnIsEmpty = (x) => { for (let y = top; y < bottom; y++) if (this.differs(background, this.offset(x, y))) return false; return true }
-    while (top < bottom && rowIsEmpty(top)) top++
-    if (top >= bottom) return null
-    while (rowIsEmpty(bottom - 1)) bottom--
-    while (columnIsEmpty(left)) left++
-    while (columnIsEmpty(right - 1)) right--
-    return { left, top, right, bottom }
-  }
-
-  hex(x, y) {
-    return '#' + [...this.data.slice(this.offset(x, y), this.offset(x, y) + 3)].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()
-  }
-
-  isLight(x, y) {
-    const [r, g, b] = this.data.slice(this.offset(x, y), this.offset(x, y) + 3)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140
-  }
-}
 
 const load = (src) => new Promise((resolve, reject) => {
   const image = new Image()
