@@ -203,6 +203,10 @@ And in the editor:
 And in the history, T copies the text of a capture, A copies a message that lets a coding agent find it, and B compares it
 with the one before. ⌘-click several to join them in one picture, side by side or in a column, in the order you clicked.
 
+Spotlight, Siri and the Shortcuts app also start a capture, a recording or a measurement. They freeze the screen like the keys
+do, and what gets captured is still up to you. For a picture you already have, there are two more steps: **Cover Private Data**
+and **Add Backdrop**.
+
 ## Command line
 
 `pixelshot` comes inside the app. In **Settings › Command Line** you let commands use it and copy the one that puts it in

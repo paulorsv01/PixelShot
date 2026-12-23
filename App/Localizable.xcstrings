@@ -288,6 +288,16 @@
         }
       }
     },
+    "Add Backdrop" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar Fundo"
+          }
+        }
+      }
+    },
     "Add it to the apps that can in System Settings, then open it again. Nothing leaves this Mac." : {
       "localizations" : {
         "pt-BR" : {
@@ -797,6 +807,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capturar"
+          }
+        }
+      }
+    },
+    "Capture ${subject}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capturar ${subject}"
           }
         }
       }
@@ -1311,12 +1331,42 @@
         }
       }
     },
+    "Cover Private Data" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cobrir Dados Privados"
+          }
+        }
+      }
+    },
+    "Cover private data in ${picture}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cobrir dados privados em ${picture}"
+          }
+        }
+      }
+    },
     "Cover what is checked (Return)" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tarjar o que está marcado (Return)"
+          }
+        }
+      }
+    },
+    "Covers what looks like an e-mail, a phone number, a key or a card, on this Mac. It can miss something, so look at the picture before you share it." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cobre o que parece ser e-mail, telefone, chave ou cartão, neste Mac. Algo pode escapar, então confira a imagem antes de compartilhar."
           }
         }
       }
@@ -1897,6 +1947,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Congele a tela. Leve o que quiser."
+          }
+        }
+      }
+    },
+    "Freezes the screen, for you to choose what to capture on it." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Congela a tela para você escolher o que capturar."
+          }
+        }
+      }
+    },
+    "Freezes the screen, for you to choose what to record. Run it again to stop." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Congela a tela para você escolher o que gravar. Execute de novo para parar."
+          }
+        }
+      }
+    },
+    "Freezes the screen, for you to measure what is on it." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Congela a tela para você medir o que está nela."
           }
         }
       }
@@ -2901,6 +2981,16 @@
         }
       }
     },
+    "Page That Scrolls" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página com Rolagem"
+          }
+        }
+      }
+    },
     "Password or key" : {
       "localizations" : {
         "pt-BR" : {
@@ -3290,6 +3380,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Roxo"
+          }
+        }
+      }
+    },
+    "Put ${picture} on ${gradient}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colocar ${picture} sobre ${gradient}"
+          }
+        }
+      }
+    },
+    "Puts a picture on a gradient, with round corners and a shadow." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coloca uma imagem sobre um gradiente, com cantos arredondados e sombra."
           }
         }
       }
@@ -3994,6 +4104,16 @@
         }
       }
     },
+    "Show History" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar Histórico"
+          }
+        }
+      }
+    },
     "Show in Finder" : {
       "localizations" : {
         "pt-BR" : {
@@ -4070,6 +4190,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar cursor nas capturas de tela"
+          }
+        }
+      }
+    },
+    "Shows what you captured before." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra o que você já capturou."
           }
         }
       }
@@ -4346,6 +4476,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estilo"
+          }
+        }
+      }
+    },
+    "Subject" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assunto"
           }
         }
       }

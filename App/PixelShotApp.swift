@@ -1,3 +1,4 @@
+import AppIntents
 import AppKit
 import SwiftUI
 
@@ -20,6 +21,10 @@ struct PixelShotApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private var isQuitting = false
+
+    func applicationWillFinishLaunching(_: Notification) {
+        AppDependencyManager.shared.add(dependency: self.model)
+    }
 
     func applicationDidFinishLaunching(_: Notification) {
         // Tests run inside the app and must not take over the shortcuts or the history of the real one.

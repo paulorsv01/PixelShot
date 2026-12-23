@@ -1,9 +1,10 @@
 #!/bin/zsh
-# Brings the string catalog up to date with the texts in the code, and fails when one of them has no translation.
+# Brings the string catalogs up to date with the texts in the code, and fails when one of them has no translation.
 set -euo pipefail
 cd "${0:h:h}"
 
-catalog=App/Localizable.xcstrings
+# The second one has what people say to Siri.
+catalogs=(App/Localizable.xcstrings App/AppShortcuts.xcstrings)
 data=${PIXELSHOT_DERIVED_DATA:-.build/strings}
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
@@ -16,13 +17,16 @@ objects=("$data"/Build/Intermediates.noindex/PixelShot.build/Debug/PixelShot.bui
     "$data"/Build/Intermediates.noindex/PixelKit.build/Debug)
 found=(${(f)"$(find $objects -name '*.stringsdata')"})
 (( $#found )) || { print -u2 "The build left no list of texts."; exit 1 }
-xcrun xcstringstool sync "$catalog" --stringsdata ${(ps:\n:)"${(pj:\n--stringsdata\n:)found}"}
+
+for catalog in $catalogs; do
+    xcrun xcstringstool sync "$catalog" --stringsdata ${(ps:\n:)"${(pj:\n--stringsdata\n:)found}"}
+done
 
 missing=$(jq -r '
     .strings | to_entries[]
     | select(.value.shouldTranslate != false)
     | if .value.extractionState == "stale" then "not used anymore: \(.key)"
       elif [.value.localizations["pt-BR"] | .. | objects | .state // empty] | . == [] or any(. != "translated") then "not translated: \(.key)"
-      else empty end' "$catalog")
+      else empty end' $catalogs)
 [[ -z $missing ]] || { print -u2 -- "$missing"; exit 1 }
 print "Every text has a translation."

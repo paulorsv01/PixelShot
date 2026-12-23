@@ -11,7 +11,7 @@ To use the command line on images or on other apps, follow [skills/pixelshot/SKI
   of scrolled frames, movies and GIFs, reading text and finding private data. Logic belongs here when a synthetic image
   can test it.
 - `App`: the macOS app. `AppModel` connects the parts. Each folder is one surface: introduction, stage, thumbnail,
-  editor, comparison, history, scroll, recording, movie, settings.
+  editor, comparison, history, scroll, recording, movie, settings, and the steps for the Shortcuts app.
 - `CLI`: `pixelshot`, embedded in the app at `Contents/Helpers`. It reads the history itself and asks the running
   app for anything that needs the screen or the editor.
 - `site`: the page at pixelshot.macintosh.cafe. Vite and Tailwind, served by a Cloudflare Worker that only has files.
@@ -41,7 +41,7 @@ maintainer included. The command line only talks to the app it is embedded in.
   start at the bottom, are converted only where windows are placed and events arrive.
 - **The screen belongs to the user.** A command never gets a picture without Return on the frozen screen, except
   for the apps allowed in the settings, and there is no socket to ask on until they turn it on. Keep that decision in
-  `AppModel.respond(to:)`.
+  `AppModel.respond(to:)`. A script can also run a shortcut, so the steps in `App/Shortcuts` freeze the screen and never capture it.
 - **The app lives in a sandbox without a network.** Whatever needs more doesn't belong in it. A folder opens only when people
   choose it, and a bookmark is what remembers that. Files for other apps go to `URL.untilNextLaunch`, because macOS keeps
   everybody out of the container, where only the socket of the command line is. `AppFolder.home` is the home of the user.
@@ -93,9 +93,9 @@ Start from the system component. Our own touch is limited to what makes PixelSho
 ## Languages
 
 The app speaks English and Brazilian Portuguese. English is written in the code and Portuguese in
-`App/Localizable.xcstrings`. After changing a text, run `scripts/strings.sh`: it brings the catalog up to date and lists
-what has no translation. Name things of macOS as macOS does in that language, down to the panes of System Settings. The
-command line and what it prints stay in English.
+`App/Localizable.xcstrings`, or in `App/AppShortcuts.xcstrings` for what people say to Siri. After changing a text, run
+`scripts/strings.sh`: it brings the catalogs up to date and lists what has no translation. Name things of macOS as macOS does
+in that language, down to the panes of System Settings. The command line and what it prints stay in English.
 
 ## Command line
 

@@ -192,6 +192,10 @@ final class AppModel {
         }
     }
 
+    func showHistory() {
+        if !history.isOpen { perform(.history) }
+    }
+
     /// Ends whatever goes on over the live screen.
     private func finishLive() {
         scroll.finish()
