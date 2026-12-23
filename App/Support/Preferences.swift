@@ -64,6 +64,8 @@ final class Preferences {
     var recordingGigabytes: Int { didSet { defaults.set(recordingGigabytes, forKey: Key.recordingGigabytes) } }
     /// Reads what is written on the captures, to find them by it.
     var readsText: Bool { didSet { defaults.set(readsText, forKey: Key.readsText) } }
+    /// The versions of macOS and of the app that already prepared the reader.
+    var preparedReader: String? { didSet { defaults.set(preparedReader, forKey: Key.preparedReader) } }
     /// Who looks for private data on a picture.
     enum PrivacyMode: String, CaseIterable {
         /// Rules, for what has a shape of its own.
@@ -123,6 +125,7 @@ final class Preferences {
         historyGigabytes = defaults.integer(forKey: Key.historyGigabytes)
         recordingGigabytes = defaults.integer(forKey: Key.recordingGigabytes)
         readsText = defaults.bool(forKey: Key.readsText)
+        preparedReader = defaults.string(forKey: Key.preparedReader)
         privacyMode = defaults.string(forKey: Key.privacyMode).flatMap(PrivacyMode.init) ?? .smart
         redactionLook = defaults.string(forKey: Key.redactionLook).flatMap(Layer.RedactionLook.init) ?? .pixelated
         unattendedApps = defaults.stringArray(forKey: Key.unattendedApps) ?? []
@@ -183,6 +186,7 @@ final class Preferences {
         static let historyGigabytes = "historyGigabytes"
         static let recordingGigabytes = "recordingGigabytes"
         static let readsText = "readsText"
+        static let preparedReader = "preparedReader"
         static let privacyMode = "privacyMode"
         static let redactionLook = "redactionLook"
         static let answersCommands = "answersCommands"

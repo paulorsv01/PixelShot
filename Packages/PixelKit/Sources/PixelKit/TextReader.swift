@@ -9,8 +9,8 @@ public struct TextReader: Sendable {
     private static let piece = (width: 1300, height: 1024)
     /// Wide enough for most words to be whole in one piece or the other.
     private static let overlap = 160
-    /// More at once are not faster, and each one takes memory.
-    private static let piecesAtOnce = 4
+    /// More at once are not faster, and each one takes memory. Nobody waits for what is read in the background.
+    private static var piecesAtOnce: Int { Task.currentPriority <= .utility ? 1 : 4 }
 
     public init() {}
 

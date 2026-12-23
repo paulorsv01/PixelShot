@@ -111,12 +111,17 @@ final class AppModel {
         do { try server.start() } catch { present(error) }
     }
 
-    /// In the background and behind everything else. Getting the reader ready takes macOS a minute after each update, so it
-    /// is better done now than when somebody wants to copy a word.
+    /// In the background and behind everything else. The very first reading takes macOS over a minute, so it is better done now
+    /// than when somebody wants to copy a word. After that the reader would only take memory while nobody needs it.
     func readTexts() {
         if !preferences.readsText { library.removeTexts() }
         Task(priority: .utility) {
-            await TextReader.prepare()
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+            let versions = "\(ProcessInfo.processInfo.operatingSystemVersionString), \(version)"
+            if preferences.preparedReader != versions {
+                await TextReader.prepare()
+                preferences.preparedReader = versions
+            }
             if preferences.readsText { await library.readTexts() }
         }
     }

@@ -27,6 +27,7 @@ final class ShotLibrary {
     init(store: ShotStore, read: @escaping ReadText = { try await TextReader().read($0) }) {
         self.store = store
         self.read = read
+        thumbnails.totalCostLimit = 64 << 20
     }
 
     func load() async { records = await Self.read(store) }
@@ -191,7 +192,7 @@ final class ShotLibrary {
         let key = "\(id) \(revisions[id] ?? 0)" as NSString
         if let known = thumbnails.object(forKey: key) { return known }
         let image = try? await Self.write(store) { try ImageFile.read($0.thumbnailURL(id)) }
-        if let image { thumbnails.setObject(image, forKey: key) }
+        if let image { thumbnails.setObject(image, forKey: key, cost: image.bytesPerRow * image.height) }
         return image
     }
 
