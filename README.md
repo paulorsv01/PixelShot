@@ -17,8 +17,8 @@ there is a new version. You can turn that off.
 ## What it does
 
 **Capture** an area, a window on its own, a whole display or a page that scrolls. An area can be held to 16:9, 1:1 or 9:16,
-or have an exact size. Scroll at your own pace and PixelShot joins what appears. A part it can't place is refused and it
-tells you, so the picture never skips or repeats content. Desktop icons, widgets and notifications can stay out of it,
+or have an exact size. Scroll at your own pace, down a page or up a chat, and PixelShot joins what appears. A part it can't
+place is refused and it tells you, so the picture never skips or repeats content. Desktop icons, widgets and notifications can stay out of it,
 while your desktop stays as it is.
 
 **Record** an area, a window or a whole display, with the sound of the Mac, a microphone and the pointer if you

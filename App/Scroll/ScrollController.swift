@@ -69,15 +69,17 @@ final class ScrollController {
     }
 }
 
-/// What was joined so far. It comes out from the top like paper, and the line shows where the next part goes.
+/// What was joined so far. It comes out like paper, and the line shows where the next part goes.
 private struct ScrollStrip: View {
     let session: ScrollSession
 
     var body: some View {
         GeometryReader { strip in
             let height = min(CGFloat(session.height) / CGFloat(session.width) * strip.size.width, strip.size.height)
+            // The part that no longer fits is the one that came first.
+            let growing: Alignment = session.growsUp ? .top : .bottom
             Color(white: 0.2)
-                .overlay(alignment: .bottom) {
+                .overlay(alignment: growing) {
                     if let preview = session.preview {
                         Image(decorative: preview, scale: 1)
                             .resizable()
@@ -85,17 +87,16 @@ private struct ScrollStrip: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .overlay(alignment: .bottom) {
+                .overlay(alignment: growing) {
                     Rectangle().fill(Color.accent).frame(height: 1).opacity(session.status.isWarning ? 0 : 1)
                 }
                 .frame(height: height)
                 .clipShape(.rect(cornerRadius: 6))
                 .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.2)) }
-                // The start is above when it no longer fits.
                 .mask {
                     LinearGradient(stops: [
                         .init(color: .black.opacity(height < strip.size.height ? 1 : 0), location: 0), .init(color: .black, location: 0.18),
-                    ], startPoint: .top, endPoint: .bottom)
+                    ], startPoint: session.growsUp ? .bottom : .top, endPoint: session.growsUp ? .top : .bottom)
                 }
                 .opacity(session.status.isWarning ? 0.6 : 1)
                 .animation(.smooth(duration: 0.2), value: height)
@@ -119,7 +120,7 @@ struct ScrollControl: View {
                         .font(.readout)
                         .contentTransition(.numericText(value: Double(session.height)))
                 } else {
-                    Label(message, systemImage: session.status.isWarning ? "exclamationmark.triangle.fill" : "arrow.down")
+                    Label(message, systemImage: session.status.isWarning ? "exclamationmark.triangle.fill" : "arrow.up.and.down")
                         .font(.itemTitle)
                         .symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1.6)), isActive: session.status == .waiting)
                 }
@@ -148,7 +149,7 @@ struct ScrollControl: View {
 
     private var message: LocalizedStringKey {
         switch session.status {
-        case .waiting, .capturing: "Scroll down slowly"
+        case .waiting, .capturing: "Scroll slowly, up or down"
         case .lost: "Scroll back to where it stopped"
         case .ambiguous: "This part looks the same everywhere"
         case .full: "This is as long as it gets"

@@ -14,11 +14,13 @@ final class ScrollSession {
     private(set) var status = Status.waiting
     private(set) var height: Int
     private(set) var preview: CGImage?
+    /// Whether what appears last goes over the rest, as in a chat that is read from its end.
+    private(set) var growsUp = false
     let width: Int
 
     private let worker: StitchWorker
 
-    /// The preview shows the end of the picture, that many times as tall as it is wide.
+    /// The preview shows the end that grows, that many times as tall as it is wide.
     init(region: PixelRect, previewRatio: CGFloat) {
         width = region.width
         height = region.height
@@ -48,6 +50,7 @@ final class ScrollSession {
         guard let update else { return }
         height = update.height
         undoCount = update.undoCount
+        growsUp = update.growsUp
         if let preview = update.preview { self.preview = preview }
         status = switch update.outcome {
         case .appended: .capturing
@@ -65,6 +68,7 @@ private actor StitchWorker {
         let outcome: ScrollStitcher.Outcome
         let height: Int
         let undoCount: Int
+        let growsUp: Bool
         let preview: CGImage?
     }
 
@@ -72,7 +76,7 @@ private actor StitchWorker {
     private var stitcher: ScrollStitcher?
     private var checkpoints: [ScrollStitcher.Checkpoint] = []
     private var lastAppend = ContinuousClock.now
-    /// After an undo the screen is still further down, so nothing is added until the user goes back.
+    /// After an undo the screen is still further along, so nothing is added until the user goes back.
     private var waitsForReturn = false
 
     init(previewRatio: CGFloat) { self.previewRatio = previewRatio }
@@ -109,7 +113,7 @@ private actor StitchWorker {
     private func update(_ outcome: ScrollStitcher.Outcome, showsPreview: Bool) -> Update? {
         stitcher.map { stitcher in
             Update(
-                outcome: outcome, height: stitcher.height, undoCount: checkpoints.count,
+                outcome: outcome, height: stitcher.height, undoCount: checkpoints.count, growsUp: stitcher.growsUp,
                 preview: showsPreview ? stitcher.tail(rows: Int(CGFloat(stitcher.width) * previewRatio), maxPixels: 1120) : nil
             )
         }

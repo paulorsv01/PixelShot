@@ -3954,16 +3954,6 @@
         }
       }
     },
-    "Scroll down slowly" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Role para baixo devagar"
-          }
-        }
-      }
-    },
     "Scrolling" : {
       "localizations" : {
         "pt-BR" : {
@@ -5302,6 +5292,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aproximar nos cliques"
+          }
+        }
+      }
+    },
+    "Scroll slowly, up or down" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Role devagar, para cima ou para baixo"
           }
         }
       }
