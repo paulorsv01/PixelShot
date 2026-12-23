@@ -24,7 +24,7 @@ body:
     attributes:
       label: PixelShot
       description: The version, from Get Info on the app in the Finder.
-      placeholder: 0.4.1
+      placeholder: 0.4.2
     validations:
       required: true
   - type: input
