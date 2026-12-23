@@ -56,7 +56,7 @@ final class CameraSession: CameraFeed {
 
     func stop() {
         onLoss = nil
-        running.stop()
+        running.stop(keeping: preview)
     }
 
     func record(to url: URL) async throws {
@@ -89,7 +89,7 @@ final class CameraSession: CameraFeed {
 }
 
 /// Turns the camera on and off away from the main actor, because both take long enough to be felt.
-private nonisolated final class RunningSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+nonisolated final class RunningSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let session: AVCaptureSession
     private let queue = DispatchQueue(label: "PixelShot.camera")
     private let output = AVCaptureVideoDataOutput()
@@ -115,7 +115,19 @@ private nonisolated final class RunningSession: NSObject, AVCaptureVideoDataOutp
         }
     }
 
-    func stop() { queue.async { self.session.stopRunning() } }
+    /// A session does part of its stopping on the main thread and waits for it, with a lock that a layer needs to go away. If the
+    /// layer went away in the meantime, the main thread would wait for the session and the session for the main thread.
+    @MainActor func stop(keeping layer: CALayer) {
+        Task {
+            await withCheckedContinuation { continuation in
+                queue.async {
+                    self.session.stopRunning()
+                    continuation.resume()
+                }
+            }
+            withExtendedLifetime(layer) {}
+        }
+    }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput _: CMSampleBuffer, from _: AVCaptureConnection) {
         answer(.success(()))
