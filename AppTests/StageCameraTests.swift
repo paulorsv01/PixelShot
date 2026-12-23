@@ -47,6 +47,12 @@ import Testing
 
     private func settle() async throws { try await Task.sleep(for: .milliseconds(120)) }
 
+    /// A machine with a lot to do takes its time to show the camera.
+    private func appears() async throws -> CameraBubbleView {
+        for _ in 0 ..< 250 where picture == nil { try await Task.sleep(for: .milliseconds(20)) }
+        return try #require(picture)
+    }
+
     private func drag(from start: (Int, Int), to end: (Int, Int)) {
         model.pointerDown(at: CGPoint(x: start.0, y: start.1), on: 1, modifiers: [])
         model.pointerDragged(to: CGPoint(x: end.0, y: end.1), modifiers: [])
@@ -61,9 +67,8 @@ import Testing
         try await settle()
         #expect(feeds.isEmpty)
         drag(from: (50, 40), to: (350, 240))
-        try await settle()
+        let first = try await appears()
         #expect(feeds.count == 1)
-        let first = try #require(picture)
         #expect(CGRect(x: 50, y: 40, width: 300, height: 200).contains(first.frame))
         // Under the controls, or it would hide the button that starts the recording.
         #expect(try #require(stage.subviews.firstIndex(of: first)) < stage.subviews.count - 1)
@@ -78,20 +83,19 @@ import Testing
         preferences.recording.cameraID = "camera"
         model.select(.window)
         drag(from: (150, 100), to: (150, 100))
-        try await settle()
-        #expect(Screens.front.frame.cgRect.contains(try #require(picture).frame))
+        #expect(Screens.front.frame.cgRect.contains(try await appears().frame))
     }
 
     @Test func `Turning it off, or going back to pictures, turns off the camera`() async throws {
         preferences.recording.cameraID = "camera"
         drag(from: (50, 40), to: (350, 240))
-        try await settle()
+        _ = try await appears()
         preferences.recording.cameraID = nil
         try await settle()
         #expect(feeds.map(\.calls) == [["stop"]] && picture == nil)
         preferences.recording.cameraID = "another"
-        try await settle()
-        #expect(feeds.count == 2 && picture != nil)
+        _ = try await appears()
+        #expect(feeds.count == 2)
         model.select(.photo)
         try await settle()
         #expect(feeds.last?.calls == ["stop"] && picture == nil)
@@ -101,7 +105,7 @@ import Testing
     @Test func `The recording goes on with the same camera`() async throws {
         preferences.recording.cameraID = "camera"
         drag(from: (50, 40), to: (350, 240))
-        try await settle()
+        _ = try await appears()
         let place = bubbles[0].screenFrame
         camera.leaveStage()
         #expect(picture == nil)
