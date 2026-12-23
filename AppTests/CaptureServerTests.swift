@@ -32,7 +32,9 @@ struct CaptureServerTests {
         let bundle = try #require(Bundle.main.bundleIdentifier)
         let history = AppFolder.history(bundleIdentifier: bundle)
         #expect(!history.path(percentEncoded: false).contains("Containers"))
-        #expect(FileManager.default.isWritableFile(atPath: history.deletingLastPathComponent().path(percentEncoded: false)))
+        // On a Mac that never had PixelShot, the folder isn't there yet, and the app has to be allowed to make it.
+        try FileManager.default.createDirectory(at: history, withIntermediateDirectories: true)
+        #expect(FileManager.default.isWritableFile(atPath: history.path(percentEncoded: false)))
         #expect(HostRequest.socketURL(bundleIdentifier: bundle).path(percentEncoded: false).hasPrefix(NSHomeDirectory()))
     }
 
