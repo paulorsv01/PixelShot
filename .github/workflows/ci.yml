@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    # The machines named after macOS 26 stop at Xcode 26, which doesn't know the APIs of macOS 27.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The engine's tests are in the same scheme. The ones that read text need a model of macOS that doesn't load on these
+      # machines, so they only run on a Mac.
+      - run: >
+          xcodebuild test -project PixelShot.xcodeproj -scheme PixelShot -destination 'platform=macOS'
+          -skip-testing:PixelKitTests/TextReaderTests
+
+  translations:
+    name: Translations
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/strings.sh
