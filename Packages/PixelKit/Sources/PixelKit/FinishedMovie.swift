@@ -8,12 +8,15 @@ public struct FinishedMovie: Hashable, Sendable {
     /// Pixels of the recording per point of the screen.
     public let scale: CGFloat
     public let wallpaper: CGImage?
+    /// What the zooms follow.
+    public let pointer: PointerTrack?
 
-    public init(_ recording: URL, edit: MovieEdit, scale: CGFloat = 1, wallpaper: CGImage? = nil) {
+    public init(_ recording: URL, edit: MovieEdit, scale: CGFloat = 1, wallpaper: CGImage? = nil, pointer: PointerTrack? = nil) {
         self.recording = recording
         self.edit = edit
         self.scale = scale
         self.wallpaper = wallpaper
+        self.pointer = pointer
     }
 
     /// More than this only makes a file bigger. A clip that plays faster would have it otherwise.
@@ -36,12 +39,9 @@ public struct FinishedMovie: Hashable, Sendable {
         guard let screen = movie.tracks(withMediaType: .video).first else { throw MovieFileError.unreadable }
 
         var configuration = try await AVVideoComposition.Configuration(for: movie)
-        if edit.clips.contains(where: { $0.speed > 1 }) {
-            configuration.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
-            configuration.frameDuration = CMTime(value: 1, timescale: Self.framesPerSecond)
-        }
+        if edit.clips.contains(where: { $0.speed > 1 }) || !edit.look.zooms.isEmpty { configuration.setFrameRate(Self.framesPerSecond) }
         if !edit.look.changesNothing {
-            try await configuration.draw(frame(), over: CMTimeRange(start: .zero, duration: movie.duration), screen: screen.trackID)
+            try await configuration.draw(frame { [edit] in edit.moment(playing: $0) }, over: CMTimeRange(start: .zero, duration: movie.duration), screen: screen.trackID)
         }
         return (movie, AVVideoComposition(configuration: configuration))
     }
@@ -53,22 +53,32 @@ public struct FinishedMovie: Hashable, Sendable {
         let asset = AVURLAsset(url: recording)
         guard let screen = try await asset.loadTracks(withMediaType: .video).first else { throw MovieFileError.unreadable }
         var configuration = try await AVVideoComposition.Configuration(for: asset)
+        if !edit.look.zooms.isEmpty { configuration.setFrameRate(Self.framesPerSecond) }
         try await configuration.draw(
-            frame(maxPixels: maxPixels), over: CMTimeRange(start: .zero, duration: asset.load(.duration)), screen: screen.trackID
+            frame(maxPixels: maxPixels) { $0 }, over: CMTimeRange(start: .zero, duration: asset.load(.duration)), screen: screen.trackID
         )
         return AVVideoComposition(configuration: configuration)
     }
 
-    private func frame(maxPixels: Int? = nil) async throws -> MovieFrame {
+    private func frame(maxPixels: Int? = nil, moment: @escaping @Sendable (TimeInterval) -> TimeInterval) async throws -> MovieFrame {
         let details = try await MovieFile.details(recording)
         // Enough to tell the main colour of the picture.
         let poster = try await MovieFile.filmstrip(recording, count: 1, height: 200).first
         guard let poster else { throw MovieFileError.unreadable }
-        return MovieFrame(edit.look, width: details.width, height: details.height, scale: scale, maxPixels: maxPixels, poster: poster, wallpaper: wallpaper)
+        return MovieFrame(
+            edit.look, width: details.width, height: details.height, scale: scale, maxPixels: maxPixels, poster: poster, wallpaper: wallpaper,
+            pointer: pointer, moment: moment
+        )
     }
 }
 
 private extension AVVideoComposition.Configuration {
+    /// A recording only has a frame when something changed. What moves over it needs frames of its own.
+    mutating func setFrameRate(_ framesPerSecond: CMTimeScale) {
+        sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
+        frameDuration = CMTime(value: 1, timescale: framesPerSecond)
+    }
+
     mutating func draw(_ frame: MovieFrame, over range: CMTimeRange, screen: CMPersistentTrackID) {
         customVideoCompositorClass = MovieCompositor.self
         instructions = [FrameInstruction(timeRange: range, screen: screen, camera: nil, painter: frame)]

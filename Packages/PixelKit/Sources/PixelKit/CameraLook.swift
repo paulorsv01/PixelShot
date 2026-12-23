@@ -84,10 +84,7 @@ public struct CameraTrack: Hashable, Sendable {
         func mixed(with other: Placement, part: CGFloat) -> Placement {
             func mix(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * part }
             return Placement(
-                frame: CGRect(
-                    x: mix(frame.minX, other.frame.minX), y: mix(frame.minY, other.frame.minY),
-                    width: mix(frame.width, other.frame.width), height: mix(frame.height, other.frame.height)
-                ),
+                frame: frame.mixed(with: other.frame, part: part),
                 roundness: mix(roundness, other.roundness), opacity: mix(opacity, other.opacity), isMirrored: other.isMirrored
             )
         }

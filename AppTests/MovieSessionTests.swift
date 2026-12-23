@@ -6,13 +6,13 @@ import Testing
 @MainActor struct MovieSessionTests {
     private let movie = URL(filePath: "/original.mp4")
 
-    private func session(duration: TimeInterval = 10, edit: MovieEdit? = nil, copy: @escaping (URL) -> Void = { _ in }) -> MovieSession {
+    private func session(duration: TimeInterval = 10, edit: MovieEdit? = nil, pointer: PointerTrack? = nil, copy: @escaping (URL) -> Void = { _ in }) -> MovieSession {
         let record = ShotRecord(
             createdAt: .now, kind: .recording, pixelWidth: 100, pixelHeight: 80, scale: 1, duration: duration, edit: edit
         )
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         return MovieSession(
-            record: record, movie: movie, preferences: Preferences(defaults: defaults),
+            record: record, movie: movie, pointer: pointer, preferences: Preferences(defaults: defaults),
             actions: .init(copy: copy, save: { _ in }, keep: { _, _, _, _ in }, finish: {})
         )
     }
@@ -71,6 +71,52 @@ import Testing
         session.previewCrop(session.bounds)
         session.endDrag()
         #expect(session.edit.look.crop == nil && !session.hasChanges)
+    }
+
+    @Test func `Every click gets a zoom, and the one that is changed is the one that was chosen`() throws {
+        var pointer = PointerTrack()
+        for time in [2.0, 8] { pointer.note(CGPoint(x: 0.5, y: 0.5), clicked: true, at: time) }
+        let session = session(pointer: pointer)
+        session.zoomOnClicks()
+        #expect(session.edit.look.zooms.count == 2 && session.zoom == nil)
+        session.select(session.edit.look.zooms[1])
+        #expect(session.position > 7 && session.shownSize == CGSize(width: 100, height: 80))
+        session.previewZoomArea(PixelRect(x: 60, y: 0, width: 25, height: 20))
+        session.endDrag()
+        #expect(session.zoom?.scale == 4 && session.zoom?.center == CGPoint(x: 72.5, y: 10))
+        #expect(session.edit.look.zooms[0].center == nil)
+        session.setZoomFollowsPointer(true)
+        #expect(session.zoom?.center == nil)
+        session.removeZoom()
+        #expect(session.edit.look.zooms.count == 1 && session.tool == nil)
+    }
+
+    @Test func `Opening a zoom takes the one that is there before it makes another`() {
+        let session = session()
+        session.scrub(to: 2)
+        session.openZoom()
+        let zoom = session.zoom
+        #expect(zoom?.start == 2)
+        session.tool = nil
+        session.scrub(to: 3)
+        session.openZoom()
+        #expect(session.zoom == zoom && session.edit.look.zooms.count == 1)
+        session.undo()
+        #expect(session.edit.look.zooms.isEmpty && session.tool == nil)
+    }
+
+    @Test func `A zoom is held by an edge or as a whole, and doesn't jump to the pointer`() throws {
+        let session = session()
+        session.scrub(to: 2)
+        session.openZoom()
+        let zooms = session.edit.look.zooms
+        let scale = TimelineScale(width: 1028, inset: 14, duration: 10)
+        #expect(ZoomLane.Hold(at: 100, of: zooms, scale: scale) == nil)
+        for (x, part, moment) in [(216.0, ZoomLane.Hold.Part.start, 3.0), (350, .whole, 3), (512, .end, 6)] {
+            let hold = try #require(ZoomLane.Hold(at: x, of: zooms, scale: scale))
+            #expect(hold.part == part)
+            #expect(abs(hold.moment(movedBy: 100, scale: scale) - moment) < 0.001)
+        }
     }
 
     @Test func `A whole movie goes out as the original file`() async {

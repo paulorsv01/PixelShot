@@ -7,10 +7,30 @@ public struct MovieLook: Hashable, Sendable {
     public var crop: PixelRect?
     /// What is around it.
     public var backdrop = Backdrop()
+    /// In order, and never two at the same time.
+    public internal(set) var zooms: [MovieZoom] = []
 
     public init() {}
 
-    public var changesNothing: Bool { crop == nil && backdrop.fill == .none }
+    public var changesNothing: Bool { crop == nil && backdrop.fill == .none && zooms.isEmpty }
+
+    /// Changes one, if it is still there.
+    public mutating func changeZoom(_ id: MovieZoom.ID, _ change: (inout MovieZoom) -> Void) {
+        zooms.firstIndex { $0.id == id }.map { change(&zooms[$0]) }
+    }
+
+    public mutating func removeZoom(_ id: MovieZoom.ID) { zooms.removeAll { $0.id == id } }
+    public mutating func setZooms(_ zooms: [MovieZoom]) { self.zooms = zooms.sorted { $0.start < $1.start } }
+
+    /// What every zoom comes from and goes back to.
+    public func whole(width: Int, height: Int) -> CGRect {
+        let picture = CGRect(x: 0, y: 0, width: width, height: height)
+        return crop?.cgRect.intersection(picture) ?? picture
+    }
+
+    public func path(width: Int, height: Int, pointer: PointerTrack?) -> ZoomPath {
+        ZoomPath(zooms, in: whole(width: width, height: height), of: CGSize(width: width, height: height), pointer: pointer)
+    }
 
     /// Where the picture goes in the finished movie.
     public func layout(width: Int, height: Int, scale: CGFloat) -> ShotRenderer.Layout {
@@ -29,7 +49,7 @@ extension CGSize {
 
 extension MovieLook: Codable {
     private enum CodingKeys: CodingKey {
-        case crop, backdrop
+        case crop, backdrop, zooms
     }
 
     /// What is missing wasn't there yet when it was stored.
@@ -37,5 +57,6 @@ extension MovieLook: Codable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         crop = try values.decodeIfPresent(PixelRect.self, forKey: .crop)
         backdrop = try values.decodeIfPresent(Backdrop.self, forKey: .backdrop) ?? Backdrop()
+        zooms = try values.decodeIfPresent([MovieZoom].self, forKey: .zooms) ?? []
     }
 }

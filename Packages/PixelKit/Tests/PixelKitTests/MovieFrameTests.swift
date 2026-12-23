@@ -15,7 +15,7 @@ struct MovieFrameTests {
     }()
 
     private func paint(_ look: MovieLook, maxPixels: Int? = nil, at time: TimeInterval = 0) throws -> PixelBuffer {
-        let frame = MovieFrame(look, width: 200, height: 100, scale: 1, maxPixels: maxPixels, poster: screen, wallpaper: nil)
+        let frame = MovieFrame(look, width: 200, height: 100, scale: 1, maxPixels: maxPixels, poster: screen)
         let picture = frame.paint(CIImage(cgImage: screen), camera: nil, at: time)
         let image = try #require(CIContext().createCGImage(picture, from: CGRect(origin: .zero, size: frame.size)))
         return try #require(PixelBuffer(image))

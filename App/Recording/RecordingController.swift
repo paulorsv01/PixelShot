@@ -93,7 +93,7 @@ final class RecordingController {
 
     func run(
         _ recording: any ScreenRecording, target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, keys: KeyOverlay? = nil,
-        camera: CameraBubble? = nil
+        camera: CameraBubble? = nil, pointer: PointerRecorder? = nil
     ) async throws -> URL? {
         let session = RecordingSession(recording, camera: camera)
         self.session = session
@@ -115,12 +115,15 @@ final class RecordingController {
         control.orderFrontRegardless()
         showStatusItem(session)
         camera?.start { session.elapsed / .seconds(1) }
-        keys?.start { session.state == .recording ? session.elapsed / .seconds(1) : nil }
+        let clock = { session.state == .recording ? session.elapsed / .seconds(1) : nil }
+        keys?.start(clock: clock)
+        pointer?.start(clock: clock)
         defer {
+            pointer?.stop()
             keys?.close()
             camera?.close()
             ProcessInfo.processInfo.endActivity(activity)
-            clock?.cancel()
+            self.clock?.cancel()
             statusItem.map(NSStatusBar.system.removeStatusItem)
             statusItem = nil
             outline?.orderOut(nil)

@@ -23,8 +23,8 @@ struct MovieTimeline: View {
     @State private var grip: Grip?
     @State private var width: CGFloat = 0
 
-    private static let height: CGFloat = 48
-    private static let handle: CGFloat = 14
+    static let height: CGFloat = 48
+    static let handle: CGFloat = 14
     private var scale: TimelineScale { TimelineScale(width: width, inset: Self.handle, duration: session.duration) }
     private var clips: [MovieEdit.Clip] { session.edit.clips }
 

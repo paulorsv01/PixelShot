@@ -45,8 +45,8 @@ final class ShotLibrary {
     }
 
     /// Takes the movie from where it was recorded.
-    func add(_ record: ShotRecord, movie: URL, firstFrame: CGImage) async throws {
-        try await Self.write(store) { try $0.add(record, movie: movie, firstFrame: firstFrame) }
+    func add(_ record: ShotRecord, movie: URL, firstFrame: CGImage, pointer: PointerTrack? = nil) async throws {
+        try await Self.write(store) { try $0.add(record, movie: movie, firstFrame: firstFrame, pointer: pointer) }
         records.insert(record, at: 0)
     }
 

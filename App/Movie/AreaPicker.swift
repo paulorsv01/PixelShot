@@ -6,6 +6,8 @@ struct AreaPicker: View {
     /// Nil until there is one. What is outside of it steps back.
     let area: PixelRect?
     let bounds: PixelRect
+    /// How far the area can go. Nil is all of the bounds.
+    var limits: PixelRect?
     /// How wide it is for its height. Nil leaves it free.
     var ratio: Double?
     let change: (PixelRect) -> Void
@@ -60,9 +62,11 @@ struct AreaPicker: View {
         [frame.minX, frame.maxX].flatMap { x in [frame.minY, frame.maxY].map { CGPoint(x: x, y: $0) } }
     }
 
+    private var room: PixelRect { limits ?? bounds }
+
     private func pixel(_ point: CGPoint, scale: CGFloat) -> PixelPoint {
         PixelPoint(
-            x: min(max(Int((point.x / scale).rounded()), 0), bounds.width), y: min(max(Int((point.y / scale).rounded()), 0), bounds.height)
+            x: min(max(Int((point.x / scale).rounded()), room.x), room.maxX), y: min(max(Int((point.y / scale).rounded()), room.y), room.maxY)
         )
     }
 
@@ -83,7 +87,7 @@ struct AreaPicker: View {
         case let .new(start): report(rect(from: start, to: point))
         case let .move(area):
             report(area.moved(
-                x: Int((drag.translation.width / scale).rounded()), y: Int((drag.translation.height / scale).rounded()), within: bounds
+                x: Int((drag.translation.width / scale).rounded()), y: Int((drag.translation.height / scale).rounded()), within: room
             ))
         case let .resize(area, x, y):
             // The corner across from the one that is held stays where it is.
@@ -96,7 +100,7 @@ struct AreaPicker: View {
     }
 
     private func rect(from start: PixelPoint, to end: PixelPoint) -> PixelRect {
-        ratio.map { PixelRect(from: start, to: end, ratio: $0, within: bounds) } ?? PixelRect(from: start, to: end)
+        ratio.map { PixelRect(from: start, to: end, ratio: $0, within: room) } ?? PixelRect(from: start, to: end)
     }
 
     /// A click without a drag is no area.

@@ -951,6 +951,16 @@
         }
       }
     },
+    "Closer" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aproximação"
+          }
+        }
+      }
+    },
     "Code" : {
       "localizations" : {
         "pt-BR" : {
@@ -967,6 +977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Código copiado"
+          }
+        }
+      }
+    },
+    "Comes closer for every click of the recording, and follows the pointer" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aproxima a cada clique da gravação e acompanha o ponteiro"
           }
         }
       }
@@ -1267,6 +1287,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apagar trecho"
+          }
+        }
+      }
+    },
+    "Delete Zoom" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar zoom"
           }
         }
       }
@@ -1617,6 +1647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ache a captura de novo"
+          }
+        }
+      }
+    },
+    "Follow the Pointer" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acompanhar o ponteiro"
           }
         }
       }
@@ -4316,6 +4356,16 @@
         }
       }
     },
+    "Turn it off, or drag the frame on the picture, to stay in one place" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desative, ou arraste o quadro na imagem, para ficar em um lugar só"
+          }
+        }
+      }
+    },
     "Turn on Apple Intelligence to also find names, amounts and messages. It runs on this Mac." : {
       "localizations" : {
         "pt-BR" : {
@@ -4612,6 +4662,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sua vez"
+          }
+        }
+      }
+    },
+    "Zoom" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom"
+          }
+        }
+      }
+    },
+    "Zoom In Here" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aproximar aqui"
+          }
+        }
+      }
+    },
+    "Zoom in here (Z)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aproximar aqui (Z)"
+          }
+        }
+      }
+    },
+    "Zoom In on Clicks" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aproximar nos cliques"
           }
         }
       }

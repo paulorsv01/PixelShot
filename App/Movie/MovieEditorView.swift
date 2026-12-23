@@ -24,11 +24,19 @@ struct MovieEditorView: View {
     private var picture: some View {
         MovieSurface(session: session)
             .overlay {
-                if session.tool == .crop {
+                switch session.tool {
+                case .crop:
                     AreaPicker(
                         area: session.edit.look.crop, bounds: session.bounds, ratio: session.cropRatio.value.map(Double.init),
                         change: session.previewCrop, commit: session.endDrag
                     )
+                case .zoom:
+                    AreaPicker(
+                        area: session.zoomArea, bounds: session.bounds, limits: session.zoomBounds,
+                        ratio: Double(session.zoomBounds.width) / Double(session.zoomBounds.height),
+                        change: session.previewZoomArea, commit: session.endDrag
+                    )
+                case nil: EmptyView()
                 }
             }
             .aspectRatio(session.shownSize, contentMode: .fit)
@@ -41,12 +49,11 @@ struct MovieEditorView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .principal) {
-            Toggle(isOn: .init(get: { session.tool == .crop }, set: { session.tool = $0 ? .crop : nil })) {
-                Label { Text("Crop") } icon: {
-                    Image(systemName: "crop").foregroundStyle(session.tool == .crop ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
-                }
-            }
-            .help("Crop (C)")
+            tool("Crop", symbol: "crop", isOn: session.tool == .crop) { session.tool = $0 ? .crop : nil }
+                .help("Crop (C)")
+            tool("Zoom", symbol: "plus.magnifyingglass", isOn: session.zoom != nil) { $0 ? session.openZoom() : (session.tool = nil) }
+                .help("Zoom in here (Z)")
+                .disabled(session.zoom == nil && !session.canZoomHere)
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button("Undo", systemImage: "arrow.uturn.backward") { session.undo() }.disabled(!session.canUndo)
@@ -67,9 +74,17 @@ struct MovieEditorView: View {
         }
     }
 
+    private func tool(_ title: LocalizedStringKey, symbol: String, isOn: Bool, set: @escaping (Bool) -> Void) -> some View {
+        Toggle(isOn: .init(get: { isOn }, set: set)) {
+            Label { Text(title) } icon: {
+                Image(systemName: symbol).foregroundStyle(isOn ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.primary))
+            }
+        }
+    }
+
     private var controls: some View {
         VStack(spacing: Space.m) {
-            HStack(spacing: Space.m) {
+            HStack(alignment: .top, spacing: Space.m) {
                 Button(session.isPlaying ? "Pause" : "Play", systemImage: session.isPlaying ? "pause.fill" : "play.fill") {
                     session.togglePlay()
                 }
@@ -79,7 +94,11 @@ struct MovieEditorView: View {
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .controlSize(.extraLarge)
-                MovieTimeline(session: session)
+                .frame(height: MovieTimeline.height)
+                VStack(spacing: Space.xs) {
+                    MovieTimeline(session: session)
+                    if !session.edit.look.zooms.isEmpty { ZoomLane(session: session) }
+                }
             }
             HStack(spacing: Space.m) {
                 PlayedTime(session: session)
@@ -102,6 +121,7 @@ private struct MovieSidebar: View {
             if let fill { session.setBackdrop { $0.fill = fill } }
         })) {
             if session.tool == .crop { crop }
+            zoom
             // A movie has no transparent pixels.
             BackdropSection(
                 backdrop: session.edit.look.backdrop, fills: [.wallpaper, .blurredWallpaper, .windowColor, .none], wallpaper: session.wallpaper,
@@ -109,6 +129,28 @@ private struct MovieSidebar: View {
             )
         }
         .listStyle(.sidebar)
+    }
+
+    private var zoom: some View {
+        Section("Zoom") {
+            if let zoom = session.zoom {
+                SliderRow(
+                    title: "Closer", value: Text(verbatim: Double(zoom.scale).times), range: MovieZoom.scales,
+                    position: .init(get: { zoom.scale }, set: { session.previewZoomScale(($0 * 20).rounded() / 20) }), commit: session.endDrag
+                )
+                if session.pointer != nil {
+                    Toggle("Follow the Pointer", isOn: .init(get: { zoom.center == nil }, set: session.setZoomFollowsPointer))
+                        .help("Turn it off, or drag the frame on the picture, to stay in one place")
+                }
+                Button("Delete Zoom") { session.removeZoom() }
+            } else {
+                Button("Zoom In Here") { session.openZoom() }.disabled(!session.canZoomHere)
+                Button("Zoom In on Clicks") { session.zoomOnClicks() }
+                    .disabled(!session.canZoomOnClicks)
+                    .help("Comes closer for every click of the recording, and follows the pointer")
+            }
+        }
+        .selectionDisabled()
     }
 
     private var crop: some View {
@@ -317,7 +359,7 @@ private final class MovieView: NSView {
         switch event.specialKey {
         case .leftArrow: return session.step(by: isFast ? -10 : -1)
         case .rightArrow: return session.step(by: isFast ? 10 : 1)
-        case .delete, .deleteForward: return session.removeClip()
+        case .delete, .deleteForward: return session.zoom == nil ? session.removeClip() : session.removeZoom()
         case .carriageReturn, .enter where session.tool != nil: return session.tool = nil
         default: break
         }
@@ -328,7 +370,9 @@ private final class MovieView: NSView {
         case "s": session.split()
         case "m": session.toggleSound()
         case "c": session.tool = session.tool == .crop ? nil : .crop
+        case "z": session.zoom == nil ? session.openZoom() : (session.tool = nil)
         case "b": session.toggleBackdrop()
+        case "\u{1B}" where session.tool != nil: session.tool = nil
         default: super.keyDown(with: event)
         }
     }

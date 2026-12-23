@@ -27,8 +27,8 @@ while your desktop stays as it is.
 **Record** an area, a window or a whole display, with the sound of the Mac, a microphone and the pointer if you
 want them. Clicks can be highlighted and keys shown, only the shortcuts or everything you type. Your camera can float over
 it: drag it to another corner, or double-click to fill the recording with it. Afterwards, trim the ends, cut out what went
-wrong in the middle, and let the slow parts play faster. Crop the picture, to 9:16 for a phone if you like, and put it on
-your wallpaper. It goes out as MP4 or as a GIF.
+wrong in the middle, and let the slow parts play faster. Zoom in on every click with one button, and let the picture
+follow the pointer. Crop it, to 9:16 for a phone if you like, and put it on your wallpaper. It goes out as MP4 or as a GIF.
 
 **Copy the text** of anything on the screen, even where it can't be selected. Click a paragraph, drag around some words, or
 click a QR code or barcode to copy what it says.
@@ -106,6 +106,7 @@ An app that sees the screen deserves questions. macOS keeps PixelShot in a sandb
 | Microphone and camera | Only in recordings where you turn them on |
 | Other programs | Not listened to, unless you turn on the [command line](#command-line). Even then a capture waits for your Return, except of apps you choose |
 | Keys | Only [while a recording shows them](App/Recording/KeyMonitor.swift), and never in password fields |
+| Pointer | Only [while a recording shows it](App/Recording/PointerRecorder.swift), so that a zoom can follow it. It is kept with the recording |
 
 You don't have to believe this page. macOS says what it allows, and there is no `network` in the list:
 

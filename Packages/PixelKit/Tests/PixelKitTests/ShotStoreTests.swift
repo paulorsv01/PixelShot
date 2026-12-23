@@ -216,12 +216,15 @@ import Testing
         let folder = TemporaryFolder()
         let store = ShotStore(root: folder.url.appending(path: "History"))
         var shot = recording()
-        try store.add(shot, movie: movie(in: folder.url), firstFrame: secretImage())
+        var pointer = PointerTrack()
+        pointer.note(CGPoint(x: 0.25, y: 0.5), clicked: true, at: 1.5)
+        try store.add(shot, movie: movie(in: folder.url), firstFrame: secretImage(), pointer: pointer)
 
         shot.edit = MovieEdit(keeping: 2 ... 5)
         try store.saveMovieEdit(shot, movie: movie(in: folder.url, bytes: 500), firstFrame: secretImage())
         let saved = try store.record(shot.id)
         #expect(saved.playedDuration == 3)
+        #expect(store.pointer(of: shot.id) == pointer)
         #expect(try Data(contentsOf: store.movieURL(saved)).count == 500)
         #expect(try Data(contentsOf: store.originalMovieURL(shot.id)).count == 200_000)
 

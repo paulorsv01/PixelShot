@@ -22,8 +22,8 @@ final class MovieSession {
     }
 
     /// What is being pointed out on the picture, which shows all of the recording meanwhile.
-    enum Tool {
-        case crop
+    enum Tool: Equatable {
+        case crop, zoom(MovieZoom.ID)
     }
 
     let record: ShotRecord
@@ -70,6 +70,8 @@ final class MovieSession {
     private(set) var failure: String?
 
     @ObservationIgnored private let movie: URL
+    /// Where the pointer went. Nil for a recording without it, or from before 0.4.
+    @ObservationIgnored let pointer: PointerTrack?
     @ObservationIgnored private let actions: Actions
     private let preferences: Preferences
     @ObservationIgnored private let folder = URL.untilNextLaunch.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -89,9 +91,10 @@ final class MovieSession {
         let gif: GIFFile.Options?
     }
 
-    init(record: ShotRecord, movie: URL, wallpaper: CGImage? = nil, preferences: Preferences, actions: Actions) {
+    init(record: ShotRecord, movie: URL, wallpaper: CGImage? = nil, pointer: PointerTrack? = nil, preferences: Preferences, actions: Actions) {
         self.record = record
         self.movie = movie
+        self.pointer = pointer
         self.preferences = preferences
         self.actions = actions
         let duration = record.duration ?? 0
@@ -193,7 +196,7 @@ final class MovieSession {
     var shownSize: CGSize { tool == nil ? finishedSize : bounds.cgRect.size }
 
     private func finished(_ edit: MovieEdit) -> FinishedMovie {
-        FinishedMovie(movie, edit: edit, scale: record.scale, wallpaper: edit.look.backdrop.usesWallpaper ? wallpaper : nil)
+        FinishedMovie(movie, edit: edit, scale: record.scale, wallpaper: edit.look.backdrop.usesWallpaper ? wallpaper : nil, pointer: pointer)
     }
 
     /// A slider changes the picture faster than it can be prepared, so what comes in the meantime waits for its turn.
@@ -237,6 +240,80 @@ final class MovieSession {
         setBackdrop { $0.fill = fill == .none ? lastFill : .none }
     }
 
+    // MARK: - Zooms
+
+    var zoom: MovieZoom? {
+        guard case let .zoom(id) = tool else { return nil }
+        return edit.look.zooms.first { $0.id == id }
+    }
+
+    var canZoomHere: Bool { zoomHere != nil || edit.look.room(forZoomAt: position, duration: duration) != nil }
+    private var zoomHere: MovieZoom? { edit.look.zooms.first { $0.start <= position && position < $0.end } }
+    var canZoomOnClicks: Bool { pointer?.clicks.isEmpty == false }
+
+    /// Goes to the zoom under the playhead, or makes one there.
+    func openZoom() {
+        if let zoomHere { return tool = .zoom(zoomHere.id) }
+        var id: MovieZoom.ID?
+        change { id = $0.look.addZoom(at: position, duration: duration) }
+        id.map { tool = .zoom($0) }
+    }
+
+    /// Takes the place of all others, since it knows about every click.
+    func zoomOnClicks() {
+        guard let pointer else { return }
+        change { $0.look.setZooms(pointer.zooms(duration: duration)) }
+    }
+
+    func select(_ zoom: MovieZoom) {
+        tool = .zoom(zoom.id)
+        if position < zoom.start || position >= zoom.end { scrub(to: (zoom.start + zoom.end) / 2) }
+    }
+
+    func removeZoom() {
+        guard let zoom else { return }
+        change { $0.look.removeZoom(zoom.id) }
+    }
+
+    func moveZoom(_ id: MovieZoom.ID, to start: TimeInterval) { drag { $0.look.moveZoom(id, to: start, duration: duration) } }
+    func startZoom(_ id: MovieZoom.ID, at moment: TimeInterval) { drag { $0.look.startZoom(id, at: moment) } }
+    func endZoom(_ id: MovieZoom.ID, at moment: TimeInterval) { drag { $0.look.endZoom(id, at: moment, duration: duration) } }
+
+    func previewZoomScale(_ scale: CGFloat) {
+        guard let zoom else { return }
+        drag { $0.look.changeZoom(zoom.id) { $0.scale = scale } }
+    }
+
+    /// Without the pointer, it stays on what it shows at this moment.
+    func setZoomFollowsPointer(_ follows: Bool) {
+        guard let zoom, let area = zoomArea?.cgRect else { return }
+        change { $0.look.changeZoom(zoom.id) { $0.center = follows ? nil : CGPoint(x: area.midX, y: area.midY) } }
+    }
+
+    /// What the chosen zoom shows once it is there.
+    var zoomArea: PixelRect? {
+        guard let zoom else { return nil }
+        let area = edit.look.path(width: record.pixelWidth, height: record.pixelHeight, pointer: pointer).closeView(of: zoom, at: position)
+        return PixelRect(x: Int(area.minX), y: Int(area.minY), width: Int(area.width), height: Int(area.height))
+    }
+
+    /// The part that stays after cropping, which no zoom leaves.
+    var zoomBounds: PixelRect { edit.look.crop ?? bounds }
+
+    func previewZoomArea(_ area: PixelRect) {
+        guard let zoom else { return }
+        let scales = MovieZoom.scales
+        drag {
+            $0.look.changeZoom(zoom.id) {
+                // Moving it doesn't change its size, which rounding to pixels would do.
+                if abs(CGFloat(zoomBounds.width) / $0.scale - CGFloat(area.width)) > 1 {
+                    $0.scale = min(max(CGFloat(zoomBounds.width) / CGFloat(area.width), scales.lowerBound), scales.upperBound)
+                }
+                $0.center = CGPoint(x: area.cgRect.midX, y: area.cgRect.midY)
+            }
+        }
+    }
+
     // MARK: - Editing
 
     /// Nil when the finished movie is the recording itself.
@@ -249,6 +326,7 @@ final class MovieSession {
 
     var canRemoveClip: Bool { edit.clips.count > 1 }
     func removeClip() {
+        guard canRemoveClip else { return }
         pause()
         change { $0.remove(currentClip) }
     }
@@ -326,6 +404,7 @@ final class MovieSession {
     }
 
     private func edited() {
+        if case .zoom = tool, zoom == nil { tool = nil }
         player.isMuted = edit.isMuted
         if edit.clip(at: position) == nil { scrub(to: position) }
     }

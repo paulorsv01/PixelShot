@@ -395,11 +395,18 @@ final class AppModel {
         }
         hotKeys.onStop = { [weak self] in self?.recorder.stop() }
         defer { hotKeys.onStop = nil }
-        guard let movie = try await recorder.run(recording, target: target, on: display, options: options, keys: keys, camera: camera) else { return nil }
-        return try await keep(movie, from: display, window: window, isPrivate: isPrivate)
+        // Whoever leaves the pointer out of a recording doesn't expect it to be in there some other way.
+        let recorded: () -> CGRect? = if case let .window(window) = target { PointerRecorder.area(of: window.id) } else { { area } }
+        let pointer = options.showsPointer ? PointerRecorder(over: recorded) : nil
+        guard let movie = try await recorder.run(
+            recording, target: target, on: display, options: options, keys: keys, camera: camera, pointer: pointer
+        ) else { return nil }
+        return try await keep(movie, pointer: pointer?.track, from: display, window: window, isPrivate: isPrivate)
     }
 
-    private func keep(_ movie: URL, from display: FrozenDisplay, window: FrozenWindow?, isPrivate: Bool) async throws -> UUID? {
+    private func keep(
+        _ movie: URL, pointer: PointerTrack?, from display: FrozenDisplay, window: FrozenWindow?, isPrivate: Bool
+    ) async throws -> UUID? {
         do {
             let details = try await MovieFile.details(movie)
             let record = ShotRecord(
@@ -410,7 +417,7 @@ final class AppModel {
             if isPrivate {
                 try exporter.copy(movie, of: record)
             } else {
-                try await library.add(record, movie: movie, firstFrame: MovieFile.frame(movie))
+                try await library.add(record, movie: movie, firstFrame: MovieFile.frame(movie), pointer: pointer)
                 await showInCorner(record, of: display)
                 let kept = library.store.movieURL(record)
                 if preferences.copiesAutomatically { try exporter.copy(kept, of: record) }
@@ -809,7 +816,7 @@ final class AppModel {
     private func openMovie(_ record: ShotRecord) {
         let session = MovieSession(
             record: record, movie: library.store.originalMovieURL(record.id), wallpaper: library.store.wallpaper(record.id),
-            preferences: preferences,
+            pointer: library.store.pointer(of: record.id), preferences: preferences,
             actions: MovieSession.Actions(
                 copy: { try self.exporter.copy($0, of: record) },
                 save: { try self.exporter.save($0, of: record) },

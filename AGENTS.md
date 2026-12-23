@@ -60,7 +60,7 @@ maintainer included. The command line only talks to the app it is embedded in.
 - **The way to the permission depends on macOS.** Since 27.3 a request shows nothing and the list takes no drops, only
   apps chosen with its + button. `ScreenAccessRoute` picks what people are told, so look at both when changing it.
 - **Keys are only watched while recording.** `KeyMonitor` listens and never changes an event, skips password fields, and
-  ends with the recording.
+  ends with the recording. `PointerRecorder` follows the pointer under the same condition, and only when the recording shows it.
 - **A recorded window has no floating panels in it.** An area is recorded with the keys and the camera on the screen. For a
   window, `MovieFile.addOverlays` writes both into the movie afterwards, so whatever happens to them on the screen also has
   to reach `KeyTrack` and `CameraTrack`.

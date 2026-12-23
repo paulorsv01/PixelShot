@@ -104,6 +104,7 @@ public struct ShotStore: Sendable {
         static let thumbnail = "thumbnail.png"
         static let wallpaper = "wallpaper.png"
         static let text = "text.json"
+        static let pointer = "pointer.json"
     }
 
     public func originalURL(_ id: UUID) -> URL { folder(id).appending(path: File.original) }
@@ -118,8 +119,9 @@ public struct ShotStore: Sendable {
     }
 
     /// Takes the movie from where it was recorded instead of copying it, since it can be bigger than the free memory.
-    public func add(_ record: ShotRecord, movie: URL, firstFrame: CGImage) throws {
+    public func add(_ record: ShotRecord, movie: URL, firstFrame: CGImage, pointer: PointerTrack? = nil) throws {
         try create(record) {
+            if let pointer, !pointer.isEmpty { try JSONEncoder().encode(pointer).write(to: pointerURL(record.id), options: .atomic) }
             try ImageFile.thumbnail(firstFrame).write(to: thumbnailURL(record.id), options: .atomic)
         }
         // Moving comes last, so that whatever fails leaves the movie where it was.
@@ -150,6 +152,11 @@ public struct ShotStore: Sendable {
     public func png(_ record: ShotRecord) throws -> Data {
         guard record.document.changesPicture else { return try Data(contentsOf: originalURL(record.id)) }
         return try ImageFile.png(render(record), scale: record.scale)
+    }
+
+    /// Where the pointer went during a recording. Nil when it isn't known.
+    public func pointer(of id: UUID) -> PointerTrack? {
+        (try? Data(contentsOf: pointerURL(id))).flatMap { try? JSONDecoder().decode(PointerTrack.self, from: $0) }
     }
 
     /// Everything that was recorded, whatever was made of it later.
@@ -268,6 +275,8 @@ public struct ShotStore: Sendable {
     private func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
 
     private func textURL(_ id: UUID) -> URL { folder(id).appending(path: File.text) }
+
+    private func pointerURL(_ id: UUID) -> URL { folder(id).appending(path: File.pointer) }
 
     private func wallpaperURL(_ id: UUID) -> URL { folder(id).appending(path: File.wallpaper) }
 

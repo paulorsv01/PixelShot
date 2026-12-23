@@ -60,6 +60,25 @@ import Testing
     }
 }
 
+@MainActor struct PointerRecorderTests {
+    @Test func `The pointer is noted from the top-left of what is recorded, with its clicks and never while paused`() {
+        var (point, clicks, area) = (CGPoint(x: 150, y: 260), UInt32(7), CGRect(x: 100, y: 200, width: 200, height: 100))
+        let recorder = PointerRecorder(over: { area }, location: { point }, clickCount: { clicks })
+        recorder.look(at: 0)
+        clicks += 2
+        recorder.look(at: nil)
+        point = CGPoint(x: 300, y: 200)
+        recorder.look(at: 1)
+        clicks += 1
+        recorder.look(at: 2)
+        // The window moved and took the pointer's place with it.
+        area.origin.x += 100
+        recorder.look(at: 3)
+        #expect(recorder.track.places.map(\.place) == [CGPoint(x: 0.25, y: 0.4), CGPoint(x: 1, y: 1), CGPoint(x: 0.5, y: 1)])
+        #expect(recorder.track.clicks.map(\.time) == [2])
+    }
+}
+
 @MainActor struct ShownKeysTests {
     private func press(
         _ code: Int, _ characters: String, _ flags: NSEvent.ModifierFlags = [], shown: ShownKeys, isRepeat: Bool = false
