@@ -102,6 +102,16 @@ final class AppModel {
         }
     }
 
+    /// Whether quitting now would lose something.
+    var hasUnfinishedWork: Bool { windows.haveChanges || recorder.isRunning }
+
+    /// Returns false when the app has to stay open.
+    func finishBeforeQuitting() async -> Bool {
+        guard await windows.askBeforeQuitting() else { return false }
+        if recorder.isRunning { await finishRecording() }
+        return true
+    }
+
     func prepareToQuit() { windows.prepareToQuit() }
 
     func stop() { server?.stop() }
@@ -134,10 +144,8 @@ final class AppModel {
         ))
     }
 
-    var isRecording: Bool { recorder.isRunning }
-
-    /// Finishes the file of a recording in progress, so that quitting never loses it.
-    func finishRecording() async {
+    /// Finishes the file of a recording in progress.
+    private func finishRecording() async {
         recorder.stop()
         await work?.value
     }

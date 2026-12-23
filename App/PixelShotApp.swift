@@ -19,6 +19,7 @@ struct PixelShotApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
+    private var isQuitting = false
 
     func applicationDidFinishLaunching(_: Notification) {
         // Tests run inside the app and must not take over the shortcuts or the history of the real one.
@@ -27,13 +28,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
-        model.prepareToQuit()
-        guard model.isRecording else { return .terminateNow }
-        Task {
-            await model.finishRecording()
-            app.reply(toApplicationShouldTerminate: true)
+        guard model.hasUnfinishedWork else {
+            model.prepareToQuit()
+            return .terminateNow
         }
-        return .terminateLater
+        // Not `.terminateLater`, because pressing ⌘Q again while that waits quits without asking anybody.
+        if !isQuitting {
+            isQuitting = true
+            Task {
+                if await model.finishBeforeQuitting() { app.terminate(nil) }
+                isQuitting = false
+            }
+        }
+        return .terminateCancel
     }
 
     func applicationWillTerminate(_: Notification) { model.stop() }

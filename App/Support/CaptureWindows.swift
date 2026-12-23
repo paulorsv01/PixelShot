@@ -62,11 +62,25 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
     /// Stores the changes and closes the window, which stays open when that fails.
     func finish(_ id: UUID, then work: @escaping () -> Void = {}) {
         guard let open = open[id] else { return }
-        Task {
-            guard await open.content.commit() else { return }
-            open.window.close()
-            work()
+        Task { if await finish(open) { work() } }
+    }
+
+    private func finish(_ open: OpenWindow) async -> Bool {
+        guard await open.content.commit() else { return false }
+        open.window.close()
+        return true
+    }
+
+    var haveChanges: Bool { open.values.contains { $0.content.hasChanges() } }
+
+    /// Asks about one window after the other. Returns false when somebody would rather stay or something can't be stored.
+    func askBeforeQuitting() async -> Bool {
+        while let next = open.values.first(where: { $0.content.hasChanges() }) {
+            show(next.window)
+            // Closing the window asked already, and that answer is still missing.
+            guard next.window.attachedSheet == nil, await ask(next) else { return false }
         }
+        return true
     }
 
     /// Quitting closes the windows too, but it is not the user who is done with them.
@@ -91,21 +105,27 @@ final class CaptureWindows: NSObject, NSWindowDelegate {
     }
 
     func windowShouldClose(_ window: NSWindow) -> Bool {
-        guard let content = open.values.first(where: { $0.window === window })?.content, content.hasChanges() else { return true }
+        guard let closing = open.values.first(where: { $0.window === window }), closing.content.hasChanges() else { return true }
+        Task { await ask(closing) }
+        return false
+    }
+
+    /// Returns whether the window is closed after it, with the changes stored or thrown away.
+    @discardableResult
+    private func ask(_ open: OpenWindow) async -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Keep your changes?")
-        alert.informativeText = content.warning
+        alert.informativeText = open.content.warning
         alert.addButton(withTitle: String(localized: "Keep Changes"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.addButton(withTitle: String(localized: "Discard")).hasDestructiveAction = true
-        alert.beginSheetModal(for: window) { [weak self] response in
-            switch response {
-            case .alertFirstButtonReturn: self?.finish(content.id)
-            case .alertThirdButtonReturn: window.close()
-            default: break
-            }
+        switch await alert.beginSheetModal(for: open.window) {
+        case .alertFirstButtonReturn: return await finish(open)
+        case .alertThirdButtonReturn:
+            open.window.close()
+            return true
+        default: return false
         }
-        return false
     }
 
     func windowWillClose(_ notification: Notification) {
