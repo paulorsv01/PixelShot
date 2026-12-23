@@ -21,7 +21,7 @@ there is a new version. You can turn that off.
 
 **Capture** an area, a window on its own, a whole display or a page that scrolls. Scroll at your own pace and
 PixelShot joins what appears. A part it can't place is refused and it tells you, so the picture never skips or
-repeats content.
+repeats content. Desktop icons, widgets and notifications can stay out of it, while your desktop stays as it is.
 
 **Record** an area, a window or a whole display, with the sound of the Mac, a microphone and the pointer if you
 want them. Clicks can be highlighted and keys shown, only the shortcuts or everything you type. Your camera can float over

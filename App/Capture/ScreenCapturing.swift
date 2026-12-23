@@ -39,7 +39,8 @@ protocol ScreenCapturing: AnyObject {
         -> AsyncThrowingStream<CGImage, Error>
     /// Starts recording and returns once it is running. `including` are panels of this app that belong in the video.
     func record(
-        _ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, including panels: [CGWindowID]
+        _ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, including panels: [CGWindowID],
+        hidesNotifications: Bool
     ) async throws -> any ScreenRecording
 }
 

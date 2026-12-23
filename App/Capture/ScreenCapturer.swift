@@ -101,14 +101,15 @@ final class ScreenCapturer: ScreenCapturing {
             let output = FrameOutput(continuation)
             let task = Task {
                 do {
-                    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                    let content = try await Self.contentWithNotifications()
                     guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
                         throw CaptureError.displayUnavailable
                     }
                     let configuration = Self.configuration(of: region, scale: scale)
                     configuration.showsCursor = false
                     configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-                    let filter = Self.filterWithoutPanels(display, in: content, excluding: excluded)
+                    // A notification over a page that scrolls is a part that never fits.
+                    let filter = Self.filterWithoutPanels(display, in: content, excluding: excluded, hidesNotifications: true)
                     let stream = SCStream(filter: filter, configuration: configuration, delegate: output)
                     try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
                     try await stream.startCapture()
@@ -124,16 +125,17 @@ final class ScreenCapturer: ScreenCapturing {
     }
 
     func record(
-        _ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, including panels: [CGWindowID]
+        _ target: RecordingTarget, on display: FrozenDisplay, options: RecordingOptions, including panels: [CGWindowID],
+        hidesNotifications: Bool
     ) async throws -> any ScreenRecording {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let content = try await Self.contentWithNotifications()
         let filter: SCContentFilter
         let configuration: SCStreamConfiguration
         var windowID: CGWindowID?
         switch target {
         case let .area(region):
             guard let live = content.displays.first(where: { $0.displayID == display.id }) else { throw CaptureError.displayUnavailable }
-            filter = Self.filterWithoutPanels(live, in: content, including: panels)
+            filter = Self.filterWithoutPanels(live, in: content, including: panels, hidesNotifications: hidesNotifications)
             // Video needs even sides. Dropping a row is invisible, while stretching the picture blurs all of it.
             let even = PixelRect(x: region.x, y: region.y, width: max(region.width & ~1, 2), height: max(region.height & ~1, 2))
             configuration = Self.configuration(of: even, scale: display.scale)
@@ -165,14 +167,27 @@ final class ScreenCapturer: ScreenCapturing {
     /// The stage can still be on screen when the first frame is taken. Leaving out the whole app covers it, and only
     /// its ordinary windows, such as the editor, are put back.
     private static func filterWithoutPanels(
-        _ display: SCDisplay, in content: SCShareableContent, excluding excluded: [CGWindowID] = [], including panels: [CGWindowID] = []
+        _ display: SCDisplay, in content: SCShareableContent, excluding excluded: [CGWindowID] = [], including panels: [CGWindowID] = [],
+        hidesNotifications: Bool
     ) -> SCContentFilter {
-        let own = content.applications.filter { $0.processID == getpid() }
-        let kept = content.windows.filter {
-            $0.owningApplication?.processID == getpid() && !excluded.contains($0.windowID)
-                && ($0.windowLayer == 0 || panels.contains($0.windowID))
+        func isOwn(_ app: SCRunningApplication) -> Bool { app.processID == getpid() }
+        // The whole app, because the next notification has no window yet.
+        func isNotifying(_ app: SCRunningApplication) -> Bool {
+            hidesNotifications && app.bundleIdentifier == ScreenClutter.notificationCenter
         }
-        return SCContentFilter(display: display, excludingApplications: own, exceptingWindows: kept)
+        let kept = content.windows.filter { window in
+            guard let app = window.owningApplication else { return false }
+            if isNotifying(app) { return window.windowLayer < 0 }
+            return isOwn(app) && !excluded.contains(window.windowID) && (window.windowLayer == 0 || panels.contains(window.windowID))
+        }
+        return SCContentFilter(
+            display: display, excludingApplications: content.applications.filter { isOwn($0) || isNotifying($0) }, exceptingWindows: kept
+        )
+    }
+
+    /// Also what isn't on the screen, since that is where Notification Center is until something arrives.
+    private static func contentWithNotifications() async throws -> SCShareableContent {
+        try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
     }
 
     private static func configuration(of region: PixelRect, scale: CGFloat) -> SCStreamConfiguration {

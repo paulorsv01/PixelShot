@@ -32,6 +32,13 @@ private struct GeneralSettings: View {
                 Text("Show pointer in screenshots")
                 Text("When capturing the screen or using the timer.")
             }
+            Section {
+                Toggle("Hide desktop icons and widgets", isOn: clutter(.desktopItems))
+                Toggle(isOn: clutter(.notifications)) {
+                    Text("Hide notifications")
+                    Text("From pictures and recordings. You go on seeing them.")
+                }
+            }
             LabeledContent("Accent color") { AccentPicker(accent: $preferences.accent) }
             LoginToggle()
             LabeledContent("Permission, shortcuts and a first try") {
@@ -41,6 +48,12 @@ private struct GeneralSettings: View {
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func clutter(_ kind: ScreenClutter) -> Binding<Bool> {
+        Binding { model.preferences.hiddenClutter.contains(kind) } set: { isHidden in
+            if isHidden { model.preferences.hiddenClutter.insert(kind) } else { model.preferences.hiddenClutter.remove(kind) }
+        }
     }
 }
 

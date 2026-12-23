@@ -30,6 +30,8 @@ final class Preferences {
     static let delays = [0, 5, 10]
     /// Only where nobody has to point at something on the frozen picture: the whole screen and after a delay.
     var showsPointer: Bool { didSet { defaults.set(showsPointer, forKey: Key.showsPointer) } }
+    /// Left out of pictures and recordings.
+    var hiddenClutter: ScreenClutter { didSet { defaults.set(hiddenClutter.rawValue, forKey: Key.hiddenClutter) } }
     var recording: RecordingOptions { didSet { defaults.set(try? JSONEncoder().encode(recording), forKey: Key.recording) } }
     /// How the camera was left the last time.
     var cameraLook: CameraLook { didSet { defaults.set(try? JSONEncoder().encode(cameraLook), forKey: Key.cameraLook) } }
@@ -80,6 +82,7 @@ final class Preferences {
         thumbnailCorner = defaults.string(forKey: Key.thumbnailCorner).flatMap(Corner.init) ?? .left
         delay = defaults.integer(forKey: Key.delay)
         showsPointer = defaults.bool(forKey: Key.showsPointer)
+        hiddenClutter = ScreenClutter(rawValue: defaults.integer(forKey: Key.hiddenClutter))
         recording = defaults.data(forKey: Key.recording)
             .flatMap { try? JSONDecoder().decode(RecordingOptions.self, from: $0) } ?? RecordingOptions()
         cameraLook = defaults.data(forKey: Key.cameraLook)
@@ -130,6 +133,7 @@ final class Preferences {
         static let thumbnailCorner = "thumbnailCorner"
         static let delay = "delay"
         static let showsPointer = "showsPointer"
+        static let hiddenClutter = "hiddenClutter"
         static let recording = "recording"
         static let cameraLook = "cameraLook"
         static let gif = "gif"

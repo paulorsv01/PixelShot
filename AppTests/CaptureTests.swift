@@ -67,6 +67,7 @@ private final class StillScreen: ScreenCapturing {
     func frames(of _: PixelRect, on _: CGDirectDisplayID, scale _: CGFloat, excluding _: [CGWindowID])
         -> AsyncThrowingStream<CGImage, Error> { AsyncThrowingStream { $0.finish() } }
     func record(
-        _: RecordingTarget, on _: FrozenDisplay, options _: RecordingOptions, including _: [CGWindowID]
+        _: RecordingTarget, on _: FrozenDisplay, options _: RecordingOptions, including _: [CGWindowID],
+        hidesNotifications _: Bool
     ) async throws -> any ScreenRecording { throw CaptureError.displayUnavailable }
 }

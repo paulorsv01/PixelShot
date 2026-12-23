@@ -193,6 +193,7 @@ final class AppModel {
 
     /// What the app itself puts over the screen, which has no place in a capture.
     private var ownWindowIDs: [CGWindowID] { thumbnails.windowIDs + notices.windowIDs }
+    private var hiddenWindowIDs: [CGWindowID] { ownWindowIDs + preferences.hiddenClutter.windowIDs }
 
     private var isBusy: Bool {
         isFreezing || stage.isOpen || scroll.isRunning || countdown.isRunning || recorder.isRunning
@@ -221,7 +222,7 @@ final class AppModel {
         isFreezing = true
         self.work = Task {
             do {
-                let displays = try await capturer.freeze(excluding: ownWindowIDs, showsPointer: showsPointer)
+                let displays = try await capturer.freeze(excluding: hiddenWindowIDs, showsPointer: showsPointer)
                 isFreezing = false
                 try await work(displays)
             } catch {
@@ -252,7 +253,7 @@ final class AppModel {
     private func frozenAgain(_ display: FrozenDisplay, choice: CGRect) async throws -> FrozenDisplay? {
         guard await countDown(.photo, under: choice, on: display) else { return nil }
         let displays = try await capturer.freeze(
-            excluding: ownWindowIDs + countdown.windowIDs, showsPointer: preferences.showsPointer
+            excluding: hiddenWindowIDs + countdown.windowIDs, showsPointer: preferences.showsPointer
         )
         guard let live = displays.first(where: { $0.id == display.id }) else { throw CaptureError.displayUnavailable }
         return live
@@ -329,7 +330,7 @@ final class AppModel {
         let screen = NSScreen.screens.first { $0.displayID == display.id }
         if let thumbnail = await library.thumbnail(record.id) { thumbnails.show(record, image: thumbnail, on: screen) }
         await library.prune(preferences.retention)
-        await capturer.prepare(toExclude: ownWindowIDs)
+        await capturer.prepare(toExclude: hiddenWindowIDs)
         readNewTexts()
     }
 
@@ -370,11 +371,14 @@ final class AppModel {
             return nil
         }
         let keys = options.shownKeys.map { KeyOverlay($0, over: area, scale: display.scale) }
+        let cover = await cover(target, on: display)
+        defer { cover?.close() }
         let recording: any ScreenRecording
         do {
             if case .window = target { try await camera?.record(in: cameraFolder()) }
             recording = try await capturer.record(
-                target, on: display, options: options, including: [camera?.windowID, keys?.windowID].compactMap(\.self)
+                target, on: display, options: options, including: [cover?.windowID, camera?.windowID, keys?.windowID].compactMap(\.self),
+                hidesNotifications: preferences.hiddenClutter.contains(.notifications)
             )
         } catch {
             camera?.close()
@@ -413,6 +417,11 @@ final class AppModel {
             }
             throw error
         }
+    }
+
+    private func cover(_ target: RecordingTarget, on display: FrozenDisplay) async -> DesktopCover? {
+        guard case .area = target, preferences.hiddenClutter.contains(.desktopItems) else { return nil }
+        return await capturer.wallpaper(for: display.id).map { DesktopCover($0, over: display.frame) }
     }
 
     private func openCamera(_ id: String, over area: CGRect) async throws -> CameraBubble {
@@ -499,7 +508,7 @@ final class AppModel {
         do {
             isFreezing = true
             defer { isFreezing = false }
-            let displays = try await capturer.freeze(excluding: ownWindowIDs, showsPointer: false)
+            let displays = try await capturer.freeze(excluding: hiddenWindowIDs, showsPointer: false)
             isFreezing = false
             let proposal = try Self.proposal(for: target, in: displays)
             if let window = proposal?.window, let app = window.bundleIdentifier, preferences.unattendedApps.contains(app),
