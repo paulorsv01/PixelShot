@@ -39,7 +39,7 @@
 }
 @media (pointer: fine) { .stage { cursor: crosshair; } }
 /* The bar shows the last measurement, and how to measure while someone does. */
-.stage [data-bar] { position: absolute; left: 21.094%; top: 79.375%; width: 60.156%; transition: opacity 0.2s; }
+.stage [data-bar] { position: absolute; left: 22.656%; top: 79.375%; width: 75%; transition: opacity 0.2s; }
 .stage[data-measuring] [data-bar] { opacity: 0; }
 
 /* Drawn like the app draws it: one pixel thick, with the number on a dark pill. */

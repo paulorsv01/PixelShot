@@ -7,7 +7,7 @@ const HEIGHT = 1600
 const SCALE = 2
 // Where the window is in the picture. It has a copy without compression losses, so its edges are exact.
 const WINDOW = { x: 500, y: 240 }
-const BAR = { x: 540, y: 1270, right: 2080, bottom: 1530 }
+const BAR = { x: 580, y: 1270, right: 2500, bottom: 1530 }
 
 // What the app itself measured on this screen.
 const HELD = [
