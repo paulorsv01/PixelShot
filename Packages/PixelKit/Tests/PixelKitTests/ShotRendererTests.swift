@@ -36,6 +36,26 @@ import Testing
         #expect(buffer.color(9, 10)[2] > 200)
     }
 
+    /// The frozen screen only draws this part again, so whatever is outside of it would stay behind the pointer.
+    @Test(arguments: [CGFloat(1), 2]) func `A live measurement never draws outside of its area`(scale: CGFloat) throws {
+        let canvas = CGRect(x: 0, y: 0, width: 400, height: 300), renderer = ShotRenderer(scale: scale)
+        let rect = PixelRect(x: 60, y: 40, width: 200, height: 120), sample = (color: PixelColor(red: 200, green: 30, blue: 30), text: "#C81E1E")
+        let lives = [PixelPoint(x: 100, y: 90), PixelPoint(x: 255, y: 155)].flatMap { pointer in [
+            LiveMeasurement(EdgeSpan(origin: pointer, rect: rect), keeping: .vertical, ruler: .pixels),
+            LiveMeasurement(rect, at: pointer, ruler: .pixels), LiveMeasurement(rect, at: pointer, ruler: .pixels, isKept: false),
+        ] } + [LiveMeasurement(rect, at: PixelPoint(x: 398, y: 298), ruler: .pixels)]
+        for live in lives {
+            let paper = Canvas(width: 400, height: 300)
+            paper.context.translateBy(x: 0, y: 300)
+            paper.context.scaleBy(x: 1, y: -1)
+            renderer.draw(live, sample: sample, accent: .yellow, canvas: canvas, over: nil, in: paper.context)
+            #expect(!paper.buffer.bytes.allSatisfy { $0 == 255 })
+            paper.context.setFillColor(.white)
+            paper.context.fill(renderer.area(of: live, sample: sample.text, canvas: canvas).insetBy(dx: -1, dy: -1))
+            #expect(paper.buffer.bytes.allSatisfy { $0 == 255 })
+        }
+    }
+
     /// A line that is thicker, blurred or outside the object hides the pixels being measured.
     @Test func anOutlineIsOnePixelInsideTheObject() throws {
         let canvas = Canvas(width: 60, height: 60)

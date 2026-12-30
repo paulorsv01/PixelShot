@@ -96,8 +96,8 @@ struct StageBar: View {
             ScaleField(model: model)
         } else if model.mode == .measure, model.drag == nil, let contrast = model.contrast {
             ContrastReadout(contrast: contrast, copied: model.copiedColor, copy: model.copy)
-        } else if let hint {
-            Text(hint).font(.itemTitle).modifier(Caption())
+        } else {
+            StageHint(model: model)
         }
     }
 
@@ -115,20 +115,6 @@ struct StageBar: View {
             }
         }
         .modifier(Caption())
-    }
-
-    /// Only for gestures that nobody would guess, and gone as soon as there is something on the screen.
-    private var hint: LocalizedStringKey? {
-        guard model.highlight == nil else { return nil }
-        return switch model.mode {
-        case .area where model.medium == .video: "Drag over what to record"
-        case .window where model.medium == .video: "Click the window to record"
-        case .scroll: "Drag over what scrolls"
-        case .text: "Click some words or drag around them to copy"
-        case .measure where model.measuredBounds == nil: "Click to keep a gap, ⇧ for its other side, drag around something, or press C to copy the color"
-        case .reference: "Drag to line it up, or move it pixel by pixel with the arrows"
-        default: nil
-        }
     }
 
     // MARK: - Groups
@@ -320,6 +306,29 @@ private struct Caption: ViewModifier {
             .frame(minHeight: 40)
             .glassEffect(.regular, in: .capsule)
             .glassEffectTransition(.materialize)
+    }
+}
+
+/// A view of its own because it asks what is under the pointer, and the whole bar would be made again whenever that moves.
+private struct StageHint: View {
+    let model: StageModel
+
+    var body: some View {
+        if let hint { Text(hint).font(.itemTitle).modifier(Caption()) }
+    }
+
+    /// Only for gestures that nobody would guess, and gone as soon as there is something on the screen.
+    private var hint: LocalizedStringKey? {
+        guard model.highlight == nil else { return nil }
+        return switch model.mode {
+        case .area where model.medium == .video: "Drag over what to record"
+        case .window where model.medium == .video: "Click the window to record"
+        case .scroll: "Drag over what scrolls"
+        case .text: "Click some words or drag around them to copy"
+        case .measure where model.measuredBounds == nil: "Click to keep a gap, ⇧ for its other side, drag around something, or press C to copy the color"
+        case .reference: "Drag to line it up, or move it pixel by pixel with the arrows"
+        default: nil
+        }
     }
 }
 

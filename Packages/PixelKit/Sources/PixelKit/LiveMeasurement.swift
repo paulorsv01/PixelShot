@@ -41,4 +41,10 @@ public extension ShotRenderer {
         }
         drawLabel(live.label, sample: sample, near: CGPoint(x: live.pointer.x, y: live.pointer.y), canvas: canvas, in: context)
     }
+
+    /// Everything that `draw(_:sample:)` covers, for drawing only that part again.
+    func area(of live: LiveMeasurement, sample: String? = nil, canvas: CGRect) -> CGRect {
+        let label = labelFrame(live.label, sample: sample, near: CGPoint(x: live.pointer.x, y: live.pointer.y), canvas: canvas)
+        return [live.kept, live.other].compactMap(\.self).flatMap { lines(of: $0, canvas: canvas) }.reduce(label) { $0.union($1) }
+    }
 }

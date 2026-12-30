@@ -7,8 +7,10 @@ import SwiftUI
 final class StageView: NSView {
     private let display: FrozenDisplay
     private let model: StageModel
-    private let dim = CAShapeLayer()
-    private let border = CAShapeLayer()
+    /// Above, under and at the sides of what is highlighted. A shape as large as the display with a hole in it would be drawn
+    /// again for every movement of the pointer.
+    private let shades = (0 ..< 4).map { _ in CALayer() }
+    private let border = CALayer()
     private let reference = CALayer()
     private let overlay: StageOverlayView
     private let bar: StageBarHost
@@ -31,14 +33,11 @@ final class StageView: NSView {
         picture.frame = bounds
         picture.contentsGravity = .resize
         picture.magnificationFilter = .nearest
-        dim.fillColor = NSColor.black.withAlphaComponent(0.3).cgColor
-        dim.fillRule = .evenOdd
-        border.fillColor = nil
-        border.lineWidth = 1
-        for shape in [dim, border] { shape.frame = bounds }
+        shades.forEach { $0.backgroundColor = NSColor.black.withAlphaComponent(0.3).cgColor }
+        border.borderWidth = 1
         reference.contentsGravity = .resize
         reference.magnificationFilter = .nearest
-        for sublayer in [picture, reference, dim, border] { layer?.addSublayer(sublayer) }
+        for sublayer in [picture, reference] + shades + [border] { layer?.addSublayer(sublayer) }
 
         overlay.frame = bounds
         overlay.autoresizingMask = [.width, .height]
@@ -65,8 +64,7 @@ final class StageView: NSView {
     private func refresh() {
         withObservationTracking {
             updateShapes()
-            overlay.needsDisplay = true
-            overlay.trackChanges()
+            overlay.update()
             updateCursor()
             // The keyboard comes back from the text fields that ask for a scale or a size.
             let isTyping = model.isSettingScale || model.isShowingOptions && model.shape.size != nil
@@ -83,17 +81,21 @@ final class StageView: NSView {
         defer { CATransaction.commit() }
         let isActive = model.activeID == display.id
         let highlight = isActive ? model.highlight.map(pointRect) : nil
-        dim.isHidden = model.mode == .measure || model.mode == .reference
-        let path = CGMutablePath()
-        path.addRect(bounds)
-        if let highlight { path.addRect(highlight) }
-        dim.path = path
-        // Around the selection and not over it, except where it reaches the end of the display.
-        border.path = highlight.map {
-            CGPath(rect: $0.insetBy(dx: -0.5, dy: -0.5).intersection(bounds.insetBy(dx: 0.5, dy: 0.5)), transform: nil)
+        let hole = highlight?.intersection(bounds) ?? .zero
+        let sides = [
+            CGRect(x: 0, y: 0, width: bounds.width, height: hole.minY),
+            CGRect(x: 0, y: hole.maxY, width: bounds.width, height: bounds.height - hole.maxY),
+            CGRect(x: 0, y: hole.minY, width: hole.minX, height: hole.height),
+            CGRect(x: hole.maxX, y: hole.minY, width: bounds.width - hole.maxX, height: hole.height),
+        ]
+        for (shade, side) in zip(shades, sides) {
+            shade.isHidden = model.mode == .measure || model.mode == .reference
+            shade.frame = side
         }
-        border.isHidden = model.mode == .measure
-        border.strokeColor = Accent.current.cgColor
+        // Around the selection and not over it, except where it reaches the end of the display.
+        border.isHidden = highlight == nil || model.mode == .measure
+        if let highlight { border.frame = highlight.insetBy(dx: -1, dy: -1).intersection(bounds) }
+        border.borderColor = Accent.current.cgColor
         bar.isHidden = !isActive || model.isDragging
         updateReference()
     }
@@ -262,19 +264,71 @@ private final class StageOverlayView: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_: NSPoint) -> NSView? { nil }
 
-    func trackChanges() { _ = (shown, handles, size, model.hoveredColor, model.copiedColor, Accent.current) }
+    /// Everything there is to draw. The pointer moves far more often than any of it changes.
+    private struct Content: Equatable {
+        var layers: [Layer] = []
+        var ruler = Ruler.pixels
+        var accent = Accent.yellow
+        /// The shade of a line depends on them, and they arrive after the first drawing.
+        var hasPixels = false
+        var live: LiveMeasurement?
+        var sample: Sample?
+        var size: Size?
+        var handles: [CGPoint] = []
+    }
+
+    private struct Sample: Equatable {
+        let color: PixelColor
+        let text: String
+    }
+
+    private struct Size: Equatable {
+        let text: String
+        let rect: CGRect
+    }
+
+    private var content = Content()
+
+    /// Reads everything again and redraws only where something is different.
+    func update() {
+        let (layers, live) = shown
+        let new = Content(
+            layers: layers, ruler: model.ruler, accent: .current, hasPixels: model.buffers[display.id] != nil, live: live,
+            sample: live == nil ? nil : sample, size: size, handles: handles
+        )
+        let old = content
+        guard new != old else { return }
+        content = new
+        guard new.layers == old.layers, new.ruler == old.ruler, new.accent == old.accent, new.hasPixels == old.hasPixels else {
+            needsDisplay = true
+            return
+        }
+        for area in changingAreas(old) + changingAreas(new) { setNeedsDisplay(area) }
+    }
+
+    /// Where everything but the layers is, in points.
+    private func changingAreas(_ content: Content) -> [CGRect] {
+        let renderer = ShotRenderer(scale: display.scale), canvas = display.bounds.cgRect
+        var areas = content.handles.map { CGRect(origin: $0, size: .zero).insetBy(dx: -handleRadius, dy: -handleRadius) }
+        if let live = content.live { areas.append(renderer.area(of: live, sample: content.sample?.text, canvas: canvas)) }
+        if let size = content.size { areas.append(renderer.labelFrame(size.text, above: size.rect, canvas: canvas)) }
+        // Edges are soft and end between two pixels.
+        return areas.map { $0.applying(CGAffineTransform(scaleX: 1 / display.scale, y: 1 / display.scale)).insetBy(dx: -2, dy: -2).integral }
+    }
+
+    private var handleRadius: CGFloat { 4 * display.scale }
 
     /// Shown with the gap under the pointer.
-    private var sample: (color: PixelColor, text: String)? {
+    private var sample: Sample? {
         guard model.activeID == display.id, let color = model.hoveredColor else { return nil }
-        return (color, color == model.copiedColor ? String(localized: "Copied") : color.hex)
+        return Sample(color: color, text: color == model.copiedColor ? String(localized: "Copied") : color.hex)
     }
 
     /// The size of what is chosen, next to it. While dragging, it follows the pointer instead.
-    private var size: (text: String, rect: CGRect)? {
+    private var size: Size? {
         guard model.activeID == display.id, ![.measure, .reference, .text].contains(model.mode), model.drag == nil,
               let rect = model.highlight else { return nil }
-        return (Ruler.pixels.label(width: rect.width, height: rect.height), rect.cgRect)
+        return Size(text: Ruler.pixels.label(width: rect.width, height: rect.height), rect: rect.cgRect)
     }
 
     /// Where the area of a video can be pulled. Gone while it is, so that they don't hide the edge being placed.
@@ -299,18 +353,19 @@ private final class StageOverlayView: NSView {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let (layers, live) = shown
         let renderer = ShotRenderer(scale: display.scale)
         let canvas = display.bounds.cgRect
         let background = model.buffers[display.id]
         context.scaleBy(x: 1 / display.scale, y: 1 / display.scale)
-        renderer.drawLayers(layers, ruler: model.ruler, canvas: canvas, over: background, in: context)
-        if let live { renderer.draw(live, sample: sample, accent: .current, canvas: canvas, over: background, in: context) }
-        if let size { renderer.drawLabel(size.text, above: size.rect, canvas: canvas, in: context) }
-        let radius = 4 * display.scale
-        for handle in handles {
-            let circle = CGRect(x: handle.x - radius, y: handle.y - radius, width: radius * 2, height: radius * 2)
-            context.setFillColor(Accent.current.cgColor)
+        renderer.drawLayers(content.layers, ruler: content.ruler, canvas: canvas, over: background, in: context)
+        if let live = content.live {
+            let sample = content.sample.map { (color: $0.color, text: $0.text) }
+            renderer.draw(live, sample: sample, accent: content.accent, canvas: canvas, over: background, in: context)
+        }
+        if let size = content.size { renderer.drawLabel(size.text, above: size.rect, canvas: canvas, in: context) }
+        for handle in content.handles {
+            let circle = CGRect(origin: handle, size: .zero).insetBy(dx: -handleRadius, dy: -handleRadius)
+            context.setFillColor(content.accent.cgColor)
             context.fillEllipse(in: circle)
             context.setStrokeColor(NSColor(Color.ink).withAlphaComponent(0.6).cgColor)
             context.setLineWidth(display.scale)

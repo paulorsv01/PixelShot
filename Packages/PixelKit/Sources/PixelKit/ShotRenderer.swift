@@ -304,7 +304,7 @@ public struct ShotRenderer: Sendable {
 
     /// One point thick and on whole pixels, so they stay sharp. They never leave what they measure: the outer
     /// edges of the lines are its limits.
-    private func lines(of content: Layer.Content, canvas: CGRect) -> [CGRect] {
+    func lines(of content: Layer.Content, canvas: CGRect) -> [CGRect] {
         let thickness = max(1, scale.rounded())
         switch content {
         case let .distance(from, to):
@@ -447,19 +447,7 @@ public struct ShotRenderer: Sendable {
         _ text: String, sample: (color: PixelColor, text: String)? = nil, near pointer: CGPoint, canvas: CGRect, in context: CGContext
     ) {
         let own = labelSize(text)
-        // Digits are all as wide, so the label only changes its size when the measurement does.
-        let sampleWidth = sample.map { labelSize($0.text).width + 14 * scale } ?? 0
-        let size = CGSize(width: own.width + sampleWidth, height: own.height)
-        let gap = 12 * scale
-        let fitsRight = pointer.x + gap + size.width <= canvas.maxX
-        let fitsBelow = pointer.y + gap + size.height <= canvas.maxY
-        let center = CGPoint(
-            x: fitsRight ? pointer.x + gap + size.width / 2 : pointer.x - gap - size.width / 2,
-            y: fitsBelow ? pointer.y + gap + size.height / 2 : pointer.y - gap - size.height / 2
-        )
-        let frame = CGRect(
-            x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height
-        ).kept(inside: canvas)
+        let frame = labelFrame(text, sample: sample?.text, near: pointer, canvas: canvas)
         drawPill(frame, in: context)
         textLine(text, size: 11 * scale, color: .white)
             .draw(center: CGPoint(x: frame.minX + own.width / 2, y: frame.midY), in: context)
@@ -475,8 +463,27 @@ public struct ShotRenderer: Sendable {
             .draw(center: CGPoint(x: (dot.maxX + frame.maxX) / 2 - scale, y: frame.midY), in: context)
     }
 
+    func labelFrame(_ text: String, sample: String?, near pointer: CGPoint, canvas: CGRect) -> CGRect {
+        let own = labelSize(text)
+        // Digits are all as wide, so the label only changes its size when the measurement does.
+        let sampleWidth = sample.map { labelSize($0).width + 14 * scale } ?? 0
+        let size = CGSize(width: own.width + sampleWidth, height: own.height)
+        let gap = 12 * scale
+        let fitsRight = pointer.x + gap + size.width <= canvas.maxX
+        let fitsBelow = pointer.y + gap + size.height <= canvas.maxY
+        return CGRect(
+            x: fitsRight ? pointer.x + gap : pointer.x - gap - size.width, y: fitsBelow ? pointer.y + gap : pointer.y - gap - size.height,
+            width: size.width, height: size.height
+        ).kept(inside: canvas)
+    }
+
     /// Over the top-left corner of a rectangle, or inside of it when there is no room above.
     public func drawLabel(_ text: String, above rect: CGRect, canvas: CGRect, in context: CGContext) {
+        drawLabel(text, in: labelFrame(text, above: rect, canvas: canvas), context: context)
+    }
+
+    /// What `drawLabel(_:above:)` covers.
+    public func labelFrame(_ text: String, above rect: CGRect, canvas: CGRect) -> CGRect {
         let size = labelSize(text)
         let gap = 8 * scale
         let fitsAbove = rect.minY - gap - size.height >= canvas.minY
@@ -484,7 +491,7 @@ public struct ShotRenderer: Sendable {
             x: rect.minX + size.width / 2 + (fitsAbove ? 0 : gap),
             y: fitsAbove ? rect.minY - gap - size.height / 2 : rect.minY + gap + size.height / 2
         )
-        drawLabel(text, in: labelFrame(text, center: center, canvas: canvas, avoiding: []), context: context)
+        return labelFrame(text, center: center, canvas: canvas, avoiding: [])
     }
 
     private func labelFrame(_ text: String, center: CGPoint, canvas: CGRect, avoiding taken: [CGRect]) -> CGRect {
