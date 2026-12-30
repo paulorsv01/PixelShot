@@ -21,6 +21,16 @@ final class FloatingPanel: NSPanel {
         contentView = NSHostingView(rootView: content.environment(\.appearsActive, true))
     }
 
+    /// Fades out and lets clicks through to what is under it, or comes back.
+    func stepAside(_ isAside: Bool) {
+        guard ignoresMouseEvents != isAside else { return }
+        ignoresMouseEvents = isAside
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            animator().alphaValue = isAside ? 0 : 1
+        }
+    }
+
     /// The default keeps windows below the menu bar, which would shift what belongs exactly there.
     override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect { frameRect }
 

@@ -44,8 +44,9 @@ enum RecordingInterruption: Equatable {
 
 /// A recording in progress.
 protocol ScreenRecording: AnyObject {
-    /// Called once when the recording can't go on. `stop()` still returns what was recorded until then.
-    var onInterruption: ((RecordingInterruption) -> Void)? { get set }
+    /// Called once when the recording ends by itself, and `stop()` still returns what was recorded until then. The reason is nil
+    /// when the user stopped it with the button that macOS puts in the menu bar.
+    var onEnd: ((RecordingInterruption?) -> Void)? { get set }
     func pause() async throws
     func resume() async throws
     /// Returns the movie once its file is complete.

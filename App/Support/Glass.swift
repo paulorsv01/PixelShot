@@ -142,7 +142,10 @@ struct FloatingBar<Status: View, Action: View>: View {
                     .padding(.leading, Space.l)
                     .padding(.trailing, Space.s)
                     .frame(maxWidth: .infinity, minHeight: GlassBar.floatingHeight)
-                    .glassEffect(.regular, in: .capsule)
+                    // Regular glass looks like a solid plate in a window without the keyboard. The clear one never adapts to what
+                    // is under it, so the words need some of the background of their appearance.
+                    .background(Color(nsColor: .windowBackgroundColor).opacity(0.4), in: .capsule)
+                    .glassEffect(.clear, in: .capsule)
                 action
             }
         }

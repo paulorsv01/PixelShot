@@ -157,6 +157,7 @@ which leave the ones of macOS alone.
 | ⌘⇧3 | Capture the display under the pointer |
 | ⌘⇧4 | Freeze the screen and capture |
 | ⌘⇧5 | Choose what to record. Again, or ⌘⌃Esc, stops the recording |
+| ⌥ | While recording, keeps the bar under the pointer. Without it, the bar steps aside so that you can click what is behind it |
 | ⌘⇧6 | Open the history |
 
 macOS keeps answering to ⌘⇧3, ⌘⇧4 and ⌘⇧5 until you turn them off in **System Settings › Keyboard › Keyboard Shortcuts ›

@@ -62,13 +62,17 @@ private struct MenuContent: View {
     let model: AppModel
 
     var body: some View {
-        item("Capture", "viewfinder", .openStage)
-        item("Capture Screen", "display", .captureScreen)
-        item("Record", "record.circle", .record)
-        Button("Scrolling Capture", systemImage: "arrow.up.and.down.text.horizontal") { model.capture(.scroll) }
-        item("Measure", "ruler", .measure)
-        Divider()
-        item("History", "clock", .history)
+        if let session = model.recorder.session {
+            RecordingMenu(recorder: model.recorder, session: session, shortcuts: model.preferences.shortcuts)
+        } else {
+            item("Capture", "viewfinder", .openStage)
+            item("Capture Screen", "display", .captureScreen)
+            item("Record", "record.circle", .record)
+            Button("Scrolling Capture", systemImage: "arrow.up.and.down.text.horizontal") { model.capture(.scroll) }
+            item("Measure", "ruler", .measure)
+            Divider()
+            item("History", "clock", .history)
+        }
         if !model.pins.isEmpty {
             Menu("Pins", systemImage: "pin") {
                 Button("Take Clicks Again") { model.pins.takeClicks() }.disabled(!model.pins.letClicksThrough)
@@ -89,6 +93,37 @@ private struct MenuContent: View {
     private func item(_ title: LocalizedStringKey, _ symbol: String, _ action: GlobalAction) -> some View {
         Button(title, systemImage: symbol) { model.perform(action) }
             .keyboardShortcut(model.preferences.shortcuts[action]?.menuShortcut)
+    }
+}
+
+/// Everything the control on the screen does, because that one steps aside for the pointer.
+private struct RecordingMenu: View {
+    let recorder: RecordingController
+    let session: RecordingSession
+    let shortcuts: [GlobalAction: Shortcut]
+
+    var body: some View {
+        Group {
+            Button("Stop Recording", systemImage: "stop.fill", action: recorder.stop).keyboardShortcut(shortcuts[.record]?.menuShortcut)
+            Button(
+                session.state == .paused ? "Resume" : "Pause", systemImage: session.state == .paused ? "play.fill" : "pause.fill",
+                action: recorder.togglePause
+            )
+            if recorder.drawing != nil {
+                Button("Draw and Measure", systemImage: "pencil.and.ruler", action: recorder.toggleDrawing)
+                    .keyboardShortcut(shortcuts[.measure]?.menuShortcut)
+            }
+            if let camera = session.camera, camera.isConnected {
+                Button(
+                    camera.isShown ? "Hide Camera" : "Show Camera", systemImage: camera.isShown ? "video.slash" : "video",
+                    action: camera.toggleShown
+                )
+            }
+            Button("Discard", systemImage: "trash") { session.isAskingToDiscard = true }
+        }
+        .disabled(session.state == .finishing)
+        Divider()
+        Text("Hold ⌥ to use the bar on the screen")
     }
 }
 

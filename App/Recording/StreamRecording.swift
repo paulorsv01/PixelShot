@@ -6,7 +6,7 @@ import Synchronization
 /// Records with the movie writer of the system. It can't pause, so each stretch between pauses goes to its own
 /// file and all of them are joined at the end.
 final class StreamRecording: ScreenRecording {
-    var onInterruption: ((RecordingInterruption) -> Void)?
+    var onEnd: ((RecordingInterruption?) -> Void)?
 
     private let stream: SCStream
     private let events: StreamEvents
@@ -78,7 +78,10 @@ final class StreamRecording: ScreenRecording {
     }
 
     private func startStretch() throws {
-        let stretch = Stretch(folder.appending(path: "\(stretches.count).mp4"))
+        let url = folder.appending(path: "\(stretches.count).mp4")
+        let stretch = Stretch(url) { [weak self] error in
+            Task { @MainActor in await self?.stretchEnded(url, error) }
+        }
         try stream.addRecordingOutput(stretch.output)
         stretches.append(stretch)
         current = stretch
@@ -100,20 +103,31 @@ final class StreamRecording: ScreenRecording {
         while !Task.isCancelled {
             if let error = events.stopError {
                 isStreaming = false
-                return interrupt(Self.reason(error, display: display))
+                return end(Self.reason(error, display: display))
             }
-            if visibility?.isGone == true { return interrupt(.windowClosed) }
-            if isDiskFull { return interrupt(.diskFull) }
+            if visibility?.isGone == true { return end(.windowClosed) }
+            if isDiskFull { return end(.diskFull) }
             try? await Task.sleep(for: .milliseconds(500))
         }
     }
 
-    private func interrupt(_ reason: RecordingInterruption) {
-        onInterruption?(reason)
-        onInterruption = nil
+    /// The button of macOS only closes the file. The stream goes on without a word, and so would the clock.
+    private func stretchEnded(_ url: URL, _ error: (any Error)?) async {
+        func isOwnDoing() -> Bool { !isStreaming || current?.url != url }
+        guard !isOwnDoing() else { return }
+        // When the whole stream stops, its file ends too, and the reason comes right after.
+        try? await Task.sleep(for: .milliseconds(100))
+        guard !isOwnDoing(), events.stopError == nil else { return }
+        end(error == nil ? nil : isDiskFull ? .diskFull : .stoppedBySystem)
     }
 
-    private static func reason(_ error: any Error, display: CGDirectDisplayID) -> RecordingInterruption {
+    private func end(_ reason: RecordingInterruption?) {
+        onEnd?(reason)
+        onEnd = nil
+    }
+
+    private static func reason(_ error: any Error, display: CGDirectDisplayID) -> RecordingInterruption? {
+        if (error as? SCStreamError)?.code == .userStopped { return nil }
         if #available(macOS 27, *), (error as? SCStreamError)?.code == .insufficientStorage { return .diskFull }
         return NSScreen.screens.contains { $0.displayID == display } ? .stoppedBySystem : .displayDisconnected
     }
@@ -169,10 +183,11 @@ private final class WindowVisibility {
 private final class Stretch {
     let url: URL
     let output: SCRecordingOutput
-    private let events = StretchEvents()
+    private let events: StretchEvents
 
-    init(_ url: URL) {
+    init(_ url: URL, onEnd: @escaping @Sendable ((any Error)?) -> Void) {
         self.url = url
+        events = StretchEvents(onEnd)
         let configuration = SCRecordingOutputConfiguration()
         configuration.outputURL = url
         configuration.outputFileType = .mp4
@@ -186,13 +201,20 @@ private final class Stretch {
 private nonisolated final class StretchEvents: NSObject, SCRecordingOutputDelegate {
     let end: AsyncThrowingStream<Never, Error>
     private let continuation: AsyncThrowingStream<Never, Error>.Continuation
+    private let onEnd: @Sendable ((any Error)?) -> Void
 
-    override init() {
+    init(_ onEnd: @escaping @Sendable ((any Error)?) -> Void) {
         (end, continuation) = AsyncThrowingStream.makeStream()
+        self.onEnd = onEnd
     }
 
-    func recordingOutputDidFinishRecording(_: SCRecordingOutput) { continuation.finish() }
-    func recordingOutput(_: SCRecordingOutput, didFailWithError error: Error) { continuation.finish(throwing: error) }
+    func recordingOutputDidFinishRecording(_: SCRecordingOutput) { finish(nil) }
+    func recordingOutput(_: SCRecordingOutput, didFailWithError error: Error) { finish(error) }
+
+    private func finish(_ error: (any Error)?) {
+        continuation.finish(throwing: error)
+        onEnd(error)
+    }
 }
 
 private nonisolated final class StreamEvents: NSObject, SCStreamDelegate {

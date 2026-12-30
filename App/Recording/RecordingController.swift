@@ -19,6 +19,7 @@ final class RecordingSession {
     private var resumedAt = ContinuousClock.now
     /// Set while the recorder is switching, so that two quick clicks don't start two switches.
     @ObservationIgnored private var isSwitching = false
+    @ObservationIgnored private var hasEnded = false
     @ObservationIgnored private let recording: any ScreenRecording
     /// Nil without a camera.
     let camera: CameraBubble?
@@ -27,11 +28,15 @@ final class RecordingSession {
     init(_ recording: any ScreenRecording, camera: CameraBubble? = nil) {
         self.recording = recording
         self.camera = camera
-        recording.onInterruption = { [weak self] reason in
+        recording.onEnd = { [weak self] reason in
             self?.interruption = reason
+            self?.hasEnded = true
             self?.decide(keeps: true)
         }
     }
+
+    /// Whether its control waits for an answer or has something to say, and can't step aside.
+    var needsAttention: Bool { state == .paused || isAskingToDiscard || interruption != nil }
 
     var elapsed: Duration { state == .recording ? recorded + resumedAt.duration(to: .now) : recorded }
 
@@ -57,7 +62,7 @@ final class RecordingSession {
     /// Returns the movie when the recording ends, or nil when the user throws it away.
     func result() async throws -> URL? {
         // It can already have ended by itself.
-        let keeps = interruption != nil ? true : await withCheckedContinuation { decision = $0 }
+        let keeps = hasEnded ? true : await withCheckedContinuation { decision = $0 }
         hold(.finishing)
         guard keeps else {
             await recording.discard()
@@ -77,16 +82,16 @@ final class RecordingSession {
     }
 }
 
-/// Shows that something is being recorded and how to stop it: a control on the screen, an item in the menu bar and
-/// an outline around an area. None of them is part of the video.
+/// Shows that something is being recorded and how to stop it: a control on the screen and an outline around an area, which are
+/// never part of the video. macOS adds a button of its own to the menu bar for whoever records, so there is no second one.
+@Observable
 final class RecordingController {
     private(set) var session: RecordingSession?
-    private var statusItem: NSStatusItem?
-    private var clock: Task<Void, Never>?
-    private var drawing: ScreenDrawing?
+    private(set) var drawing: ScreenDrawing?
+    @ObservationIgnored private var steppingAside: Task<Void, Never>?
     /// What to draw with, while somebody does.
-    private var tools: FloatingPanel?
-    private let present: (any Error) -> Void
+    @ObservationIgnored private var tools: FloatingPanel?
+    @ObservationIgnored private let present: (any Error) -> Void
 
     init(present: @escaping (any Error) -> Void) {
         self.present = present
@@ -116,7 +121,7 @@ final class RecordingController {
         control.isMovableByWindowBackground = true
         outline?.orderFrontRegardless()
         control.orderFrontRegardless()
-        showStatusItem(session)
+        stepAside(control, during: session)
         camera?.start { session.elapsed / .seconds(1) }
         let clock = { session.state == .recording ? session.elapsed / .seconds(1) : nil }
         // The keys of the tools are for who draws, and not for who watches.
@@ -134,9 +139,7 @@ final class RecordingController {
             keys?.close()
             camera?.close()
             ProcessInfo.processInfo.endActivity(activity)
-            self.clock?.cancel()
-            statusItem.map(NSStatusBar.system.removeStatusItem)
-            statusItem = nil
+            steppingAside?.cancel()
             outline?.orderOut(nil)
             self.session = nil
             close(control, after: session.interruption)
@@ -186,7 +189,7 @@ final class RecordingController {
         tools = panel
     }
 
-    private func togglePause() {
+    func togglePause() {
         Task {
             do { try await session?.togglePause() } catch { present(error) }
         }
@@ -195,33 +198,36 @@ final class RecordingController {
     /// An ending nobody asked for stays explained on screen for a while.
     private func close(_ control: FloatingPanel, after interruption: RecordingInterruption?) {
         guard interruption != nil else { return control.orderOut(nil) }
+        control.stepAside(false)
         Task {
             try? await Task.sleep(for: .seconds(6))
             control.orderOut(nil)
         }
     }
 
-    // MARK: - Menu bar
+    // MARK: - Out of the way
 
-    /// Stops with one click, where macOS puts its own button for the same.
-    private func showStatusItem(_ session: RecordingSession) {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: String(localized: "Stop Recording"))
-        item.button?.imagePosition = .imageLeading
-        item.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        item.button?.toolTip = String(localized: "Stop Recording")
-        item.button?.target = self
-        item.button?.action = #selector(statusItemClicked)
-        statusItem = item
-        clock = Task { [weak item] in
+    /// The control often lies over what is being shown. It only looks where the pointer is, because a panel that lets clicks
+    /// through hears nothing of it anymore.
+    private func stepAside(_ control: FloatingPanel, during session: RecordingSession) {
+        steppingAside = Task { [weak self] in
             while !Task.isCancelled {
-                item?.button?.title = session.elapsed.clock
-                try? await Task.sleep(for: .milliseconds(250))
+                // A button that is down belongs to whatever it went down on, such as the control being dragged.
+                if NSEvent.pressedMouseButtons == 0 {
+                    control.stepAside(Self.stepsAside(
+                        control.frame, from: NSEvent.mouseLocation, isWanted: NSEvent.modifierFlags.contains(.option),
+                        needsAttention: session.needsAttention || self?.drawing?.isActive == true
+                    ))
+                }
+                try? await Task.sleep(for: .milliseconds(40))
             }
         }
     }
 
-    @objc private func statusItemClicked() { stop() }
+    /// `isWanted` while ⌥ is held, which is how the pointer still gets to its buttons.
+    static func stepsAside(_ control: CGRect, from pointer: CGPoint, isWanted: Bool, needsAttention: Bool) -> Bool {
+        !isWanted && !needsAttention && control.contains(pointer)
+    }
 }
 
 struct RecordingControl: View {

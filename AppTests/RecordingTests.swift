@@ -6,7 +6,7 @@ import Testing
 
 @MainActor struct RecordingSessionTests {
     private final class FakeRecording: ScreenRecording {
-        var onInterruption: ((RecordingInterruption) -> Void)?
+        var onEnd: ((RecordingInterruption?) -> Void)?
         var calls: [String] = []
         func pause() async throws { calls.append("pause") }
         func resume() async throws { calls.append("resume") }
@@ -36,7 +36,7 @@ import Testing
     @Test func `A window that closes ends the recording and keeps the movie`() async throws {
         let recording = FakeRecording()
         let session = RecordingSession(recording)
-        Task { recording.onInterruption?(.windowClosed) }
+        Task { recording.onEnd?(.windowClosed) }
         #expect(try await session.result() != nil)
         #expect(session.interruption == .windowClosed)
     }
@@ -44,8 +44,37 @@ import Testing
     @Test func `A recording that ended before anyone waited for it still returns the movie`() async throws {
         let recording = FakeRecording()
         let session = RecordingSession(recording)
-        recording.onInterruption?(.diskFull)
+        recording.onEnd?(.diskFull)
         #expect(try await session.result() != nil)
+    }
+
+    /// The button of macOS once closed the file while the app went on counting, with nothing being recorded.
+    @Test(arguments: [true, false]) func `Stopping with the button of macOS ends the recording like any other`(isEarly: Bool) async throws {
+        let recording = FakeRecording()
+        let session = RecordingSession(recording)
+        if isEarly { recording.onEnd?(nil) } else { Task { recording.onEnd?(nil) } }
+        #expect(try await session.result() != nil)
+        #expect(session.interruption == nil)
+        #expect(recording.calls == ["stop"])
+    }
+
+    @Test func `The control steps aside for the pointer unless somebody needs it`() async throws {
+        let control = CGRect(x: 100, y: 100, width: 420, height: 48), over = CGPoint(x: 200, y: 120), away = CGPoint(x: 200, y: 300)
+        func stepsAside(_ pointer: CGPoint, isWanted: Bool = false, needsAttention: Bool = false) -> Bool {
+            RecordingController.stepsAside(control, from: pointer, isWanted: isWanted, needsAttention: needsAttention)
+        }
+        #expect(stepsAside(over))
+        #expect(!stepsAside(away))
+        #expect(!stepsAside(over, isWanted: true))
+        #expect(!stepsAside(over, needsAttention: true))
+
+        let session = RecordingSession(FakeRecording())
+        #expect(!session.needsAttention)
+        session.isAskingToDiscard = true
+        #expect(session.needsAttention)
+        session.isAskingToDiscard = false
+        try await session.togglePause()
+        #expect(session.needsAttention)
     }
 
     @Test func `The clock stands still while paused`() async throws {

@@ -2281,6 +2281,16 @@
         }
       }
     },
+    "Hold ⌥ to use the bar on the screen" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segure ⌥ para usar a barra na tela"
+          }
+        }
+      }
+    },
     "How faint an edge can be and still stop a measurement" : {
       "localizations" : {
         "pt-BR" : {
