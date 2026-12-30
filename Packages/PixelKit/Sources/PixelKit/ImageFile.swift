@@ -53,6 +53,8 @@ public enum ImageFile {
         // The rounded corners of a window would turn black.
         let image = try format.keepsTransparency || isOpaque ? image : drawn(image, width: image.width, height: image.height, on: .white)
         var properties: [CFString: Any] = [kCGImagePropertyDPIWidth: 72 * scale, kCGImagePropertyDPIHeight: 72 * scale]
+        // Trying every filter on every row takes almost twice as long and saves next to nothing on a screen.
+        if format == .png { properties[kCGImagePropertyPNGDictionary] = [kCGImagePropertyPNGCompressionFilter: IMAGEIO_PNG_FILTER_UP] }
         if format.isLossy { properties[kCGImageDestinationLossyCompressionQuality] = quality }
         return try encode(image, as: format.type, properties: properties)
     }
